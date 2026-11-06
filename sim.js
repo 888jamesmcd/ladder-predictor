@@ -714,7 +714,8 @@ function nrlEvenScore(value, cfg) {
 //   - winner, blowout:      the cheeky one with the game already won, 31-10
 //   - loser:                rarest — a field goal to level or lead that a late
 //                           try wipes out, giving the 19-24 scoreline
-// Both sides kicking one leaves the margin even again (21-19), which is also real.
+// Both sides kicking one leaves the margin even again: 21-19, a field-goal
+// duel (see `duel` in buildNrlTimeline).
 function nrlFieldGoals(winner, loser, rng, cfg) {
   const fg = cfg.fieldGoal;
   const close = (winner - loser) <= fg.closeMargin;
@@ -849,6 +850,61 @@ function nrlPlayList(total, rng, config) {
   for (let i = 0; i < pens; i++) plays.push({ play: 'penaltyGoal', points: 2 });
   for (let i = 0; i < fieldGoals; i++) plays.push({ play: 'fieldGoal', points: 1 });
   return plays;
+}
+
+// How a game with one field goal in normal time finishes. A side only kicks
+// from level, or from six or more in front (to go seven or more up), so the
+// plays that come after the kick are picked to make that so: with 20-18 to
+// fit, it might be 18-18 then a kick then a penalty goal, or 20-12 then a kick
+// then a converted try (12-20, 12-21, 18-21). Returns the plays from the kick
+// on, in order, and the plays they were taken from; null if nothing fits.
+function nrlPlanFinish(homePlays, awayPlays, margin, rng) {
+  const all = homePlays.map(ref => ({ team: 'home', ref })).concat(awayPlays.map(ref => ({ team: 'away', ref })));
+  const kicks = all.filter(x => x.ref.play === 'fieldGoal');
+  if (kicks.length !== 1) return null;
+  const kicker = kicks[0].team;
+  const winner = margin > 0 ? 'home' : 'away';
+  const rest = all.filter(x => x !== kicks[0]);
+  const sum = list => list.reduce((a, x) => a + (x.team === kicker ? x.ref.points : -x.ref.points), 0);
+  const total = sum(rest);
+  // An order for the plays after the kick: nobody takes a penalty goal more
+  // than six down, and a kicker who loses is beaten by the last score.
+  const orderFor = (tail, lead) => {
+    const perms = [];
+    const go = (done, left) => {
+      if (!left.length) { perms.push(done); return; }
+      left.forEach((x, i) => go(done.concat([x]), left.filter((_, j) => j !== i)));
+    };
+    go([], tail);
+    return perms.filter(order => {
+      if (kicker !== winner && order.length && order[order.length - 1].team !== winner) return false;
+      let m = lead + 1;
+      return order.every(x => {
+        const own = x.team === kicker ? m : -m;
+        if (x.ref.play === 'penaltyGoal' && own < -6) return false;
+        m += x.team === kicker ? x.ref.points : -x.ref.points;
+        return true;
+      });
+    })[0] || null;
+  };
+  const options = [], seen = new Set();
+  const walk = (from, tail) => {
+    const lead = total - sum(tail);
+    if ((lead === 0 || lead >= 6) && (kicker === winner || tail.length)) {
+      const key = tail.map(x => x.team + x.ref.play).sort().join();
+      const order = !seen.has(key) && orderFor(tail, lead);
+      if (order) { seen.add(key); options.push(order); }
+    }
+    if (tail.length < 3) for (let i = from; i < rest.length; i++) walk(i + 1, tail.concat([rest[i]]));
+  };
+  walk(0, []);
+  if (!options.length) return null;
+  // As few plays after the kick as will do, most of the time: where it can be
+  // the last score of the game, it usually is.
+  const shortest = Math.min(...options.map(o => o.length));
+  const size = options.some(o => o.length === shortest + 1) && rng() < 0.15 ? shortest + 1 : shortest;
+  const fits = options.filter(o => o.length === size);
+  return { kick: kicks[0], order: fits[Math.floor(rng() * fits.length)] };
 }
 
 function aflPlayList(split) {
@@ -1018,8 +1074,14 @@ function buildNrlTimeline(home, away, rng, config, halves) {
     ? nrlPlayList(halves[team][0], rng, config).map(pl => Object.assign(pl, { half: 0 }))
         .concat(nrlPlayList(halves[team][1], rng, config).map(pl => Object.assign(pl, { half: 1 })))
     : nrlPlayList(total, rng, config);
-  const homePlays = playsFor(home, 'home');
-  const awayPlays = playsFor(away, 'away');
+  // A field-goal duel: both sides on odd totals two apart, 21-19. The game is
+  // level at 18-18, the winner kicks (19-18), the other side kicks back to
+  // level it (19-19), and the winner lands a penalty goal to finish (21-19).
+  // Everything before that is dealt as usual, to the level score.
+  const duel = !halves && home % 2 === 1 && away % 2 === 1 && Math.abs(home - away) === 2;
+  const levelAt = Math.min(home, away) - 1;
+  let homePlays = playsFor(duel ? levelAt : home, 'home');
+  let awayPlays = playsFor(duel ? levelAt : away, 'away');
 
   // A 1-point margin with the winner odd and the loser even is a golden-point
   // finish, so that field goal belongs after the siren rather than late in the
@@ -1031,6 +1093,28 @@ function buildNrlTimeline(home, away, rng, config, halves) {
   // in the second half (a first-half one is its siren field goal instead).
   const golden = Math.abs(margin) === 1 && winnerOdd && loserEven &&
     (!halves || halves[margin > 0 ? 'home' : 'away'][1] % 2 === 1);
+
+  // The plays from a normal-time field goal on, laid out last (see
+  // nrlPlanFinish). A deal with no way to fit the rule is dealt again.
+  let finish = null;
+  if (duel) {
+    const first = margin > 0 ? 'home' : 'away', second = margin > 0 ? 'away' : 'home';
+    finish = [{ team: first, play: 'fieldGoal', points: 1 }, { team: second, play: 'fieldGoal', points: 1 },
+      { team: first, play: 'penaltyGoal', points: 2 }];
+  } else if (!halves && !golden) {
+    for (let attempt = 0; attempt < 12 && !finish; attempt++) {
+      const plan = nrlPlanFinish(homePlays, awayPlays, margin, rng);
+      if (plan) {
+        const gone = new Set([plan.kick].concat(plan.order).map(x => x.ref));
+        homePlays = homePlays.filter(x => !gone.has(x));
+        awayPlays = awayPlays.filter(x => !gone.has(x));
+        finish = [plan.kick].concat(plan.order).map(x => Object.assign({ team: x.team }, x.ref));
+      } else if ((home % 2) + (away % 2) === 1) {
+        homePlays = playsFor(home, 'home');
+        awayPlays = playsFor(away, 'away');
+      } else break;
+    }
+  }
 
   const half = n.halfMins * 60;
   const gpLen = p.goldenPointWindow * 60;
@@ -1134,9 +1218,11 @@ function buildNrlTimeline(home, away, rng, config, halves) {
     space();
   }
 
-  // Field goals. A side only kicks one when it's level or ahead: nearly always
-  // as the last score of the game, otherwise to go seven or thirteen points up
-  // late in the second half. A golden-point winner's is the golden point.
+  // Field goals. In normal time a side only kicks from level or from six or
+  // more in front: see nrlPlanFinish, which places those. (The one kick from
+  // behind is the reply in a field-goal duel: see `duel`.) What reaches this
+  // loop is a golden-point winner's kick, and a kick in a game with fixed
+  // halves or a typed-in scoreline the plan can't fit.
   const lateFrom = (n.fieldGoalFrom - n.halfMins) * 60;   // seconds into the 2nd half
   // The losing side's kick first: placing it can move one of the winner's
   // tries, and the winner's kick is then placed around the finished picture.
@@ -1259,6 +1345,29 @@ function buildNrlTimeline(home, away, rng, config, halves) {
     const period = at >= half ? 1 : 0;
     events.splice(k, 0, Object.assign(fg, { period, clock: at - period * half }));
   });
+  // The finish takes up the closing minutes, from the 70th on, leaning late;
+  // whatever was there moves back ahead of it.
+  if (finish) {
+    const gaps = finish.slice(0, -1).map(e => gapAfter(e) + Math.round(rng() * 40));
+    const lastRoom = finish[finish.length - 1].play === 'convertedTry' ? convRoom : 0;
+    const latest = half - 30 - lastRoom - gaps.reduce((a, g) => a + g, 0);
+    const late = rng();
+    let clock = Math.round(latest - (latest - lateFrom) * late * late);
+    let limit = clock;
+    for (let i = events.length - 1; i >= 0 && events[i].period === 1; i--) {
+      limit -= gapAfter(events[i]);
+      if (events[i].clock <= limit) break;
+      events[i].clock = limit;
+    }
+    finish.forEach((e, i) => {
+      events.push(Object.assign(e, { period: 1, clock }));
+      clock += gaps[i] || 0;
+    });
+  }
+  // A kick respects the restart like any other score: nothing inside three
+  // minutes of a try, so a try in the 79th can't be followed by a kick in the
+  // 80th. The order stays; the scores before it move back to make room.
+  space();
   // Golden point ends on its first score: the period runs only until the kick.
   const gpKick = events.find(e => e.period === 2);
   if (gpKick) periods[2].len = gpKick.clock + 1;

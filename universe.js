@@ -270,10 +270,15 @@ function firstDay0(nowMs, sportCfg, cfg) {
 // These are the only places the calendar is worked out, so a season planned
 // either way reads back the same.
 function testGap(scfg) { return (scfg.maxGameMins + 5) * MIN_MS; }
+// How far a pause pushed round idx back (finals stages count on from the last
+// round). season.shifts: [{ from, ms }], one for each resume that moved games.
+function shiftAt(season, idx) {
+  return (season.shifts || []).reduce((a, x) => a + (idx >= x.from ? x.ms : 0), 0);
+}
 // When round r begins and ends (the end is when the next one may begin).
 function roundStart(universe, season, r) {
   const scfg = universe.config[universe.sport];
-  return season.test ? season.day0 + r * testGap(scfg) : season.day0 + r * scfg.daysPerRound * DAY_MS;
+  return (season.test ? season.day0 + r * testGap(scfg) : season.day0 + r * scfg.daysPerRound * DAY_MS) + shiftAt(season, r);
 }
 function roundEnd(universe, season, r) {
   const scfg = universe.config[universe.sport];
@@ -282,8 +287,8 @@ function roundEnd(universe, season, r) {
 // Finals week si: when it begins, and when one of its games kicks off.
 function finalsStageStart(universe, season, si) {
   const scfg = universe.config[universe.sport];
-  return season.test ? season.day0 + (scfg.rounds + si) * testGap(scfg)
-    : season.day0 + (season.finalsDay0 + si) * DAY_MS;
+  return (season.test ? season.day0 + (scfg.rounds + si) * testGap(scfg)
+    : season.day0 + (season.finalsDay0 + si) * DAY_MS) + shiftAt(season, season.rounds.length + si);
 }
 function finalKickoff(universe, season, si, time) {
   const start = finalsStageStart(universe, season, si);
@@ -1602,6 +1607,7 @@ function attach(universe, cfg) {
 // opts.delayFrom: the next season starts today, with any of today's games
 // already gone played late from then (see delayMissedKickoffs).
 function advance(universe, nowMs, opts) {
+  nowMs = clockOf(universe, nowMs);
   let changed = false;
   for (;;) {
     const season = universe.seasons[universe.seasons.length - 1];
@@ -1635,6 +1641,7 @@ function seasonOver(universe, season, nowMs) {
 // "Start now" does (today's games already gone are played late, from a minute
 // from now). Only once the grand final is over. Returns true if it started one.
 function startNextSeason(universe, nowMs) {
+  if (universe.pause) return false;
   const season = universe.seasons[universe.seasons.length - 1];
   if (!seasonOver(universe, season, nowMs) || nowMs >= season.nextDay0) return false;
   if (universe.test) {
@@ -1645,6 +1652,64 @@ function startNextSeason(universe, nowMs) {
     advance(universe, nowMs, { delayFrom: nowMs });
   }
   return universe.seasons[universe.seasons.length - 1] !== season;
+}
+
+// ============================================================
+// PAUSE — a league stops, then carries on later
+// ============================================================
+// A paused universe's clock runs on until its live games have finished
+// (universe.pause.until), then stands still, so nothing else kicks off.
+function clockOf(universe, nowMs) {
+  return universe.pause ? Math.min(nowMs, universe.pause.until) : nowMs;
+}
+function pauseSeason(universe, nowMs) {
+  if (universe.pause) return false;
+  advance(universe, nowMs);
+  const season = universe.seasons[universe.seasons.length - 1];
+  const scfg = universe.config[universe.sport];
+  let until = nowMs;
+  const playing = (kickoff, tl) => {
+    if (tl && kickoff <= nowMs) until = Math.max(until, kickoff + realDurationMs(tl, scfg));
+  };
+  season.rounds.forEach((round, r) => round.forEach((g, i) => {
+    if (g.kickoff <= nowMs && nowMs < g.kickoff + maxDurationMs(scfg)) playing(g.kickoff, timelineFor(universe, season, r, i));
+  }));
+  Object.keys(season.finals).forEach(id => {
+    const f = season.finals[id];
+    if (f.kickoff <= nowMs && nowMs < f.kickoff + maxDurationMs(scfg)) playing(f.kickoff, finalTimeline(universe, season, id));
+  });
+  universe.pause = { until };
+  return true;
+}
+// Everything still to come moves back by whole days, so every game keeps its
+// kick-off time and the next one is the first of them after now. Test mode has
+// no times of day: the next round just follows in a minute.
+function resumeSeason(universe, nowMs) {
+  if (!universe.pause) return false;
+  const stopped = universe.pause.until;
+  delete universe.pause;
+  const season = universe.seasons[universe.seasons.length - 1];
+  const scfg = universe.config[universe.sport];
+  const rounds = season.rounds.length;
+  const times = [];
+  season.rounds.forEach(round => round.forEach(g => { if (g.kickoff > stopped) times.push(g.kickoff); }));
+  let from = season.rounds.findIndex(round => round[0].kickoff > stopped);
+  scfg.finals.forEach((stage, si) => {
+    const first = stage.games.map(([id, time]) => (season.finals[id] ? season.finals[id].kickoff : finalKickoff(universe, season, si, time)));
+    first.forEach(t => { if (t > stopped) times.push(t); });
+    if (from < 0 && Math.min(...first) > stopped) from = rounds + si;
+  });
+  if (from < 0) from = rounds + scfg.finals.length;
+  if (season.nextDay0 > stopped) times.push(season.nextDay0);
+  if (!times.length) return true;
+  const late = nowMs + MIN_MS - Math.min(...times);
+  if (late <= 0) return true;
+  const ms = season.test ? late : Math.ceil(late / DAY_MS) * DAY_MS;
+  season.rounds.forEach(round => round.forEach(g => { if (g.kickoff > stopped) g.kickoff += ms; }));
+  Object.keys(season.finals).forEach(id => { if (season.finals[id].kickoff > stopped) season.finals[id].kickoff += ms; });
+  season.nextDay0 += ms;
+  season.shifts = (season.shifts || []).concat([{ from, ms }]);
+  return true;
 }
 
 // Round by round through a season so far: each club's form rating, its rank
@@ -1744,6 +1809,7 @@ return {
   seasonKeyOf, timelineFor, finalTimeline, decideRounds, decideFinals, finalsMatchup, knockoutMatchup, finalMatchupFor, gameHalfTime,
   predictedSeason, roundEndMs, roundRecap,
   ladderAt, createUniverse, attach, advance, seasonOver, startNextSeason, currentRoundIdx, roundView,
+  clockOf, pauseSeason, resumeSeason,
   startingTalent, startingConsistency, consistencyLevels, volatilityOf,
   STAGES, STAGE_NAMES, startingClubs, coachGrade, simConfig, formConfig, REAL_WORLD, realWorldTalent,
   seasonEndRatings, nextTalent, consistencyStats, talentView, seasonTrack, editClub,

@@ -12081,7 +12081,12 @@ let uniTimer = 0;
 let uniSig = '';              // what's on screen; a change means rebuild, not just update
 // Shifts the Universe's clock, for testing only. Always 0 in normal use.
 let uniClockOffset = 0;
-function uniNow() { return Date.now() + uniClockOffset; }
+function uniRealNow() { return Date.now() + uniClockOffset; }
+// The clock of the Universe on screen: a paused one stands still.
+function uniNow() {
+  const now = uniRealNow();
+  return uniState ? window.LadderUniverse.clockOf(uniState, now) : now;
+}
 
 function uniReady() { return simEngineReady() && !!window.LadderUniverse; }
 function uniCfg() { return UNI_SPORTS[uniSport]; }
@@ -12107,7 +12112,7 @@ function uniKickoffItems(universe) {
   const U = window.LadderUniverse;
   const sport = universe.sport, sc = UNI_SPORTS[sport];
   const season = universe.seasons[universe.seasons.length - 1];
-  const from = uniNow() - 10 * 60000;
+  const from = uniRealNow() - 10 * 60000;
   const slots = new Map();
   const add = (t, label, line) => {
     if (t < from) return;
@@ -12216,7 +12221,7 @@ function uniRoundRecapHTML(season, r) {
 function uniSaveKickoffs(universe) {
   try {
     // Norsk Rugby has its own mute, so it can stay quiet while the others alert.
-    const items = universe.alertsMuted ? [] : uniKickoffItems(universe);
+    const items = universe.alertsMuted || universe.pause ? [] : uniKickoffItems(universe);
     cloudStorage.setItem('lp_kickoffs_' + universe.sport, JSON.stringify({ items, savedAt: Date.now() }));
   } catch (e) { console.warn('kick-off list not saved', e); }
 }
@@ -12388,7 +12393,7 @@ function uniSwitchSport(sport) {
 // whole rounds at once, back to back (see testGap in universe.js).
 function uniStart(startNow) {
   const U = window.LadderUniverse;
-  if (uniState && !uniNotStarted(uniSeason())) return;
+  if (uniState && (uniState.pause || !uniNotStarted(uniSeason()))) return;
   // Pulling forward a season that hasn't started keeps the start it was
   // given; otherwise it's the start picked on this screen.
   const prev = uniState && uniSeason();
@@ -12416,6 +12421,18 @@ function uniSaveClubEdit(team, form) {
   form.querySelectorAll('[data-edit-key]').forEach(el => { patch[el.dataset.editKey] = el.value; });
   if (window.LadderUniverse.editClub(uniState, uniSeason(), team, patch)) uniSave();
   uniTeamEdit = false;
+  uniRender();
+}
+
+// Pause or resume this league only. Its alerts stop and start with it.
+function uniTogglePause(act) {
+  const U = window.LadderUniverse;
+  if (act === 'pause') U.pauseSeason(uniState, uniRealNow());
+  else U.resumeSeason(uniState, uniRealNow());
+  uniSave();
+  uniPage = null;
+  uniPageManual = false;
+  uniSig = '';
   uniRender();
 }
 
@@ -12460,7 +12477,7 @@ function uniRender() {
     uniPageManual = false;
   }
   const games = uniView === 'games' ? uniGames(season, uniPage, now) : [];
-  const sig = [uniSport, season.n, uniView, uniPage, uniNotStarted(season), U.seasonOver(uniState, season, now),
+  const sig = [uniSport, season.n, uniView, uniPage, !!uniState.pause, uniNotStarted(season), U.seasonOver(uniState, season, now),
     uniView === 'games' && uniPage < season.rounds.length && uniRoundOver(season, uniPage, now), games.map(g => g.key + (g.home || '') + (g.tl ? 1 : 0)).join(',')].join('|');
   if (sig !== uniSig) {
     uniSig = sig;
@@ -12525,10 +12542,11 @@ function uniScreenHTML(season, games, now) {
     </div>
     <div class="uni-next" data-next></div>
     <div class="uni-controls">
-      ${uniNotStarted(season) && !uniState.test ? '<button type="button" class="uni-ctl uni-ctl-go" data-act="start-now">Start now</button>' : ''}
-      ${window.LadderUniverse.seasonOver(uniState, season, now) ? `<button type="button" class="uni-ctl uni-ctl-go" data-act="next-season">Start Season ${season.n + 1} now</button>` : ''}
+      ${uniNotStarted(season) && !uniState.test && !uniState.pause ? '<button type="button" class="uni-ctl uni-ctl-go" data-act="start-now">Start now</button>' : ''}
+      ${window.LadderUniverse.seasonOver(uniState, season, now) && !uniState.pause ? `<button type="button" class="uni-ctl uni-ctl-go" data-act="next-season">Start Season ${season.n + 1} now</button>` : ''}
       <button type="button" class="uni-ctl${uniAlertsOn ? ' uni-ctl-on' : ''}" data-act="alerts" aria-pressed="${!!uniAlertsOn}">Kick-off alerts: ${uniAlertsOn ? 'On' : 'Off'}</button>${uniState.sport === 'rugby' && uniAlertsOn ? `
       <button type="button" class="uni-ctl${uniState.alertsMuted ? '' : ' uni-ctl-on'}" data-act="league-alerts" aria-pressed="${!uniState.alertsMuted}">Norsk alerts: ${uniState.alertsMuted ? 'Off' : 'On'}</button>` : ''}
+      <button type="button" class="uni-ctl${uniState.pause ? ' uni-ctl-go' : ''}" data-act="${uniState.pause ? 'resume' : 'pause'}">${uniState.pause ? 'Resume season' : 'Pause season'}</button>
       <button type="button" class="uni-ctl" data-act="delete">Reset</button>
     </div>
     <div class="uni-tabs">
@@ -12631,7 +12649,9 @@ function uniUpdate(root, season, games, now) {
   const st = root.querySelector('[data-status]');
   if (st) st.innerHTML = liveN ? `<span class="uni-live-pill">${liveN} live</span>` : '';
   const nx = root.querySelector('[data-next]');
-  if (nx) {
+  if (nx && uniState.pause) {
+    nx.textContent = liveN ? 'Pausing: nothing else kicks off after these games' : 'Season paused';
+  } else if (nx) {
     nx.textContent = next
       ? (next.home ? `Next: ${uniTeamCfg(next.home).abbr} v ${uniTeamCfg(next.away).abbr}` : `Next: ${next.tag}`) +
         ` · ${uniTime(next.kickoff)} · in ${uniCountdown(next.kickoff - now)}`
@@ -12678,7 +12698,7 @@ function uniUpdate(root, season, games, now) {
     });
 
     let result = '';
-    if (!on) result = `Starts in ${uniCountdown(g.startsInMs)}`;
+    if (!on) result = uniState.pause ? 'Season paused' : `Starts in ${uniCountdown(g.startsInMs)}`;
     else {
       const m = sc.home.points - sc.away.points;
       const lead = m > 0 ? g.home : g.away;
@@ -13776,6 +13796,7 @@ function uniWire(root) {
     else if (act === 'talent-edit') { uniStartPick().editing = !uniStartPick().editing; uniStartVer++; uniRender(); }
     else if (act === 'delete') uniDelete();
     else if (act === 'alerts') uniToggleAlerts();
+    else if (act === 'pause' || act === 'resume') uniTogglePause(act);
     else if (act === 'league-alerts') { uniState.alertsMuted = !uniState.alertsMuted; uniSave(); uniSig = ''; uniRender(); }
     else if (act === 'team') { e.stopPropagation(); uniOpenTeam(b.dataset.team); }
     else if (act === 'live-game') uniLiveGo(b.dataset.sport, Number(b.dataset.page), b.dataset.key);
@@ -13867,11 +13888,13 @@ function uniLiveCfg(sp, team) {
 function uniRenderLive(root, now) {
   const box = root.querySelector('[data-live]');
   if (!box) return;
+  // Each code on its own clock: one being paused doesn't stop the others.
+  const real = uniRealNow();
   const codes = Object.keys(UNI_SPORTS).map(sp => {
-    const u = uniLiveUniverse(sp, now);
-    return u ? Object.assign({ sp, has: true }, uniLiveGames(sp, u, now)) : { sp, has: false, live: [] };
+    const u = uniLiveUniverse(sp, real);
+    return u ? Object.assign({ sp, has: true, paused: !!u.pause }, uniLiveGames(sp, u, window.LadderUniverse.clockOf(u, real))) : { sp, has: false, live: [] };
   });
-  const sig = codes.map(c => c.sp + ':' + (c.has ? c.live.map(g => g.key).join(',') + '|' + (c.next ? c.next.key : '') : 'none')).join('/');
+  const sig = codes.map(c => c.sp + ':' + (c.has ? (c.paused ? 'paused|' : '') + c.live.map(g => g.key).join(',') + '|' + (c.next ? c.next.key : '') : 'none')).join('/');
   if (box.dataset.sig !== sig) {
     box.dataset.sig = sig;
     box.innerHTML = codes.map(c => {
@@ -13892,7 +13915,7 @@ function uniRenderLive(root, now) {
       }).join('');
       const nx = c.next ? `<div class="lv-next">Next: ${uniLiveCfg(c.sp, c.next.home).abbr} v ${uniLiveCfg(c.sp, c.next.away).abbr} · ${uniDay(c.next.kickoff)}, ${uniTime(c.next.kickoff)}</div>` : '';
       return `<div class="lv-code-head">${name}${c.live.length ? ` <span class="uni-live-pill">${c.live.length} live</span>` : ''}</div>
-        ${cards || `<div class="uni-rec-empty">No ${name} games on right now.</div>`}${c.live.length ? '' : nx}`;
+        ${cards || `<div class="uni-rec-empty">${c.paused ? `${name} is paused.` : `No ${name} games on right now.`}</div>`}${c.live.length || c.paused ? '' : nx}`;
     }).join('');
     uniWire(box);
     box.querySelectorAll('.lv-game').forEach(card => card.addEventListener('keydown', e => {
