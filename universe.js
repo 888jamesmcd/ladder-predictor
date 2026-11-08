@@ -276,9 +276,14 @@ function shiftAt(season, idx) {
   return (season.shifts || []).reduce((a, x) => a + (idx >= x.from ? x.ms : 0), 0);
 }
 // When round r begins and ends (the end is when the next one may begin).
+// season.roundDays: the day each round starts on (and, last, the finals),
+// counted from day0. Only stored once a league has its own kick-off times
+// (see reschedule); otherwise every round is daysPerRound long.
 function roundStart(universe, season, r) {
   const scfg = universe.config[universe.sport];
-  return (season.test ? season.day0 + r * testGap(scfg) : season.day0 + r * scfg.daysPerRound * DAY_MS) + shiftAt(season, r);
+  return (season.test ? season.day0 + r * testGap(scfg)
+    : season.roundDays ? season.day0 + season.roundDays[r] * DAY_MS
+    : season.day0 + r * scfg.daysPerRound * DAY_MS) + shiftAt(season, r);
 }
 function roundEnd(universe, season, r) {
   const scfg = universe.config[universe.sport];
@@ -297,6 +302,101 @@ function finalKickoff(universe, season, si, time) {
 // The first bounce of a season that begins at day0.
 function seasonFirstKickoff(universe, day0, test) {
   return test ? day0 : slotMs(day0, universe.config[universe.sport].slots[0][0]);
+}
+
+// ============================================================
+// SCHEDULE — a league's own kick-off times
+// ============================================================
+// universe.schedule = { slots: [['12:00', '18:30'], ['16:00', ...], ...] }:
+// one list of Brisbane kick-off times per day of a round, set from the app.
+// It replaces the config's slots, so a round lasts as many days as it has
+// lists. Prime time is the last game of each day, then the one before it.
+function withSchedule(scfg, schedule) {
+  if (!schedule || !schedule.slots) return scfg;
+  const slots = schedule.slots.map(d => d.slice().sort());
+  const want = scfg.primeSlots.length, prime = [];
+  const most = Math.max(...slots.map(d => d.length));
+  for (let k = 0; k < most && prime.length < want; k++) {
+    slots.forEach((d, i) => { if (prime.length < want && d.length - 1 - k >= 0) prime.push([i, d.length - 1 - k]); });
+  }
+  return Object.assign({}, scfg, { slots, daysPerRound: slots.length, primeSlots: prime });
+}
+function scheduleOf(universe) {
+  return withSchedule(universe.config[universe.sport], universe.schedule);
+}
+// The most games any round of this league can have.
+function gamesPerRound(universe) {
+  return Math.floor(universe.teams.length / 2);
+}
+// What's wrong with a set of kick-off times, or null if they'll do.
+function scheduleProblem(universe, slots) {
+  if (!Array.isArray(slots) || !slots.length) return 'Add at least one day.';
+  if (slots.length > 7) return 'A round can run over seven days at most.';
+  for (let d = 0; d < slots.length; d++) {
+    const day = slots[d];
+    if (!Array.isArray(day) || !day.length) return 'Day ' + (d + 1) + ' has no games. Add a time or remove the day.';
+    if (day.some(t => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t))) return 'Day ' + (d + 1) + ' has a time that isn\'t a time.';
+    if (new Set(day).size !== day.length) return 'Day ' + (d + 1) + ' has the same time twice.';
+  }
+  const total = slots.reduce((a, d) => a + d.length, 0), need = gamesPerRound(universe);
+  if (total < need) return 'A round has ' + need + ' games, so it needs ' + need + ' kick-off times. You have ' + total + '.';
+  return null;
+}
+// The staple slot ('prime' or 'last') game g in round r was given, if any.
+function stapleSlot(scfg, g, r) {
+  const st = (scfg.staples || []).find(x => x.slot && x.teams.includes(g.home) && x.teams.includes(g.away)
+    && (x.rounds.length === 1 ? x.rounds[0] === r + 1 : r + 1 >= x.rounds[0] && r + 1 <= x.rounds[1]));
+  return st ? st.slot : null;
+}
+// New kick-off times from the next round that hasn't started. Rounds under
+// way keep theirs; the rounds after are re-slotted (same games, same home
+// sides), one after another on the new number of days, and the finals and
+// next season move with them. Later seasons use the new times too.
+// Returns { from: round index | null, kickoff } (from is null when the
+// season has no round left to move: then it starts with the next season).
+function reschedule(universe, slots, nowMs) {
+  const problem = scheduleProblem(universe, slots);
+  if (problem) throw new Error(problem);
+  const base = universe.config[universe.sport];
+  const clean = slots.map(d => d.slice().sort());
+  if (JSON.stringify(clean) === JSON.stringify(base.slots)) delete universe.schedule;
+  else universe.schedule = { slots: clean };
+  const season = universe.seasons[universe.seasons.length - 1];
+  if (universe.test || season.test) return { from: null };
+  const scfg = scheduleOf(universe);
+  const clock = clockOf(universe, nowMs);
+  const n = season.rounds.length;
+  const r0 = season.rounds.findIndex((round, r) => !LS.hasScore(season.scores, r, 0) && round[0].kickoff > clock + MIN_MS);
+  if (r0 < 0) return { from: null };
+  const dayOf = r => season.roundDays ? season.roundDays[r] : r * base.daysPerRound;
+  const roundDays = [];
+  for (let r = 0; r < r0; r++) roundDays.push(dayOf(r));
+  // The new times' first game must still be ahead.
+  let start = dayOf(r0);
+  while (slotMs(season.day0 + start * DAY_MS, scfg.slots[0][0]) + shiftAt(season, r0) <= nowMs + MIN_MS) start++;
+  for (let r = r0; r <= n; r++) roundDays.push(start + (r - r0) * scfg.daysPerRound);
+  const rng = LS.makeRng(LS.hashKey(universe.seed + '|season' + season.n + '|schedule|' + r0 + '|' + JSON.stringify(clean)));
+  for (let r = r0; r < n; r++) {
+    const games = season.rounds[r].map(g => {
+      const x = { home: g.home, away: g.away };
+      if (g.staple) {
+        x.staple = true;
+        const fixed = stapleSlot(base, g, r);
+        if (fixed) x.fixedSlot = fixed;
+      }
+      return x;
+    });
+    season.rounds[r] = assignSlots(games, season.ranking, rng, scfg).map(g => {
+      const dayIdx = roundDays[r] + g.day;
+      return Object.assign(g, { dayIdx, kickoff: slotMs(season.day0 + dayIdx * DAY_MS, g.time) + shiftAt(season, r) });
+    });
+  }
+  const moved = roundDays[n] - season.finalsDay0;
+  season.roundDays = roundDays;
+  season.finalsDay0 = roundDays[n];
+  season.endDay += moved;
+  season.nextDay0 += moved * DAY_MS;
+  return { from: r0, kickoff: season.rounds[r0][0].kickoff };
 }
 
 // ============================================================
@@ -595,7 +695,7 @@ function assignSlots(round, ranking, rng, scfg) {
 function planSeason(opts) {
   const { sport, teams, n, day0, seed } = opts;
   const cfg = opts.config || UNIVERSE_CONFIG;
-  const scfg = cfg[sport];
+  const scfg = withSchedule(cfg[sport], opts.schedule);
   const rng = LS.makeRng(LS.hashKey(seed + '|season' + n + '|fixture'));
   // Season 1 has no ladder to rank by yet, so its prime-time ranking comes
   // from the starting talent, or is drawn when everyone starts level.
@@ -632,6 +732,8 @@ function planSeason(opts) {
     scores: {}, finals: {},
   };
   if (test) season.test = true;
+  // Own kick-off times: rounds may not be the config's length (see roundStart).
+  if (opts.schedule && !test) season.roundDays = rounds.map((_, r) => r * scfg.daysPerRound).concat([finalsDay0]);
   if (opts.seeds) season.seeds = opts.seeds;
   if (opts.clubs) season.clubs = opts.clubs;
   if (opts.consistency) season.consistency = opts.consistency;
@@ -1275,6 +1377,14 @@ function predictedSeason(universe, season) {
   });
   return copy;
 }
+// The same, with the finals played too (they're decided from the ladder and
+// their own seeds, so they also come out the same as when they're played).
+function predictedFinals(universe, season) {
+  const copy = predictedSeason(universe, season);
+  copy.finals = Object.assign({}, season.finals);
+  decideFinals(universe, copy, Infinity);
+  return copy;
+}
 
 // ============================================================
 // ROUND RECAP — the wrap at the end of each round
@@ -1410,7 +1520,8 @@ function ladderAt(universe, season, nowMs, opts) {
 const halfTimeCache = new Map();
 function gameHalfTime(universe, season, r, i) {
   const s = season.scores[LS.scoreKey(r, i)];
-  const key = seasonKeyOf(universe, season.n) + '|' + r + '|' + i + '|' + s.home + ':' + s.away + (s.gp ? 'gp' : '');
+  const g = season.rounds[r][i];
+  const key = seasonKeyOf(universe, season.n) + '|' + r + '|' + i + '|' + g.home + '|' + g.away + '|' + s.home + ':' + s.away + (s.gp ? 'gp' : '');
   let v = halfTimeCache.get(key);
   if (!v) {
     const ht = timelineFor(universe, season, r, i).periods[0].score;
@@ -1621,7 +1732,7 @@ function advance(universe, nowMs, opts) {
       sport: universe.sport, teams: universe.teams, n: season.n + 1, seed: universe.seed,
       day0: season.nextDay0, ranking: season.finalLadder, config: universe.config,
       seeds: talent.seeds, clubs: talent.clubs, consistency: talent.consistency, offseason: talent.offseason,
-      test: !!universe.test,
+      test: !!universe.test, schedule: universe.schedule,
     }));
     if (opts && opts.delayFrom != null) delayMissedKickoffs(universe.seasons[universe.seasons.length - 1], opts.delayFrom);
     changed = true;
@@ -1807,7 +1918,8 @@ return {
   generatePairings, assignHomeAway, assignSlots, planSeason,
   realDurationMs, gameStatusAt,
   seasonKeyOf, timelineFor, finalTimeline, decideRounds, decideFinals, finalsMatchup, knockoutMatchup, finalMatchupFor, gameHalfTime,
-  predictedSeason, roundEndMs, roundRecap,
+  predictedSeason, predictedFinals, roundEndMs, roundRecap,
+  withSchedule, scheduleOf, scheduleProblem, reschedule, gamesPerRound,
   ladderAt, createUniverse, attach, advance, seasonOver, startNextSeason, currentRoundIdx, roundView,
   clockOf, pauseSeason, resumeSeason,
   startingTalent, startingConsistency, consistencyLevels, volatilityOf,
