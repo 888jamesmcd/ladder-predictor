@@ -487,6 +487,42 @@
   height: auto;
 }
 
+/* ===================== NRL "MODERN STACKED" SCORECARD ===================== */
+/* Modern's look — cropped crest, AFL Modern abbreviation and score, the team's
+   own gradient — stacked home over away like Stacked. Each row is one Modern
+   half (logo | abbr | score) at Classic's row height, so nrlCardHeight() treats
+   it as two rows, same as Stacked. */
+.data-table.nrl-modern-stacked-table {
+  width: 225px;
+}
+.nrl-modern-stacked-table .nrl-modern-abbr {
+  text-align: left;
+  padding-left: 8px;   /* 8px off the logo, as elsewhere */
+}
+.nrl-modern-stacked-table .nrl-modern-row {
+  flex-direction: column;
+  height: auto;
+}
+.nrl-modern-stacked-table .nrl-modern-side {
+  flex: 0 0 auto;
+  height: 56px;   /* NRL_MS_ROW_H in the JS — keep in sync */
+}
+.nrl-modern-stacked-table .nrl-modern-side + .nrl-modern-side {
+  border-top: 1px solid rgba(0, 0, 0, 0.35);
+  box-sizing: border-box;
+}
+.nrl-modern-stacked-table .nrl-modern-logo-wrap {
+  flex: 0 0 75px;
+}
+.nrl-modern-stacked-table .nrl-modern-score {
+  flex: 0 0 65px;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.28);
+}
+
 /* ===================== AFL "MODERN" SCORECARD ===================== */
 /* The finals-bracket card, used as-is for the home-and-away fixture. It is the
    SAME markup and the SAME classes (.finals-card, -card-label, -team-row,
@@ -3054,8 +3090,7 @@ transform-origin: left center;
   /* Stacked reuses Classic's cells, so Classic's 41% / 9% split above would
      leave half the row empty with only one score per row. Re-split it. */
   .data-table.nrl-stacked-table td.col-outer { width: 82%; }
-  .data-table.nrl-stacked-table td.col-inner { width: 18%; }
-  /* The crest renders ~54px wide at the 40px row height, which is a big slice of
+  .data-table.nrl-stacked-table td.col-inner { width: 18%; }  /* The crest renders ~54px wide at the 40px row height, which is a big slice of
      a 343px card. Capping it buys the team name ~10px and lets the font go up.
      The height stays explicit and object-fit does the scaling — these are SVGs
      with no intrinsic size, so width:auto/height:auto collapses them to nothing. */
@@ -3322,6 +3357,7 @@ transform-origin: left center;
         <button class="design-toggle-btn active" data-design="classic">Classic</button>
         <button class="design-toggle-btn" data-design="modern">Modern</button>
         <button class="design-toggle-btn" data-design="stacked">Stacked</button>
+        <button class="design-toggle-btn" data-design="modern-stacked">Modern Stacked</button>
       </div>
       <div id="games-container"></div>
       <div class="finals-container" id="finals-container">
@@ -8957,7 +8993,7 @@ function syncDesignToggleUI() {
   const aflContent = document.getElementById('afl-content');
   if (aflContent) aflContent.classList.toggle('afl-modern-type', cardDesign.afl === 'modern');
   const nrlContent = document.getElementById('nrl-content');
-  if (nrlContent) nrlContent.classList.toggle('nrl-modern-type', cardDesign.nrl === 'modern');
+  if (nrlContent) nrlContent.classList.toggle('nrl-modern-type', cardDesign.nrl === 'modern' || cardDesign.nrl === 'modern-stacked');
 }
 syncDesignToggleUI();
 
@@ -9060,7 +9096,7 @@ function renderFinalsCard(id, game) {
   const awayRow = document.getElementById(`${id}-away`) || awayLogo.closest('.finals-team-row');
   const winner = document.getElementById(`${id}-winner`);
   // Modern only adds type/score-box styling — the team gradient below is shared.
-  const modernCls = cardDesign.nrl === 'modern' ? 'nrl-finals-modern ' : '';
+  const modernCls = (cardDesign.nrl === 'modern' || cardDesign.nrl === 'modern-stacked') ? 'nrl-finals-modern ' : '';
 
   if (game.home && seasons[currentSeason].teamConfig[game.home]) {
     homeAbbr.textContent = seasons[currentSeason].teamConfig[game.home].abbr;
@@ -9112,7 +9148,7 @@ function renderFinalsCard(id, game) {
   const awayRow = document.getElementById(`${id}-away`) || awayLogo.closest('.finals-team-row');
   const winner = document.getElementById(`${id}-winner`);
   // Modern only adds type/score-box styling — the team gradient below is shared.
-  const modernCls = cardDesign.nrl === 'modern' ? 'nrl-finals-modern ' : '';
+  const modernCls = (cardDesign.nrl === 'modern' || cardDesign.nrl === 'modern-stacked') ? 'nrl-finals-modern ' : '';
 
   if (game.home && seasons[currentSeason].teamConfig[game.home]) {
     homeAbbr.textContent = seasons[currentSeason].teamConfig[game.home].abbr;
@@ -9375,9 +9411,11 @@ function generateGoalsBehinds(total, key) {
 const AFL_MODERN_CARD_H = 76;
 
 const NRL_ROW_H = 51.4, NRL_GAP = 10.6;
+const NRL_MS_ROW_H = 56;   // Modern Stacked's taller rows; matches the CSS
 // NRL counterpart of aflCardHeight() below. Classic and Modern are one row;
 // Stacked is two.
 function nrlCardHeight() {
+  if (cardDesign.nrl === 'modern-stacked') return NRL_MS_ROW_H * 2;
   return cardDesign.nrl === 'stacked' ? NRL_ROW_H * 2 : NRL_ROW_H;
 }
 
@@ -9519,6 +9557,24 @@ const CARD_DESIGNS = {
         </td>
       </tr>
     `,
+    // Modern, stacked: home row over away row, each a Modern home half (crest
+    // left, primary gradient/logo) since both rows now read left to right.
+    // Home score stays ahead of away score in DOM order, as renderRound needs.
+    'modern-stacked': (game, saved, homeConfig, awayConfig, homeLogo, awayLogo, homeTextClass, awayTextClass, homePos, awayPos) => {
+      const row = (cfg, score, pos) => `
+            <div class="nrl-modern-side ${cfg.gradient}">
+              <div class="nrl-modern-logo-wrap"><img src="${cfg.logo}" class="nrl-modern-logo-img"></div>
+              <div class="nrl-modern-abbr"><span class="nrl-modern-abbr-inner">${cfg.abbr}${posTag(pos, 'pos-tag-stack pos-tag-stack-home')}</span></div>
+              <div contenteditable="true" class="score-input nrl-modern-score">${score}</div>
+            </div>`;
+      return `
+      <tr>
+        <td class="nrl-modern-cell">
+          <div class="nrl-modern-row">${row(homeConfig, saved.home, homePos)}${row(awayConfig, saved.away, awayPos)}
+          </div>
+        </td>
+      </tr>`;
+    },
   },
   afl: {
     classic: (game, saved, homeConfig, awayConfig, homePos, awayPos) => `
@@ -9588,7 +9644,8 @@ function renderRound(roundIndex) {
 
     const table = document.createElement('table');
     table.className = 'data-table'
-      + (cardDesign.nrl === 'modern' ? ' nrl-modern-table' : cardDesign.nrl === 'stacked' ? ' nrl-stacked-table' : '');
+      + (cardDesign.nrl === 'modern' ? ' nrl-modern-table' : cardDesign.nrl === 'stacked' ? ' nrl-stacked-table'
+        : cardDesign.nrl === 'modern-stacked' ? ' nrl-modern-table nrl-modern-stacked-table' : '');
     table.style.top = top;
     table.innerHTML = getCardHTML('nrl', cardDesign.nrl, game, saved, homeConfig, awayConfig, homeLogo, awayLogo, homeTextClass, awayTextClass, ladderPos[game.home], ladderPos[game.away]);
     const mcBtn = addMatchCentreButton(table, 'nrl', roundIndex, i, cardDesign.nrl);
@@ -11337,7 +11394,7 @@ function addMatchCentreButton(table, sport, roundIdx, gameIdx, design) {
   if (sport === 'afl') {
     if (design === 'modern') { host = table.querySelector('td.afl-modern-cell'); cls = 'mc-btn-modern'; }
     else { host = table.querySelector('.afl-cell-red'); cls = 'mc-btn-classic'; }
-  } else if (design === 'modern') { host = table.querySelector('td.nrl-modern-cell'); cls = 'mc-btn-full'; }
+  } else if (design === 'modern' || design === 'modern-stacked') { host = table.querySelector('td.nrl-modern-cell'); cls = 'mc-btn-full'; }
   else if (design === 'stacked') { host = table.querySelector('td.col-inner'); cls = 'mc-btn-stack'; }
   else { const outer = table.querySelectorAll('td.col-outer'); host = outer[outer.length - 1]; cls = 'mc-btn-row'; }
   btn.className = 'mc-btn ' + cls;
