@@ -100,7 +100,13 @@ const UNIVERSE_CONFIG = {
     // of top-three v bottom-four) without the margins blowing out.
     // AVG 80 against the predictor's 85: a side averages about 84 a game (a
     // game about 168), a little under 2026's 89.
-    sim: { W: 0.62, SWING: 11, AVG: 80 },
+    // December 2026 retune (too many high-scoring, close games, e.g. two
+    // sides both past 100 in a one-goal game): AVG 76, TEMPO 12 (fewer
+    // shootouts), W 0.80 with SWING 10 (the better side shows it more). Over
+    // eight Real world seasons: a side's average 84 -> 80, average margin
+    // 26 -> 29, games within two goals 30% -> 26%, both sides 100+ 4.8% ->
+    // 1.4%, the higher-rated side winning 75% -> 79%.
+    sim: { W: 0.80, SWING: 10, AVG: 76, TEMPO: 12 },
     maxGameMins: 4 * 35 + 18,  // the longest a game can run, breaks included
     // Four points a win, two a draw; level on points goes to percentage.
     ladder: { win: 4, draw: 2, bye: 0, sortBy: 'pct' },
@@ -148,6 +154,19 @@ const UNIVERSE_CONFIG = {
     rematchGap: 8,
     byeRounds: [11, 12, 14, 15, 17, 18],   // Rounds 12, 13, 15, 16, 18, 19
     bigByeCount: 5,
+    // 18 sides (from 2027, with the Perth Bears): nine games a round and a
+    // ninth kick-off on day two. Still 27 rounds, 24 games and 3 byes each,
+    // the byes all in the middle of the year as in the real 2027 draw:
+    // byeSizes[r] sides sit out round r (Rounds 9-23). A league keeps the
+    // clubs it started with, so this only applies once a league is reset.
+    even: {
+      slots: [
+        ['13:15', '15:30', '18:00', '21:00'],
+        ['12:00', '14:00', '16:00', '18:00', '20:00'],
+      ],
+      primeSlots: [[0, 2], [1, 4], [1, 3], [0, 1]],
+      byeSizes: [0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 8, 4, 4, 6, 4, 2, 8, 4, 4, 2, 2, 2],
+    },
     // Half time is five minutes; golden point follows straight on.
     breaks: [5, 0],
     breakLabels: ['HT', 'GP'],
@@ -311,6 +330,14 @@ function seasonFirstKickoff(universe, day0, test) {
 // one list of Brisbane kick-off times per day of a round, set from the app.
 // It replaces the config's slots, so a round lasts as many days as it has
 // lists. Prime time is the last game of each day, then the one before it.
+// A sport's settings for a league of n sides: an even number of sides takes
+// the sport's `even` overrides, if it has any (the NRL's 18-side layout).
+function leagueCfg(scfg, n) {
+  return n % 2 === 0 && scfg.even ? Object.assign({}, scfg, scfg.even) : scfg;
+}
+function baseScheduleOf(universe) {
+  return leagueCfg(universe.config[universe.sport], universe.teams.length);
+}
 function withSchedule(scfg, schedule) {
   if (!schedule || !schedule.slots) return scfg;
   const slots = schedule.slots.map(d => d.slice().sort());
@@ -322,7 +349,7 @@ function withSchedule(scfg, schedule) {
   return Object.assign({}, scfg, { slots, daysPerRound: slots.length, primeSlots: prime });
 }
 function scheduleOf(universe) {
-  return withSchedule(universe.config[universe.sport], universe.schedule);
+  return withSchedule(baseScheduleOf(universe), universe.schedule);
 }
 // The most games any round of this league can have.
 function gamesPerRound(universe) {
@@ -357,7 +384,7 @@ function stapleSlot(scfg, g, r) {
 function reschedule(universe, slots, nowMs) {
   const problem = scheduleProblem(universe, slots);
   if (problem) throw new Error(problem);
-  const base = universe.config[universe.sport];
+  const base = baseScheduleOf(universe);
   const clean = slots.map(d => d.slice().sort());
   if (JSON.stringify(clean) === JSON.stringify(base.slots)) delete universe.schedule;
   else universe.schedule = { slots: clean };
@@ -564,8 +591,10 @@ function scheduleByes(teams, rounds, rng, scfg, fixed) {
   const busy = Array.from({ length: rounds }, () => new Set());
   (fixed || []).forEach(f => { busy[f.r].add(f.a); busy[f.r].add(f.b); });
   const out = Array.from({ length: rounds }, () => []);
-  if (teams.length % 2 === 0) return out;
-  const sizes = out.map((_, r) => scfg.byeRounds.includes(r) ? scfg.bigByeCount : 1);
+  const sizes = teams.length % 2 === 0
+    ? out.map((_, r) => (scfg.byeSizes && scfg.byeSizes[r]) || 0)
+    : out.map((_, r) => scfg.byeRounds.includes(r) ? scfg.bigByeCount : 1);
+  if (!sizes.some(Boolean)) return out;
   const total = sizes.reduce((a, b) => a + b, 0);
   const each = total / teams.length;
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -695,7 +724,7 @@ function assignSlots(round, ranking, rng, scfg) {
 function planSeason(opts) {
   const { sport, teams, n, day0, seed } = opts;
   const cfg = opts.config || UNIVERSE_CONFIG;
-  const scfg = withSchedule(cfg[sport], opts.schedule);
+  const scfg = withSchedule(leagueCfg(cfg[sport], teams.length), opts.schedule);
   const rng = LS.makeRng(LS.hashKey(seed + '|season' + n + '|fixture'));
   // Season 1 has no ladder to rank by yet, so its prime-time ranking comes
   // from the starting talent, or is drawn when everyone starts level.
@@ -850,6 +879,9 @@ const REAL_WORLD = {
       ['Storm', 24, 594, 576], ['Raiders', 24, 581, 626], ['Bulldogs', 24, 476, 536],
       ['Eels', 24, 497, 678], ['Broncos', 24, 471, 677], ['Wests Tigers', 24, 445, 699],
       ['Titans', 24, 477, 663], ['Dragons', 24, 392, 717],
+      // The Perth Bears had no 2026 season (they join in 2027). A made-up
+      // line for a new side, near the bottom: 20 a game for, 26.5 against.
+      ['Bears', 24, 480, 636],
     ],
   },
 };
@@ -1923,7 +1955,7 @@ return {
   ladderAt, createUniverse, attach, advance, seasonOver, startNextSeason, currentRoundIdx, roundView,
   clockOf, pauseSeason, resumeSeason,
   startingTalent, startingConsistency, consistencyLevels, volatilityOf,
-  STAGES, STAGE_NAMES, startingClubs, coachGrade, simConfig, formConfig, REAL_WORLD, realWorldTalent,
+  baseScheduleOf, STAGES, STAGE_NAMES, startingClubs, coachGrade, simConfig, formConfig, REAL_WORLD, realWorldTalent,
   seasonEndRatings, nextTalent, consistencyStats, talentView, seasonTrack, editClub,
 };
 }));

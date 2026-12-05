@@ -26,7 +26,7 @@
        headline face and a serif for the copy. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <meta name="theme-color" content="#1A192E">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -521,6 +521,204 @@
   align-items: center;
   justify-content: center;
   background: rgba(0, 0, 0, 0.28);
+}
+
+/* ===================== NRL "TIME SLOTS" ===================== */
+/* Each game in the look of its broadcast slot (see nrlTimeSlots in the JS).
+   Sunday games are Classic cards and Saturday afternoon games Modern Stacked,
+   each with its kick-off above it. The two scoreboards below show it on the
+   card. Their heights add up to NRL_TS_FRI_H / NRL_TS_SAT_H in the JS. */
+.data-table caption.nrl-ts-when {
+  caption-side: top;
+  height: 18px;
+  text-align: left;
+  color: #8888aa;
+  font-family: 'DIN Next LT Pro', sans-serif;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+}
+.data-table.nrl-ts-table { height: auto; }
+/* Classic in Time Slots: a clock cell between the scores, the card widened by it. */
+.data-table.nrl-ts-classic-table { width: 676px; }
+.data-table td.ts-classic-clock {
+  width: 76px;
+  padding: 4px 0 0;
+  box-sizing: border-box;
+  background: linear-gradient(to bottom, #3a3a3a, #111111);
+  outline: 1px solid #000000;
+  color: #ffffff;
+  font-family: 'DIN Next LT Pro', sans-serif;
+  font-weight: 700;
+  font-size: 23px;
+  text-align: center;
+}
+.data-table td.nrl-ts-cell { position: relative; padding: 0; height: auto; }
+
+/* Thursday / Friday night: 28 (tab) + 4 + 44 + 2 + 44 + 4 = 126 */
+.data-table.nrl-ts-fri-table { width: 260px; }
+.ts-fri-tab {
+  width: 120px;
+  height: 28px;
+  margin-left: 40px;
+  border-radius: 10px 10px 0 0;
+  background: linear-gradient(to bottom, #4a4a4a, #141414);
+  color: #ffffff;
+  font-family: 'DIN Next LT Pro', sans-serif;
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 31px;
+  text-align: center;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+.ts-fri-frame, .ts-sat-frame { position: relative; }
+.ts-fri-frame {
+  padding: 4px;
+  border-radius: 8px;
+  background: linear-gradient(to bottom, #4a4a4a, #141414);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.ts-fri-row { display: flex; height: 44px; overflow: hidden; }
+.ts-fri-row + .ts-fri-row { margin-top: 2px; }
+.ts-fri-row:first-child { border-radius: 4px 4px 0 0; }
+.ts-fri-row:last-child { border-radius: 0 0 4px 4px; }
+.ts-fri-logo {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, #000 50%, transparent);
+  mask-image: linear-gradient(to right, #000 50%, transparent);
+}
+.ts-fri-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ts-fri-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  padding: 4px 10px 0 4px;
+  color: #ffffff;
+  font-family: 'DIN Next LT Pro', sans-serif;
+  font-weight: 700;
+  font-size: 30px;
+  letter-spacing: 0.5px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.ts-fri-score {
+  flex: 0 0 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 4px;
+  box-sizing: border-box;
+  border-left: 2px solid #141414;
+  background: linear-gradient(to bottom, #ffffff, #ececec 48%, #d4d4d4 52%, #f4f4f4);
+  color: #111111;
+  font-family: 'DIN Next LT Pro', sans-serif;
+  font-weight: 700;
+  font-size: 34px;
+  cursor: text;
+}
+
+/* Saturday evening / night and Monday night: 4 + 104 + 3 + 44 + 4 = 159 */
+.data-table.nrl-ts-sat-table { width: 300px; }
+.ts-sat-frame {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-rows: 104px 44px;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 10px;
+  background: linear-gradient(to bottom, #2b3a5c, #0f1a30);
+}
+.ts-sat-team, .ts-sat-mid { position: relative; overflow: hidden; border-radius: 5px 5px 0 0; }
+.ts-sat-team img { position: absolute; left: 0; top: 0; width: 100%; height: 70px; object-fit: cover; object-position: center 35%; }
+/* The name and the clock are centred in the strip under the crest / badge. */
+.ts-sat-team span, .ts-sat-clock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 70px;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 3px;
+  color: #ffffff;
+  font-family: 'DIN Next LT Pro', sans-serif;
+  font-weight: 700;
+  font-size: 28px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+.ts-sat-mid { background: linear-gradient(to bottom, #3b8be0, #0e4489); }
+.ts-sat-clock { font-size: 24px; }
+.ts-sat-badge {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 58px;
+  width: auto;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+}
+.ts-sat-score, .ts-sat-day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 4px;
+  box-sizing: border-box;
+  border-radius: 0 0 5px 5px;
+  color: #111111;
+  font-family: 'DIN Next LT Pro', sans-serif;
+  font-weight: 700;
+}
+.ts-sat-score {
+  background: linear-gradient(to bottom, #ffffff, #ececec 48%, #d4d4d4 52%, #f4f4f4);
+  font-size: 32px;
+  cursor: text;
+}
+.ts-sat-day {
+  position: relative;
+  background: linear-gradient(to bottom, #fff27a, #f3d51c 48%, #e4bf00 52%, #f7dc3c);
+  padding-right: 8px;
+  font-size: 20px;
+}
+/* Each day's games in a band across the whole panel, a rule along its top. The heights come from nrlRoundLayout
+   (NRL_DAY_TITLE_H, NRL_DAY_PAD). */
+.nrl-day-box {
+  position: absolute;
+  left: 0;
+  right: 0;
+  width: auto !important;
+  box-sizing: border-box;
+  border-top: 2px solid var(--day-accent);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--day-accent) 9%, transparent), rgba(255, 255, 255, 0.015) 60px);
+  pointer-events: none;
+}
+.nrl-day-title { padding: 0 18px; }
+.nrl-day-title {
+  height: 27px;
+  padding: 0 12px;
+  color: var(--day-accent);
+  font-family: 'DIN Next LT Pro', sans-serif;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 30px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+.nrl-day { --day-accent: #8888aa; }
+/* The notch on the right of the yellow panel. */
+.ts-sat-day::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 7px solid transparent;
+  border-right-color: rgba(120, 90, 0, 0.45);
 }
 
 /* ===================== AFL "MODERN" SCORECARD ===================== */
@@ -1140,6 +1338,18 @@ input[type=number] {
   letter-spacing: 0.5px;
   text-align: center;
 }
+/* The live match centre's banner: club colours behind big crests and scores. */
+.mc-hero { margin: -18px -18px 14px; padding: 16px 14px 16px; }
+.mc-hero .mc-meta { color: #ffffff; letter-spacing: 0.8px; }
+.mc-hero .mc-scoreline { justify-content: space-around; gap: 8px; margin: 12px 0 0; }
+.mc-hero .mc-team { display: flex; flex-direction: column; align-items: center; gap: 6px; opacity: 1; flex: 1; min-width: 0; }
+.mc-hero .mc-abbr { display: none; }
+.mc-hero .mc-logo { width: 76px; height: 64px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.25)); }
+.mc-hero .mc-logo-afl { width: 104px; height: 60px; }
+.mc-hero .mc-pts { font-size: 44px; color: #ffffff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
+.mc-hero .mc-gb { color: rgba(255, 255, 255, 0.75); margin-top: -4px; min-height: 1em; }
+.mc-hero .mc-dash { color: #ffffff; font-size: 13px; letter-spacing: 0.6px; text-align: center; flex-shrink: 0; align-self: flex-start; margin-top: 26px; }
+.mc-panel > .mc-close { z-index: 3; color: rgba(255, 255, 255, 0.8); }
 .mc-scoreline {
   display: flex;
   align-items: center;
@@ -1221,19 +1431,21 @@ input[type=number] {
   letter-spacing: 0.5px;
   margin-bottom: 6px;
 }
-.mc-worm-wrap { border-radius: 6px; overflow: hidden; background: #f4f5f8; }
+.mc-worm-wrap { border-radius: 6px; overflow: hidden; background: #ffffff; border: 1px solid #e3e5ea; }
 .mc-worm { display: block; width: 100%; height: auto; touch-action: pan-y; }
 .mc-worm * { pointer-events: none; }
-.mc-w-bg { fill: #f4f5f8; }
-.mc-w-grid { stroke: #dde0e8; stroke-width: 1; }
+.mc-w-bg { fill: #ffffff; }
+.mc-w-frame { stroke: #e3e5ea; stroke-width: 1; }
+.mc-w-grid { stroke: #dde0e8; stroke-width: 1; stroke-dasharray: 3 3; }
 .mc-w-zero { stroke: #9a9eb0; stroke-width: 1; }
-.mc-w-band { fill: #e6e8ee; }
-.mc-w-qmark { fill: #1A192E; opacity: 0.07; font-size: 64px; font-weight: 700; text-anchor: middle; dominant-baseline: central; font-family: 'DIN Next LT Pro', sans-serif; }
-.mc-w-grid { stroke-dasharray: 3 3; }
+.mc-w-band { fill: #f3f4f7; }
+.mc-w-qmark { fill: #1A192E; opacity: 0.07; font-size: 84px; font-weight: 700; text-anchor: middle; dominant-baseline: central; font-family: 'DIN Next LT Pro', sans-serif; }
 .mc-w-qmark-sm { font-size: 12px; opacity: 0.35; }
-.mc-w-area { opacity: 0.3; }
+.mc-w-area { opacity: 0.28; }
 .mc-w-line { fill: none; stroke: #1A192E; stroke-width: 2; stroke-linejoin: miter; }
-.mc-w-ylab { fill: #6b6f80; font-size: 10px; text-anchor: end; dominant-baseline: middle; font-family: 'DIN Next LT Pro', sans-serif; }
+.mc-w-ylab { fill: #8a8e9c; font-size: 9px; text-anchor: start; dominant-baseline: middle; font-family: 'DIN Next LT Pro', sans-serif; }
+.mc-w-cell { fill: #2b2d38; font-size: 12px; text-anchor: middle; dominant-baseline: central; font-family: 'DIN Next LT Pro', sans-serif; }
+.mc-w-pts { font-weight: 700; }
 .mc-w-cursor { stroke: #1A192E; stroke-width: 1; }
 .mc-w-head { fill: #d61f2c; stroke: #ffffff; stroke-width: 1.5; }
 .mc-w-hit { fill: transparent; cursor: crosshair; }
@@ -1271,6 +1483,19 @@ input[type=number] {
 /* On a phone the NRL cards fill the panel's width; leave room for the tab. */
 @media (max-width: 640px) {
   #games-container .data-table { width: calc(100% - 16px) !important; }
+  .data-table.nrl-ts-classic-table td.col-outer { width: 36%; }
+  .data-table.nrl-ts-classic-table td.col-inner { width: 9%; }
+  .data-table.nrl-ts-classic-table td.ts-classic-clock { width: 10%; font-size: 13px; }
+  #games-container .data-table.nrl-ts-fri-table { width: min(calc(100% - 16px), 260px) !important; margin-left: auto; margin-right: auto; }
+  /* The cards are in the flow here, so the wrapper is the day's box. */
+  .nrl-day {
+    margin: 0 0 12px;
+    padding: 0 8px 4px;
+    border-top: 2px solid var(--day-accent);
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--day-accent) 9%, transparent), rgba(255, 255, 255, 0.015) 60px);
+  }
+  .nrl-day-box { position: static; transform: none; width: auto !important; height: auto !important; border: none; background: none; }
+  #games-container .data-table.nrl-ts-sat-table { width: min(calc(100% - 16px), 300px) !important; margin-left: auto; margin-right: auto; }
 }
 @media (max-width: 480px) {
   /* Cards come close to a phone's edge, so the tab slims down to fit. */
@@ -1280,6 +1505,10 @@ input[type=number] {
   .mc-panel { max-height: 100vh; border-radius: 0; border: none; }
   .mc-pts { font-size: 36px; }
   .mc-logo { width: 40px; height: 40px; }
+  .mc-hero .mc-logo { width: 60px; height: 52px; }
+  .mc-hero .mc-logo-afl { width: 84px; height: 48px; }
+  .mc-hero .mc-pts { font-size: 36px; }
+  .mc-hero .mc-dash { margin-top: 20px; font-size: 11px; }
   .mc-readout { white-space: normal; }
 }
 
@@ -2478,6 +2707,14 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
   background: linear-gradient(to right, rgb(5,37,124), rgb(16,30,71) 100%);
 }
 
+/* ===================== BEARS ===================== */
+.col-bears-home {
+  background: linear-gradient(to right, rgb(236,29,58), rgb(190,20,45) 70%, rgb(40,8,14) 100%);
+}
+.col-bears-away {
+  background: linear-gradient(to right, rgb(40,8,14), rgb(190,20,45) 30%, rgb(236,29,58) 100%);
+}
+
 /* ===================== DOLPHINS ===================== */
 .col-dolphins-home {
   background: linear-gradient(to right, rgb(252,20,32), rgb(247,33,43) 59%, rgb(235,63,67) 80%, rgb(223,92,90) 100%);
@@ -3311,6 +3548,7 @@ transform-origin: left center;
     <button class="year-btn" data-season="nrl2024">2024</button>
     <button class="year-btn" data-season="nrl2025">2025</button>
     <button class="year-btn" data-season="nrl2026">2026</button>
+    <button class="year-btn" data-season="nrl2027">2027</button>
   </div>
 
   <div class="year-nav" id="afl-year-nav" style="display:none;">
@@ -3329,6 +3567,7 @@ transform-origin: left center;
     <button class="year-btn" data-season="afl2024">2024</button>
     <button class="year-btn" data-season="afl2025">2025</button>
     <button class="year-btn" data-season="afl2026">2026</button>
+    <button class="year-btn" data-season="afl2027">2027</button>
   </div>
 
   <div class="content" id="nrl-content">
@@ -3358,6 +3597,7 @@ transform-origin: left center;
         <button class="design-toggle-btn" data-design="modern">Modern</button>
         <button class="design-toggle-btn" data-design="stacked">Stacked</button>
         <button class="design-toggle-btn" data-design="modern-stacked">Modern Stacked</button>
+        <button class="design-toggle-btn" data-design="timeslot">Time Slots</button>
       </div>
       <div id="games-container"></div>
       <div class="finals-container" id="finals-container">
@@ -8962,6 +9202,344 @@ const seasons = {
     'Warriors':     { abbr: 'WAR', gradient: 'col-warriors-home-18-26',   gradientAway: 'col-warriors-away-18-26',   logo: 'logos/Warriors Logo 18-26.svg' },
     'Wests Tigers': { abbr: 'WST', gradient: 'col-tigers-home-21-26',     gradientAway: 'col-tigers-away-21-26',     logo: 'logos/Wests Tigers Logo 21-26.svg' },
   }
+  },
+  nrl2027: {
+  teams: [
+    'Bears', 'Broncos', 'Bulldogs', 'Cowboys', 'Dolphins', 'Dragons', 'Eels',
+    'Knights', 'Panthers', 'Rabbitohs', 'Raiders', 'Roosters',
+    'Sea Eagles', 'Sharks', 'Storm', 'Titans', 'Warriors', 'Wests Tigers'
+  ],
+  rounds: [
+    // Round 1
+    [
+      { home: 'Eels',           away: 'Titans'       },
+      { home: 'Storm',          away: 'Wests Tigers' },
+      { home: 'Roosters',       away: 'Broncos'      },
+      { home: 'Warriors',       away: 'Bulldogs'     },
+      { home: 'Dragons',        away: 'Cowboys'      },
+      { home: 'Dolphins',       away: 'Sharks'       },
+      { home: 'Knights',        away: 'Panthers'     },
+      { home: 'Bears',          away: 'Sea Eagles'   },
+      { home: 'Raiders',        away: 'Rabbitohs'    },
+    ],
+    // Round 2
+    [
+      { home: 'Eels',           away: 'Bulldogs'     },
+      { home: 'Dragons',        away: 'Dolphins'     },
+      { home: 'Rabbitohs',      away: 'Roosters'     },
+      { home: 'Storm',          away: 'Knights'      },
+      { home: 'Bears',          away: 'Raiders'      },
+      { home: 'Broncos',        away: 'Wests Tigers' },
+      { home: 'Sea Eagles',     away: 'Sharks'       },
+      { home: 'Warriors',       away: 'Panthers'     },
+      { home: 'Cowboys',        away: 'Titans'       },
+    ],
+    // Round 3
+    [
+      { home: 'Dolphins',       away: 'Storm'        },
+      { home: 'Roosters',       away: 'Eels'         },
+      { home: 'Broncos',        away: 'Cowboys'      },
+      { home: 'Rabbitohs',      away: 'Sea Eagles'   },
+      { home: 'Titans',         away: 'Bulldogs'     },
+      { home: 'Raiders',        away: 'Panthers'     },
+      { home: 'Knights',        away: 'Warriors'     },
+      { home: 'Sharks',         away: 'Dragons'      },
+      { home: 'Wests Tigers',   away: 'Bears'        },
+    ],
+    // Round 4
+    [
+      { home: 'Storm',          away: 'Roosters'     },
+      { home: 'Bulldogs',       away: 'Rabbitohs'    },
+      { home: 'Sea Eagles',     away: 'Titans'       },
+      { home: 'Panthers',       away: 'Dolphins'     },
+      { home: 'Cowboys',        away: 'Warriors'     },
+      { home: 'Broncos',        away: 'Knights'      },
+      { home: 'Dragons',        away: 'Bears'        },
+      { home: 'Raiders',        away: 'Sharks'       },
+      { home: 'Wests Tigers',   away: 'Eels'         },
+    ],
+    // Round 5
+    [
+      { home: 'Sea Eagles',     away: 'Knights'      },
+      { home: 'Warriors',       away: 'Roosters'     },
+      { home: 'Dolphins',       away: 'Rabbitohs'    },
+      { home: 'Panthers',       away: 'Sharks'       },
+      { home: 'Wests Tigers',   away: 'Bulldogs'     },
+      { home: 'Titans',         away: 'Broncos'      },
+      { home: 'Bears',          away: 'Storm'        },
+      { home: 'Eels',           away: 'Dragons'      },
+      { home: 'Cowboys',        away: 'Raiders'      },
+    ],
+    // Round 6
+    [
+      { home: 'Roosters',       away: 'Panthers'     },
+      { home: 'Knights',        away: 'Raiders'      },
+      { home: 'Dolphins',       away: 'Broncos'      },
+      { home: 'Sharks',         away: 'Wests Tigers' },
+      { home: 'Rabbitohs',      away: 'Dragons'      },
+      { home: 'Bulldogs',       away: 'Cowboys'      },
+      { home: 'Storm',          away: 'Warriors'     },
+      { home: 'Eels',           away: 'Sea Eagles'   },
+      { home: 'Bears',          away: 'Titans'       },
+    ],
+    // Round 7
+    [
+      { home: 'Broncos',        away: 'Roosters'     },
+      { home: 'Cowboys',        away: 'Knights'      },
+      { home: 'Dolphins',       away: 'Bulldogs'     },
+      { home: 'Sharks',         away: 'Eels'         },
+      { home: 'Rabbitohs',      away: 'Titans'       },
+      { home: 'Raiders',        away: 'Storm'        },
+      { home: 'Wests Tigers',   away: 'Warriors'     },
+      { home: 'Sea Eagles',     away: 'Bears'        },
+      { home: 'Dragons',        away: 'Panthers'     },
+    ],
+    // Round 8
+    [
+      { home: 'Knights',        away: 'Dolphins'     },
+      { home: 'Titans',         away: 'Raiders'      },
+      { home: 'Broncos',        away: 'Eels'         },
+      { home: 'Cowboys',        away: 'Wests Tigers' },
+      { home: 'Panthers',       away: 'Sea Eagles'   },
+      { home: 'Warriors',       away: 'Sharks'       },
+      { home: 'Roosters',       away: 'Dragons'      },
+      { home: 'Storm',          away: 'Rabbitohs'    },
+      { home: 'Bulldogs',       away: 'Bears'        },
+    ],
+    // Round 9
+    [
+      { home: 'Knights',        away: 'Wests Tigers' },
+      { home: 'Eels',           away: 'Panthers'     },
+      { home: 'Dragons',        away: 'Raiders'      },
+      { home: 'Titans',         away: 'Roosters'     },
+      { home: 'Bulldogs',       away: 'Sharks'       },
+      { home: 'Storm',          away: 'Sea Eagles'   },
+      { home: 'Dolphins',       away: 'Warriors'     },
+      { home: 'Bears',          away: 'Cowboys'      },
+    ],
+    // Round 10
+    [
+      { home: 'Broncos',        away: 'Rabbitohs'    },
+      { home: 'Sharks',         away: 'Titans'       },
+      { home: 'Panthers',       away: 'Bulldogs'     },
+      { home: 'Raiders',        away: 'Bears'        },
+      { home: 'Wests Tigers',   away: 'Dolphins'     },
+      { home: 'Knights',        away: 'Roosters'     },
+      { home: 'Cowboys',        away: 'Eels'         },
+      { home: 'Dragons',        away: 'Storm'        },
+    ],
+    // Round 11
+    [
+      { home: 'Panthers',       away: 'Broncos'      },
+      { home: 'Wests Tigers',   away: 'Raiders'      },
+      { home: 'Roosters',       away: 'Dolphins'     },
+      { home: 'Bears',          away: 'Eels'         },
+      { home: 'Rabbitohs',      away: 'Cowboys'      },
+      { home: 'Sharks',         away: 'Storm'        },
+      { home: 'Titans',         away: 'Sea Eagles'   },
+      { home: 'Warriors',       away: 'Dragons'      },
+      { home: 'Bulldogs',       away: 'Knights'      },
+    ],
+    // Round 12
+    [
+      { home: 'Eels',           away: 'Raiders'      },
+      { home: 'Bears',          away: 'Wests Tigers' },
+      { home: 'Rabbitohs',      away: 'Sharks'       },
+      { home: 'Sea Eagles',     away: 'Bulldogs'     },
+      { home: 'Warriors',       away: 'Broncos'      },
+    ],
+    // Round 13
+    [
+      { home: 'Knights',        away: 'Eels'         },
+      { home: 'Raiders',        away: 'Titans'       },
+      { home: 'Dragons',        away: 'Rabbitohs'    },
+      { home: 'Cowboys',        away: 'Panthers'     },
+      { home: 'Roosters',       away: 'Bears'        },
+      { home: 'Storm',          away: 'Dolphins'     },
+      { home: 'Broncos',        away: 'Sharks'       },
+    ],
+    // Round 14
+    [
+      { home: 'Wests Tigers',   away: 'Knights'      },
+      { home: 'Sea Eagles',     away: 'Dragons'      },
+      { home: 'Bulldogs',       away: 'Roosters'     },
+      { home: 'Panthers',       away: 'Warriors'     },
+      { home: 'Broncos',        away: 'Titans'       },
+      { home: 'Storm',          away: 'Raiders'      },
+      { home: 'Dolphins',       away: 'Cowboys'      },
+    ],
+    // Round 15
+    [
+      { home: 'Bears',          away: 'Rabbitohs'    },
+      { home: 'Dolphins',       away: 'Sea Eagles'   },
+      { home: 'Sharks',         away: 'Knights'      },
+      { home: 'Panthers',       away: 'Wests Tigers' },
+      { home: 'Dragons',        away: 'Warriors'     },
+      { home: 'Bulldogs',       away: 'Eels'         },
+    ],
+    // Round 16
+    [
+      { home: 'Raiders',        away: 'Sea Eagles'   },
+      { home: 'Warriors',       away: 'Bears'        },
+      { home: 'Cowboys',        away: 'Sharks'       },
+      { home: 'Roosters',       away: 'Storm'        },
+      { home: 'Titans',         away: 'Panthers'     },
+      { home: 'Rabbitohs',      away: 'Broncos'      },
+      { home: 'Eels',           away: 'Dolphins'     },
+    ],
+    // Round 17
+    [
+      { home: 'Knights',        away: 'Bears'        },
+      { home: 'Warriors',       away: 'Storm'        },
+      { home: 'Wests Tigers',   away: 'Cowboys'      },
+      { home: 'Titans',         away: 'Dolphins'     },
+      { home: 'Dragons',        away: 'Bulldogs'     },
+      { home: 'Sea Eagles',     away: 'Rabbitohs'    },
+      { home: 'Raiders',        away: 'Broncos'      },
+      { home: 'Panthers',       away: 'Roosters'     },
+    ],
+    // Round 18
+    [
+      { home: 'Eels',           away: 'Warriors'     },
+      { home: 'Rabbitohs',      away: 'Knights'      },
+      { home: 'Sharks',         away: 'Roosters'     },
+      { home: 'Cowboys',        away: 'Dragons'      },
+      { home: 'Bulldogs',       away: 'Wests Tigers' },
+    ],
+    // Round 19
+    [
+      { home: 'Storm',          away: 'Cowboys'      },
+      { home: 'Raiders',        away: 'Dragons'      },
+      { home: 'Sharks',         away: 'Panthers'     },
+      { home: 'Broncos',        away: 'Warriors'     },
+      { home: 'Titans',         away: 'Knights'      },
+      { home: 'Sea Eagles',     away: 'Eels'         },
+      { home: 'Bears',          away: 'Dolphins'     },
+    ],
+    // Round 20
+    [
+      { home: 'Storm',          away: 'Bulldogs'     },
+      { home: 'Panthers',       away: 'Rabbitohs'    },
+      { home: 'Roosters',       away: 'Sea Eagles'   },
+      { home: 'Dolphins',       away: 'Raiders'      },
+      { home: 'Bears',          away: 'Broncos'      },
+      { home: 'Wests Tigers',   away: 'Titans'       },
+      { home: 'Knights',        away: 'Sharks'       },
+    ],
+    // Round 21
+    [
+      { home: 'Rabbitohs',      away: 'Eels'         },
+      { home: 'Sea Eagles',     away: 'Dolphins'     },
+      { home: 'Panthers',       away: 'Storm'        },
+      { home: 'Warriors',       away: 'Knights'      },
+      { home: 'Titans',         away: 'Cowboys'      },
+      { home: 'Bulldogs',       away: 'Raiders'      },
+      { home: 'Broncos',        away: 'Dragons'      },
+      { home: 'Roosters',       away: 'Wests Tigers' },
+    ],
+    // Round 22
+    [
+      { home: 'Titans',         away: 'Storm'        },
+      { home: 'Warriors',       away: 'Sea Eagles'   },
+      { home: 'Rabbitohs',      away: 'Bulldogs'     },
+      { home: 'Sharks',         away: 'Bears'        },
+      { home: 'Dolphins',       away: 'Roosters'     },
+      { home: 'Cowboys',        away: 'Broncos'      },
+      { home: 'Dragons',        away: 'Knights'      },
+      { home: 'Eels',           away: 'Wests Tigers' },
+    ],
+    // Round 23
+    [
+      { home: 'Bulldogs',       away: 'Panthers'     },
+      { home: 'Sharks',         away: 'Rabbitohs'    },
+      { home: 'Storm',          away: 'Broncos'      },
+      { home: 'Titans',         away: 'Bears'        },
+      { home: 'Raiders',        away: 'Warriors'     },
+      { home: 'Eels',           away: 'Roosters'     },
+      { home: 'Wests Tigers',   away: 'Dragons'      },
+      { home: 'Sea Eagles',     away: 'Cowboys'      },
+    ],
+    // Round 24
+    [
+      { home: 'Rabbitohs',      away: 'Storm'        },
+      { home: 'Warriors',       away: 'Eels'         },
+      { home: 'Broncos',        away: 'Panthers'     },
+      { home: 'Cowboys',        away: 'Dolphins'     },
+      { home: 'Roosters',       away: 'Raiders'      },
+      { home: 'Bears',          away: 'Bulldogs'     },
+      { home: 'Knights',        away: 'Titans'       },
+      { home: 'Dragons',        away: 'Sharks'       },
+      { home: 'Wests Tigers',   away: 'Sea Eagles'   },
+    ],
+    // Round 25
+    [
+      { home: 'Panthers',       away: 'Eels'         },
+      { home: 'Raiders',        away: 'Cowboys'      },
+      { home: 'Roosters',       away: 'Bulldogs'     },
+      { home: 'Rabbitohs',      away: 'Wests Tigers' },
+      { home: 'Broncos',        away: 'Dolphins'     },
+      { home: 'Storm',          away: 'Sharks'       },
+      { home: 'Titans',         away: 'Warriors'     },
+      { home: 'Knights',        away: 'Sea Eagles'   },
+      { home: 'Bears',          away: 'Dragons'      },
+    ],
+    // Round 26
+    [
+      { home: 'Sharks',         away: 'Raiders'      },
+      { home: 'Warriors',       away: 'Rabbitohs'    },
+      { home: 'Bulldogs',       away: 'Broncos'      },
+      { home: 'Dragons',        away: 'Titans'       },
+      { home: 'Cowboys',        away: 'Roosters'     },
+      { home: 'Wests Tigers',   away: 'Panthers'     },
+      { home: 'Eels',           away: 'Knights'      },
+      { home: 'Dolphins',       away: 'Bears'        },
+      { home: 'Sea Eagles',     away: 'Storm'        },
+    ],
+    // Round 27
+    [
+      { home: 'Bulldogs',       away: 'Dragons'      },
+      { home: 'Raiders',        away: 'Wests Tigers' },
+      { home: 'Roosters',       away: 'Rabbitohs'    },
+      { home: 'Knights',        away: 'Cowboys'      },
+      { home: 'Sharks',         away: 'Warriors'     },
+      { home: 'Sea Eagles',     away: 'Broncos'      },
+      { home: 'Panthers',       away: 'Bears'        },
+      { home: 'Eels',           away: 'Storm'        },
+      { home: 'Dolphins',       away: 'Titans'       },
+    ],
+  ],
+  scores: {},
+  finalsData: {
+    qf1: { home: null, away: null, homeScore: 0, awayScore: 0 },
+    qf2: { home: null, away: null, homeScore: 0, awayScore: 0 },
+    ef1: { home: null, away: null, homeScore: 0, awayScore: 0 },
+    ef2: { home: null, away: null, homeScore: 0, awayScore: 0 },
+    sf1: { home: null, away: null, homeScore: 0, awayScore: 0 },
+    sf2: { home: null, away: null, homeScore: 0, awayScore: 0 },
+    pf1: { home: null, away: null, homeScore: 0, awayScore: 0 },
+    pf2: { home: null, away: null, homeScore: 0, awayScore: 0 },
+    gf:  { home: null, away: null, homeScore: 0, awayScore: 0 },
+  },
+  teamConfig: {
+    'Bears':        { abbr: 'PER', gradient: 'col-bears-home',            gradientAway: 'col-bears-away',            logo: 'logos/Bears Logo.png' },
+    'Broncos':      { abbr: 'BRI', gradient: 'col-broncos-home',          gradientAway: 'col-broncos-away',          logo: 'logos/Broncos Logo 26.svg' },
+    'Bulldogs':     { abbr: 'CBY', gradient: 'col-bulldogs-home-12-25',   gradientAway: 'col-bulldogs-away-12-25',   logo: 'logos/Bulldogs Logo 26.svg' },
+    'Cowboys':      { abbr: 'NQL', gradient: 'col-cowboys-home',          gradientAway: 'col-cowboys-away',          logo: 'logos/Cowboys Home Logo.svg', logoAway: 'logos/Cowboys Away Logo.svg' },
+    'Dolphins':     { abbr: 'DOL', gradient: 'col-dolphins-home',         gradientAway: 'col-dolphins-away',         logo: 'logos/Dolphins Logo.svg' },
+    'Dragons':      { abbr: 'STG', gradient: 'col-dragons-home',          gradientAway: 'col-dragons-away',          logo: 'logos/Dragons Logo.svg' },
+    'Eels':         { abbr: 'PAR', gradient: 'col-eels-home',             gradientAway: 'col-eels-away',             logo: 'logos/Eels Logo.svg' },
+    'Knights':      { abbr: 'NEW', gradient: 'col-knights-home',          gradientAway: 'col-knights-away',          logo: 'logos/Knights Logo.svg' },
+    'Panthers':     { abbr: 'PEN', gradient: 'col-panthers-home-14-26',   gradientAway: 'col-panthers-away-14-26',   logo: 'logos/Panthers Logo 14-26.svg' },
+    'Rabbitohs':    { abbr: 'SOU', gradient: 'col-rabbitohs-home',        gradientAway: 'col-rabbitohs-away',        logo: 'logos/Rabbitohs Logo.svg' },
+    'Raiders':      { abbr: 'CAN', gradient: 'col-raiders-home-20-26',    gradientAway: 'col-raiders-away-20-26',    logo: 'logos/Raiders Logo 20-26.svg' },
+    'Roosters':     { abbr: 'SYD', gradient: 'col-roosters-home',         gradientAway: 'col-roosters-away',         logo: 'logos/Roosters Logo.svg' },
+    'Sea Eagles':   { abbr: 'MAN', gradient: 'col-sea-eagles-home-25-26', gradientAway: 'col-sea-eagles-away-25-26', logo: 'logos/Sea Eagles Logo 25-26.svg' },
+    'Sharks':       { abbr: 'CRO', gradient: 'col-sharks-home',           gradientAway: 'col-sharks-away',           logo: 'logos/Sharks Logo.svg' },
+    'Storm':        { abbr: 'MEL', gradient: 'col-storm-home-20-26',      gradientAway: 'col-storm-away-20-26',      logo: 'logos/Storm Logo 20-26.svg' },
+    'Titans':       { abbr: 'GLD', gradient: 'col-titans-home-20-26',     gradientAway: 'col-titans-away-20-26',     logo: 'logos/Titans Logo 20-26.svg' },
+    'Warriors':     { abbr: 'WAR', gradient: 'col-warriors-home-18-26',   gradientAway: 'col-warriors-away-18-26',   logo: 'logos/Warriors Logo 18-26.svg' },
+    'Wests Tigers': { abbr: 'WST', gradient: 'col-tigers-home-21-26',     gradientAway: 'col-tigers-away-21-26',     logo: 'logos/Wests Tigers Logo 21-26.svg' },
+  }
   }
 };
 
@@ -9413,11 +9991,103 @@ const AFL_MODERN_CARD_H = 76;
 const NRL_ROW_H = 51.4, NRL_GAP = 10.6;
 const NRL_MS_ROW_H = 56;   // Modern Stacked's taller rows; matches the CSS
 // NRL counterpart of aflCardHeight() below. Classic and Modern are one row;
-// Stacked is two.
-function nrlCardHeight() {
-  if (cardDesign.nrl === 'modern-stacked') return NRL_MS_ROW_H * 2;
-  return cardDesign.nrl === 'stacked' ? NRL_ROW_H * 2 : NRL_ROW_H;
+// Stacked is two. The Time Slots cards carry their own heights (the CSS for
+// .ts-fri-* and .ts-sat-* adds up to these — keep in sync).
+const NRL_TS_FRI_H = 126, NRL_TS_SAT_H = 159;
+const NRL_DESIGN_W = { classic: 600, modern: 400, stacked: 315.5, 'modern-stacked': 225, 'ts-fri': 260, 'ts-sat': 300 };
+// Each day's games sit in a titled box: title strip, padding under the last card, space between days.
+const NRL_DAY_TITLE_H = 30, NRL_DAY_PAD = 12, NRL_DAY_GAP = 14;
+const NRL_TS_LABEL_H = 18;   // the kick-off line above a Classic / Modern Stacked card
+function nrlCardHeight(design = cardDesign.nrl) {
+  if (design === 'modern-stacked') return NRL_MS_ROW_H * 2;
+  if (design === 'ts-fri') return NRL_TS_FRI_H;
+  if (design === 'ts-sat') return NRL_TS_SAT_H;
+  return design === 'stacked' ? NRL_ROW_H * 2 : NRL_ROW_H;
 }
+function nrlTableClass(design) {
+  return {
+    modern: ' nrl-modern-table', stacked: ' nrl-stacked-table',
+    'modern-stacked': ' nrl-modern-table nrl-modern-stacked-table',
+    'ts-fri': ' nrl-ts-table nrl-ts-fri-table', 'ts-sat': ' nrl-ts-table nrl-ts-sat-table',
+  }[design] || '';
+}
+
+// TIME SLOTS: each game gets the look of the broadcast slot it's played in.
+// The fixtures carry no dates, but each round is listed in kick-off order, so
+// games fill the week's slots in order. Monday night football ran until 2016;
+// from 2017 Thursday night took its place. Each slot is [day, time, keep]:
+// a round with byes (Origin rounds) keeps the slots with the lowest numbers.
+const NRL_TS_WEEKS = {
+  monday: [['Fri', '6:00PM', 5], ['Fri', '8:00PM', 2], ['Sat', '3:00PM', 8], ['Sat', '5:30PM', 6],
+           ['Sat', '7:30PM', 3], ['Sun', '2:00PM', 4], ['Sun', '4:00PM', 7], ['Mon', '7:00PM', 1]],
+  thursday: [['Thu', '7:50PM', 1], ['Fri', '6:00PM', 5], ['Fri', '8:00PM', 2], ['Sat', '3:00PM', 8],
+             ['Sat', '5:30PM', 6], ['Sat', '7:30PM', 3], ['Sun', '2:00PM', 4], ['Sun', '4:00PM', 7]],
+  // 2027 on: 18 clubs, nine games, with a Sunday twilight game.
+  nine: [['Thu', '7:50PM', 1], ['Fri', '6:00PM', 6], ['Fri', '8:00PM', 2], ['Sat', '3:00PM', 8],
+         ['Sat', '5:30PM', 5], ['Sat', '7:35PM', 3], ['Sun', '2:00PM', 7], ['Sun', '4:05PM', 4], ['Sun', '6:15PM', 9]],
+};
+// Thursday and Friday nights: the scoreboard. Saturday and Monday night: the
+// three-panel board. Sunday: Classic.
+function nrlSlotLook(day) {
+  if (day === 'Thu' || day === 'Fri') return 'ts-fri';
+  if (day === 'Sun') return 'classic';
+  return 'ts-sat';
+}
+const NRL_DAY_NAMES = { Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday', Mon: 'Monday' };
+function nrlTimeSlots(seasonKey, games) {
+  const year = parseInt(seasonKey.replace(/\D/g, ''), 10);
+  const week = NRL_TS_WEEKS[year <= 2016 ? 'monday' : year <= 2026 ? 'thursday' : 'nine'];
+  const keep = week.slice().sort((a, b) => a[2] - b[2]).slice(0, games.length);
+  const slots = week.filter(s => keep.includes(s));
+  while (slots.length < games.length) slots.push(week[week.length - 1]);
+  const firstSat = slots.findIndex(s => s[0] === 'Sat');
+  return games.map((g, i) => {
+    let [day, time] = slots[i];
+    // The Warriors in the first Saturday game: an 11am kick-off (afternoon in NZ).
+    if (i === firstSat && time === '3:00PM' && (g.home === 'Warriors' || g.away === 'Warriors')) time = '11:00AM';
+    return { day, time, look: nrlSlotLook(day) };
+  });
+}
+// The round's cards top to bottom: each one's design, slot (Time Slots only)
+// and top, and where the last one ends. Cards can differ in height, so the
+// positions add up card by card. Time Slots also groups the cards by day:
+// groups[] gives each day's box ({ day, first, last, top, height, width }).
+function nrlRoundLayout(seasonKey, games) {
+  const ts = cardDesign.nrl === 'timeslot';
+  const slots = ts ? nrlTimeSlots(seasonKey, games) : games.map(() => null);
+  const designs = slots.map(sl => sl ? sl.look : cardDesign.nrl);
+  const tops = [], groups = [];
+  // The day boxes start a little lower, clear of the design buttons.
+  let y = ts ? 196 : 185;
+  designs.forEach((d, i) => {
+    const day = slots[i] && slots[i].day;
+    let g = groups[groups.length - 1];
+    if (ts && (!g || g.day !== day)) {
+      if (g) { y += NRL_DAY_PAD - NRL_GAP; g.height = y - g.top; y += NRL_DAY_GAP; }
+      g = { day, first: i, top: y, width: 0 };
+      groups.push(g);
+      y += NRL_DAY_TITLE_H;
+    }
+    if (g) { g.last = i; g.width = Math.max(g.width, NRL_DESIGN_W[d] + 2 * NRL_DAY_PAD); }
+    tops.push(y);
+    y += nrlCardHeight(d) + (slots[i] && !d.startsWith('ts-') ? NRL_TS_LABEL_H : 0) + NRL_GAP;
+  });
+  const g = groups[groups.length - 1];
+  if (g) { y += NRL_DAY_PAD - NRL_GAP; g.height = y - g.top; y += NRL_GAP; }
+  return { slots, designs, tops, groups, bottom: y };
+}
+// Four-letter names for the Friday-night scoreboard.
+const NRL_FOUR = {
+  'Bears': 'BEAR', 'Broncos': 'BRON', 'Bulldogs': 'BULL', 'Cowboys': 'COWB', 'Dolphins': 'DOLP', 'Dragons': 'DRAG',
+  'Eels': 'EELS', 'Knights': 'KNIG', 'Panthers': 'PANT', 'Rabbitohs': 'RABB', 'Raiders': 'RAID',
+  'Roosters': 'ROOS', 'Sea Eagles': 'MANL', 'Sharks': 'SHAR', 'Storm': 'STOR', 'Titans': 'TITA',
+  'Warriors': 'WARR', 'Wests Tigers': 'TIGE',
+};
+// The clock on a Time Slots card: the kick-off until the game has a score,
+// then full time.
+function nrlTsClock(saved, kick) { return (saved.home || saved.away) ? '80:00' : kick; }
+// The Saturday / Monday board's yellow panel: the kick-off, then FT.
+function nrlTsFt(saved, kick) { return (saved.home || saved.away) ? 'FT' : kick; }
 
 // Modern cards run two abreast; Classic is a 60%-wide strip and stays single
 // file. Both the panel height and the headlines block key off the number of
@@ -9497,7 +10167,8 @@ function currentLadderPositions(sport) {
 
 const CARD_DESIGNS = {
   nrl: {
-    classic: (game, saved, homeConfig, awayConfig, homeLogo, awayLogo, homeTextClass, awayTextClass, homePos, awayPos) => `
+    // In Time Slots (slot given) a clock sits between the two scores.
+    classic: (game, saved, homeConfig, awayConfig, homeLogo, awayLogo, homeTextClass, awayTextClass, homePos, awayPos, slot) => `
       <tr>
         <td class="col-outer ${homeConfig.gradient}" style="position: relative;">
           <div class="${homeTextClass}">${game.home.toUpperCase()}</div>
@@ -9506,7 +10177,8 @@ const CARD_DESIGNS = {
         </td>
         <td class="col-inner" style="position: relative;">
           <div contenteditable="true" class="score-input" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, calc(-50% + 3.5px)); font-family: 'DIN Next LT Pro', sans-serif; font-weight: 700; font-size: 40px; color: #000000; cursor: text; min-width: 10px; text-align: center;">${saved.home}</div>
-        </td>
+        </td>${slot ? `
+        <td class="ts-classic-clock" data-ts-clock data-kick="00:00">${nrlTsClock(saved, '00:00')}</td>` : ''}
         <td class="col-inner" style="position: relative;">
           <div contenteditable="true" class="score-input" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, calc(-50% + 3.5px)); font-family: 'DIN Next LT Pro', sans-serif; font-weight: 700; font-size: 40px; color: #000000; cursor: text; min-width: 10px; text-align: center;">${saved.away}</div>
         </td>
@@ -9575,6 +10247,44 @@ const CARD_DESIGNS = {
         </td>
       </tr>`;
     },
+    // Time Slots, Thursday and Friday nights: a broadcast scoreboard. The clock
+    // tab on top, then home over away: crest fading into the club colour, the
+    // four-letter name, and the score in a silver box.
+    'ts-fri': (game, saved, homeConfig, awayConfig, homeLogo, awayLogo, homeTextClass, awayTextClass, homePos, awayPos, slot) => {
+      const kick = slot.time;
+      const row = (team, cfg, score) => `
+            <div class="ts-fri-row ${cfg.gradient}">
+              <div class="ts-fri-logo"><img src="${cfg.logo}" alt=""></div>
+              <div class="ts-fri-name">${NRL_FOUR[team] || cfg.abbr}</div>
+              <div contenteditable="true" class="score-input ts-fri-score">${score}</div>
+            </div>`;
+      return `
+      <tr>
+        <td class="nrl-ts-cell">
+          <div class="ts-fri-tab" data-ts-clock data-kick="00:00">${nrlTsClock(saved, '00:00')}</div>
+          <div class="ts-fri-frame">${row(game.home, homeConfig, saved.home)}${row(game.away, awayConfig, saved.away)}
+          </div>
+        </td>
+      </tr>`;
+    },
+    // Time Slots, Saturday and Monday night: home | clock | away across the
+    // top, the scores and the kick-off (FT once played) underneath.
+    'ts-sat': (game, saved, homeConfig, awayConfig, homeLogo, awayLogo, homeTextClass, awayTextClass, homePos, awayPos, slot) => {
+      const team = cfg => `<div class="ts-sat-team ${cfg.gradient}"><img src="${cfg.logo}" alt=""><span>${cfg.abbr}</span></div>`;
+      return `
+      <tr>
+        <td class="nrl-ts-cell">
+          <div class="ts-sat-frame">
+            ${team(homeConfig)}
+            <div class="ts-sat-mid"><img class="ts-sat-badge" src="logos/NRL Premiership Logo.png" alt="NRL"><div class="ts-sat-clock" data-ts-clock data-kick="00:00">${nrlTsClock(saved, '00:00')}</div></div>
+            ${team(awayConfig)}
+            <div contenteditable="true" class="score-input ts-sat-score">${saved.home}</div>
+            <div class="ts-sat-day" data-ts-ft data-kick="${slot.time}">${nrlTsFt(saved, slot.time)}</div>
+            <div contenteditable="true" class="score-input ts-sat-score">${saved.away}</div>
+          </div>
+        </td>
+      </tr>`;
+    },
   },
   afl: {
     classic: (game, saved, homeConfig, awayConfig, homePos, awayPos) => `
@@ -9630,8 +10340,22 @@ function renderRound(roundIndex) {
   const container = document.getElementById('games-container');
   container.innerHTML = '';
   const ladderPos = currentLadderPositions('nrl');
+  const layout = nrlRoundLayout(currentSeason, games);
+  // Time Slots: each day's cards go in a wrapper with the day's box. On a wide
+  // screen the cards stay absolute and the box is drawn behind them; on a
+  // phone the wrapper itself is the box (see .nrl-day).
+  let parent = container;
 
   games.forEach((game, i) => {
+    const design = layout.designs[i], slot = layout.slots[i];
+    const group = layout.groups.find(g => g.first === i);
+    if (group) {
+      parent = document.createElement('div');
+      parent.className = 'nrl-day nrl-day-' + group.day.toLowerCase();
+      parent.innerHTML = `<div class="nrl-day-box" style="top:${group.top}px;height:${group.height}px;width:${group.width}px;">
+        <div class="nrl-day-title">${NRL_DAY_NAMES[group.day]}</div></div>`;
+      container.appendChild(parent);
+    }
     const scoreKey = `R${roundIndex + 1}G${i}`;
     const saved = seasons[currentSeason].scores[scoreKey] || { home: 0, away: 0 };
     const homeConfig = seasons[currentSeason].teamConfig[game.home];
@@ -9640,15 +10364,17 @@ function renderRound(roundIndex) {
     const awayLogo = awayConfig.logoAway || awayConfig.logo;
     const homeTextClass = game.home === 'Wests Tigers' ? 'team-text team-text-tigers-home' : 'team-text team-text-home';
     const awayTextClass = game.away === 'Wests Tigers' ? 'team-text team-text-tigers-away' : 'team-text team-text-away';
-    const top = `calc(185px + (${nrlCardHeight()}px + ${NRL_GAP}px) * ${i})`;
 
     const table = document.createElement('table');
-    table.className = 'data-table'
-      + (cardDesign.nrl === 'modern' ? ' nrl-modern-table' : cardDesign.nrl === 'stacked' ? ' nrl-stacked-table'
-        : cardDesign.nrl === 'modern-stacked' ? ' nrl-modern-table nrl-modern-stacked-table' : '');
-    table.style.top = top;
-    table.innerHTML = getCardHTML('nrl', cardDesign.nrl, game, saved, homeConfig, awayConfig, homeLogo, awayLogo, homeTextClass, awayTextClass, ladderPos[game.home], ladderPos[game.away]);
-    const mcBtn = addMatchCentreButton(table, 'nrl', roundIndex, i, cardDesign.nrl);
+    table.className = 'data-table' + nrlTableClass(design) + (slot && design === 'classic' ? ' nrl-ts-classic-table' : '');
+    table.style.top = layout.tops[i] + 'px';
+    // Time Slots: Classic and Modern Stacked cards get their kick-off above
+    // them (the two scoreboards show it on the card).
+    const when = slot && !design.startsWith('ts-')
+      ? `<caption class="nrl-ts-when">${slot.time}</caption>` : '';
+    table.innerHTML = when + getCardHTML('nrl', design, game, saved, homeConfig, awayConfig, homeLogo, awayLogo, homeTextClass, awayTextClass, ladderPos[game.home], ladderPos[game.away], slot);
+    const mcBtn = addMatchCentreButton(table, 'nrl', roundIndex, i, design);
+    const tsLive = table.querySelectorAll('[data-ts-clock], [data-ts-ft]');
     mcBtn.hidden = !(saved.home || saved.away);
 
     const inputs = table.querySelectorAll('.score-input');
@@ -9671,6 +10397,9 @@ function renderRound(roundIndex) {
         if (!seasons[currentSeason].scores) seasons[currentSeason].scores = {};
         seasons[currentSeason].scores[scoreKey] = { home: homeScore, away: awayScore };
         mcBtn.hidden = !(homeScore || awayScore);
+        tsLive.forEach(el => {
+          el.textContent = ('tsFt' in el.dataset ? nrlTsFt : nrlTsClock)({ home: homeScore, away: awayScore }, el.dataset.kick);
+        });
         calculateLadder();
         populateFinals();
         refreshLadderPositions('nrl');
@@ -9689,14 +10418,13 @@ function renderRound(roundIndex) {
       table.classList.add('game-selected');
     });
 
-    container.appendChild(table);
+    parent.appendChild(table);
   });
 
   // The CSS gives this panel a 775px floor, sized for one-row cards. Stacked
   // cards are twice as tall, so grow it when needed; never shrink below the
   // floor so Classic/Modern are untouched.
-  container.closest('.panel').style.minHeight =
-    Math.max(775, 185 + (nrlCardHeight() + NRL_GAP) * games.length + 24) + 'px';
+  container.closest('.panel').style.minHeight = Math.max(775, layout.bottom + 24) + 'px';
 
   renderHeadlines('nrl');
 }
@@ -11227,10 +11955,9 @@ function renderHeadlines(sport) {
 
   // Same absolute scheme the cards use, dropped below the last one.
   const games = season.rounds[currentRound] || [];
-  const cardH = isAfl ? aflCardHeight() : nrlCardHeight();
-  const gap = isAfl ? aflCardGap() : 10.6;
-  const rows = isAfl ? aflCardRows(games.length) : games.length;
-  el.style.top = `calc(185px + (${cardH}px + ${gap}px) * ${rows} + 8px)`;
+  el.style.top = isAfl
+    ? `calc(185px + (${aflCardHeight()}px + ${aflCardGap()}px) * ${aflCardRows(games.length)} + 8px)`
+    : (nrlRoundLayout(currentSeason, games).bottom + 8) + 'px';
   container.appendChild(el);
 
   // Grow the panel so the block isn't clipped. renderAFLRound already sets an
@@ -11255,7 +11982,13 @@ function renderHeadlines(sport) {
 // played away from it (Hawthorn in Launceston, a Magic Round, a neutral final)
 // go in the overrides, keyed 'afl2012|R1G0' / 'nrl2012|R1G0'.
 const AFL_VENUE_OVERRIDES = {};
-const NRL_VENUE_OVERRIDES = {};
+const NRL_VENUE_OVERRIDES = {
+  'nrl2027|R1G0': 'Allegiant Stadium, Las Vegas', 'nrl2027|R1G1': 'Allegiant Stadium, Las Vegas',
+  'nrl2027|R1G7': 'Optus Stadium', 'nrl2027|R5G3': 'Carrington Park, Bathurst',
+  'nrl2027|R7G2': 'TIO Stadium, Darwin', 'nrl2027|R7G6': 'Forsyth Barr Stadium, Dunedin',
+  'nrl2027|R8G5': 'Eden Park, Auckland', 'nrl2027|R13G0': 'Geohex Park', 'nrl2027|R13G4': 'Polytec Stadium',
+  'nrl2027|R15G4': 'Eden Park, Auckland', 'nrl2027|R21G1': 'One New Zealand Stadium',
+};
 function aflHomeGround(team, year) {
   const docklands = year <= 2017 ? 'Etihad Stadium' : 'Marvel Stadium';
   const perth = year <= 2013 ? 'Patersons Stadium' : year <= 2017 ? 'Domain Stadium' : 'Optus Stadium';
@@ -11279,6 +12012,7 @@ function aflHomeGround(team, year) {
 function nrlHomeGround(team, year) {
   const homebush = year <= 2020 ? 'ANZ Stadium' : 'Accor Stadium';
   switch (team) {
+    case 'Bears': return 'HBF Park';
     case 'Broncos': case 'Dolphins': return 'Suncorp Stadium';
     case 'Bulldogs': case 'Rabbitohs': return homebush;
     case 'Cowboys': return year <= 2019 ? '1300SMILES Stadium' : 'Queensland Country Bank Stadium';
@@ -11322,6 +12056,7 @@ const AFL_WORM_ALT_COLOURS = {
   'Sydney': '#000000', 'West Coast Eagles': '#003087', 'Western Bulldogs': '#BD002B',
 };
 const NRL_WORM_COLOURS = {
+  'Bears': ['#EC1D3A', '#000000'],
   'Broncos': ['#6A0F35', '#FBB03B'], 'Bulldogs': ['#005BAC', '#7A8A99'],
   'Cowboys': ['#002B5C', '#FFC20E'], 'Dolphins': ['#E4002B', '#FFC72C'],
   'Dragons': ['#E2231A', '#000000'], 'Eels': ['#006EB5', '#FFD100'],
@@ -11341,6 +12076,19 @@ function mcWormColours(sport, home, away) {
   const [r1, g1, b1] = hex(hc), [r2, g2, b2] = hex(ac);
   if (Math.hypot(r1 - r2, g1 - g2, b1 - b2) < 110) ac = alt(away) || '#888888';
   return { home: hc, away: ac };
+}
+
+// The match centre banner fades from the home club's main colour to the away
+// club's. Anything brighter
+// than a deep shade is darkened so the white scores stay readable.
+function mcHeroColour(sport, team) {
+  const c = (sport === 'afl' ? AFL_TEAM_COLOURS[team]
+    : sport === 'rugby' ? ((NORSK_CLUBS[team] || [])[2] || [])[0]
+    : (NRL_WORM_COLOURS[team] || [])[0]) || '#16213E';
+  const rgb = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+  const k = Math.max(0.4, Math.min(1, 0.22 / (lum || 1)));
+  return 'rgb(' + rgb.map(v => Math.round(v * k)).join(',') + ')';
 }
 
 // What differs between the sports, in one place.
@@ -11395,6 +12143,9 @@ function addMatchCentreButton(table, sport, roundIdx, gameIdx, design) {
     if (design === 'modern') { host = table.querySelector('td.afl-modern-cell'); cls = 'mc-btn-modern'; }
     else { host = table.querySelector('.afl-cell-red'); cls = 'mc-btn-classic'; }
   } else if (design === 'modern' || design === 'modern-stacked') { host = table.querySelector('td.nrl-modern-cell'); cls = 'mc-btn-full'; }
+  // The Time Slots scoreboards: the frame, so the tab runs its height (not
+  // the Friday clock tab's).
+  else if (design === 'ts-fri' || design === 'ts-sat') { host = table.querySelector('.ts-fri-frame, .ts-sat-frame'); cls = 'mc-btn-full'; }
   else if (design === 'stacked') { host = table.querySelector('td.col-inner'); cls = 'mc-btn-stack'; }
   else { const outer = table.querySelectorAll('td.col-outer'); host = outer[outer.length - 1]; cls = 'mc-btn-row'; }
   btn.className = 'mc-btn ' + cls;
@@ -11657,14 +12408,16 @@ function mcOpen(opts) {
   overlay.innerHTML = `
     <div class="mc-panel" role="dialog" aria-modal="true" aria-label="Match centre">
       <button type="button" class="mc-close" aria-label="Close">×</button>
-      <div class="mc-meta">${opts.meta || ''}</div>
-      <div class="mc-scoreline">
-        ${team(hCfg, 'home')}
-        <div class="mc-dash"></div>
-        ${team(aCfg, 'away')}
+      <div class="mc-hero" style="background: linear-gradient(90deg, ${mcHeroColour(sport, game.home)}, ${mcHeroColour(sport, game.away)});">
+        <div class="mc-meta">${(opts.meta || '').split(' · ').join(' • ')}</div>
+        <div class="mc-scoreline">
+          ${team(hCfg, 'home')}
+          <div class="mc-dash"></div>
+          ${team(aCfg, 'away')}
+        </div>
       </div>
       <div class="mc-headline" hidden></div>
-      <table class="mc-quarters">
+      <table class="mc-quarters"${opts.editBreaks ? '' : ' hidden'}>
         <thead></thead>
         <tbody></tbody>
       </table>
@@ -11806,12 +12559,23 @@ function mcRender(c, t, live, label) {
     mcSetHTML(dash, '<span class="mc-live">LIVE</span><span class="mc-clock">' + (label || S.clock(p, clock)) + '</span>');
   } else {
     const gp = tl.periods.some(p => p.label === 'GP');
-    mcSetHTML(dash, (now.home.points === now.away.points ? 'DRAW' : 'FT') +
+    mcSetHTML(dash, (now.home.points === now.away.points ? 'DRAW' : 'FULL TIME') +
       (gp ? '<span class="mc-gp">Golden point</span>' : ''));
   }
 
-  // Finished periods from the timeline, the current one as it stands, the
-  // rest blank.
+  mcSetWorm(overlay.querySelector('.mc-worm-wrap'), mcWormSVG(c, t, live, periods));
+  mcRenderFeed(c, t, live);
+  mcRenderReadout(c, t);
+  // The worm's top and bottom rows show each period's score. The table is
+  // only kept for a finals match centre, where the break scores are typed in.
+  if (c.editBreaks) mcRenderPeriodTable(c, t, live, now, periods);
+}
+
+// Finished periods from the timeline, the current one as it stands, the
+// rest blank.
+function mcRenderPeriodTable(c, t, live, now, periods) {
+  const { sport, overlay, hCfg, aCfg } = c;
+  const S = MC_SPORT[sport];
   mcSetHTML(overlay.querySelector('.mc-quarters thead'),
     '<tr><th></th>' + periods.map(p => '<th>' + S.periodName(p) + '</th>').join('') + '</tr>');
   const cell = (sc, side, cls) =>
@@ -11839,10 +12603,12 @@ function mcRender(c, t, live, label) {
       inp.addEventListener('change', () => eb.save(inp.dataset.side, Number(inp.dataset.q), inp.value));
     });
   }
+}
 
-  mcSetWorm(overlay.querySelector('.mc-worm-wrap'), mcWormSVG(c, t, live, periods));
-  mcRenderFeed(c, t, live);
-
+// The line under the worm: the score at the cursor.
+function mcRenderReadout(c, t) {
+  const { sport, tl, overlay, hCfg, aCfg } = c;
+  const S = MC_SPORT[sport];
   const readout = overlay.querySelector('.mc-readout');
   const ct = mcCursorT(c);
   if (ct == null) { mcSetHTML(readout, '&nbsp;'); return; }
@@ -11920,9 +12686,10 @@ function mcFeedCursor(c) {
 }
 
 // Worm geometry, shared by the drawing and the hover readout.
-// padL is the gutter left of the plot: the scale's numbers against the plot,
-// and each club's crest in the middle of its own half, clear of the worm.
-const MC_WORM = { w: 480, h: 200, padL: 72, padR: 8, padT: 8, padB: 8, labelW: 20 };
+// The plot sits in a frame: each period's score for the home side in a row
+// along the top and the away side along the bottom, and each club's crest at
+// both ends of its own half.
+const MC_WORM = { w: 480, h: 240, padL: 46, padR: 46, padT: 30, padB: 30 };
 
 // axisEnd is where the x axis stops: the full game, or the end of the second
 // half while a live game that will go to golden point hasn't got there yet.
@@ -11937,10 +12704,12 @@ function mcWormScale(sport, steps, axisEnd) {
   const { w, h, padL, padR, padT, padB } = MC_WORM;
   const innerW = w - padL - padR, innerH = h - padT - padB;
   const mid = padT + innerH / 2;
+  // The scale's top line sits a little in from the frame.
+  const half = innerH / 2 - 12;
   return {
     yMax, mid,
     x: t => padL + (t / axisEnd) * innerW,
-    y: m => mid - (m / yMax) * (innerH / 2),
+    y: m => mid - (m / yMax) * half,
   };
 }
 
@@ -11954,6 +12723,7 @@ function mcWormSVG(c, upTo, live, periods) {
   const axisEnd = c.axisEnd = periods[periods.length - 1].end;
   const sc = mcWormScale(sport, steps, axisEnd);
   const col = mcWormColours(sport, game.home, game.away);
+  const plotB = h - padB;
 
   // Squared off: the margin holds flat until the next score, then jumps
   // straight to the new one. Start level, run on to now (or the final siren).
@@ -11969,34 +12739,48 @@ function mcWormSVG(c, upTo, live, periods) {
   const line = pts.map(([t, m], i) => (i ? 'L' : 'M') + sc.x(t).toFixed(1) + ' ' + sc.y(m).toFixed(1)).join(' ');
   const area = line + ` L${sc.x(endT).toFixed(1)} ${sc.mid} L${sc.x(0).toFixed(1)} ${sc.mid} Z`;
 
+  // Dashed lines across the plot at the scale's steps, numbered at the left
+  // (all but the zero line).
   const grid = [];
-  // Lines at the top, the middle and the bottom of each half, labelled at the
-  // top and bottom with the scale.
   [-1, -0.5, 0, 0.5, 1].forEach(f => {
     const m = f * sc.yMax;
     const y = sc.y(m).toFixed(1);
     grid.push(`<line x1="${padL}" x2="${w - padR}" y1="${y}" y2="${y}" class="${f === 0 ? 'mc-w-zero' : 'mc-w-grid'}"/>`);
-    if (f !== 0.5 && f !== -0.5) grid.push(`<text x="${padL - 5}" y="${y}" class="mc-w-ylab">${Math.abs(m)}</text>`);
+    if (f !== 0) grid.push(`<text x="${padL + 4}" y="${y}" class="mc-w-ylab">${Math.abs(m)}</text>`);
   });
+
   // Alternate periods shaded, each one's name watermarked behind the worm.
   // Golden point is too narrow for the big watermark, so it gets a small one.
-  const bands = [];
+  // Above and below: each side's score at the end of the period (as it
+  // stands, for the one being played).
+  const now = mcStateAt(sport, tl, upTo);
+  const scoreText = (sc2, side) => sport === 'afl'
+    ? `${sc2[side].goals}.${sc2[side].behinds} <tspan class="mc-w-pts">(${sc2[side].points})</tspan>`
+    : `<tspan class="mc-w-pts">${sc2[side].points}</tspan>`;
+  const bands = [], cells = [];
   periods.forEach((p, i) => {
-    const x0 = sc.x(p.start), x1 = sc.x(p.end);
-    if (i % 2 === 0) bands.push(`<rect x="${x0}" y="${padT}" width="${x1 - x0}" height="${h - padT - padB}" class="mc-w-band"/>`);
+    const x0 = sc.x(p.start), x1 = sc.x(p.end), xm = (x0 + x1) / 2;
+    if (i % 2 === 0) bands.push(`<rect x="${x0}" y="${padT}" width="${x1 - x0}" height="${plotB - padT}" class="mc-w-band"/>`);
     const small = x1 - x0 < 80;
-    bands.push(`<text x="${(x0 + x1) / 2}" y="${small ? padT + 12 : sc.mid}" class="mc-w-qmark${small ? ' mc-w-qmark-sm' : ''}">${p.label}</text>`);
+    const qSize = small ? '' : ` style="font-size:${Math.min(84, (x1 - x0) * 0.6).toFixed(0)}px"`;
+    bands.push(`<text x="${xm}" y="${small ? padT + 14 : sc.mid}" class="mc-w-qmark${small ? ' mc-w-qmark-sm' : ''}"${qSize}>${p.label}</text>`);
+    if (i) cells.push(`<line x1="${x0}" x2="${x0}" y1="0" y2="${padT}" class="mc-w-frame"/><line x1="${x0}" x2="${x0}" y1="${plotB}" y2="${h}" class="mc-w-frame"/>`);
+    const at = upTo >= p.end || (!live && upTo >= 1) ? p.score : upTo >= p.start ? now : null;
+    const txt = side => at ? (small && sport === 'afl' ? `<tspan class="mc-w-pts">${at[side].points}</tspan>` : scoreText(at, side)) : '–';
+    cells.push(`<text x="${xm}" y="${padT / 2}" class="mc-w-cell">${txt('home')}</text>`);
+    cells.push(`<text x="${xm}" y="${plotB + padB / 2}" class="mc-w-cell">${txt('away')}</text>`);
   });
+
   const head = live ? `<circle cx="${sc.x(endT).toFixed(1)}" cy="${sc.y(prev).toFixed(1)}" r="3.5" class="mc-w-head"/>` : '';
   const ct = mcCursorT(c);
   const cx = ct != null ? sc.x(Math.min(ct, endT)) : 0;
-  // A club's crest in the gutter at height y (the middle of its half), sitting
-  // just off the scale's numbers.
-  const gutter = padL - MC_WORM.labelW;
-  const crest = (cfg, y) => `<image href="${cfg.logo || ''}" x="${(gutter - S.logoW - 2).toFixed(1)}"
-    y="${(y - S.logoH / 2).toFixed(1)}" width="${S.logoW}" height="${S.logoH}" preserveAspectRatio="xMidYMid meet"><title>${cfg.abbr || ''}</title></image>`;
+  // Each club's crest at both ends of its own half.
+  const lw = Math.min(padL - 8, S.logoW * 1.25), lh = lw * S.logoH / S.logoW;
+  const crest = (cfg, x, y) => `<image href="${cfg.logo || ''}" x="${(x - lw / 2).toFixed(1)}"
+    y="${(y - lh / 2).toFixed(1)}" width="${lw.toFixed(1)}" height="${lh.toFixed(1)}" preserveAspectRatio="xMidYMid meet"><title>${cfg.abbr || ''}</title></image>`;
+  const hy = (padT + sc.mid) / 2, ay = (sc.mid + plotB) / 2;
   const cursor = ct != null
-    ? `<line class="mc-w-cursor" x1="${cx}" x2="${cx}" y1="${padT}" y2="${h - padB}"/>`
+    ? `<line class="mc-w-cursor" x1="${cx}" x2="${cx}" y1="${padT}" y2="${plotB}"/>`
     : '';
 
   return `
@@ -12006,15 +12790,22 @@ function mcWormSVG(c, upTo, live, periods) {
         <clipPath id="mc-clip-home"><rect x="0" y="0" width="${w}" height="${sc.mid}"/></clipPath>
         <clipPath id="mc-clip-away"><rect x="0" y="${sc.mid}" width="${w}" height="${h - sc.mid}"/></clipPath>
       </defs>
-      <rect x="${padL}" y="${padT}" width="${w - padL - padR}" height="${h - padT - padB}" class="mc-w-bg"/>
+      <rect x="0" y="0" width="${w}" height="${h}" class="mc-w-bg"/>
       ${bands.join('')}
       ${grid.join('')}
       <path d="${area}" fill="${col.home}" clip-path="url(#mc-clip-home)" class="mc-w-area"/>
       <path d="${area}" fill="${col.away}" clip-path="url(#mc-clip-away)" class="mc-w-area"/>
       <path d="${line}" class="mc-w-line"/>
       ${head}
-      ${crest(hCfg, padT + (h - padT - padB) / 4)}
-      ${crest(aCfg, padT + 3 * (h - padT - padB) / 4)}
+      <line x1="0" x2="${w}" y1="${padT}" y2="${padT}" class="mc-w-frame"/>
+      <line x1="0" x2="${w}" y1="${plotB}" y2="${plotB}" class="mc-w-frame"/>
+      <line x1="${padL}" x2="${padL}" y1="0" y2="${h}" class="mc-w-frame"/>
+      <line x1="${w - padR}" x2="${w - padR}" y1="0" y2="${h}" class="mc-w-frame"/>
+      <line x1="0" x2="${padL}" y1="${sc.mid}" y2="${sc.mid}" class="mc-w-frame"/>
+      <line x1="${w - padR}" x2="${w}" y1="${sc.mid}" y2="${sc.mid}" class="mc-w-frame"/>
+      ${cells.join('')}
+      ${crest(hCfg, padL / 2, hy)}${crest(hCfg, w - padR / 2, hy)}
+      ${crest(aCfg, padL / 2, ay)}${crest(aCfg, w - padR / 2, ay)}
       ${cursor}
       <rect class="mc-w-hit" x="${padL}" y="0" width="${w - padL - padR}" height="${h}"/>
     </svg>`;
@@ -12094,12 +12885,14 @@ const UNI_SPORTS = {
   nrl: {
     name: 'NRL',
     key: 'lp_universe_nrl',
-    seasonKey: 'nrl2026',
-    clubs: () => seasons.nrl2026,
+    // 2027 clubs, so a new league has the Perth Bears (18 sides; a league
+    // started before keeps its 17).
+    seasonKey: 'nrl2027',
+    clubs: () => seasons.nrl2027,
     colour: t => (NRL_WORM_COLOURS[t] || [])[0],
-    venue: t => nrlHomeGround(t, 2026),
+    venue: t => nrlHomeGround(t, 2027),
     schedule: ['1:15 · 3:30 · 6:00 · 9:00pm', '12:45 · 2:00 · 4:30 · 7:00pm'],
-    blurb: '27 rounds with a bye each, then the top-eight finals',
+    blurb: '27 rounds, 24 games and 3 byes each, then the top-eight finals',
     showGB: false,
   },
   rugby: {
@@ -12199,11 +12992,11 @@ function uniKickoffItems(universe) {
   const games = [];
   pred.rounds.forEach((round, r) => round.forEach((g, i) => games.push({
     t: g.kickoff, home: g.home, away: g.away, score: pred.scores[LS.scoreKey(r, i)],
-    label: 'Round ' + (r + 1), tl: () => U.timelineFor(universe, pred, r, i),
+    key: r + '-' + i, label: 'Round ' + (r + 1), tl: () => U.timelineFor(universe, pred, r, i),
   })));
   scfg.finals.forEach(stage => stage.games.forEach(([id]) => {
     const f = pred.finals[id];
-    if (f) games.push({ t: f.kickoff, home: f.home, away: f.away, score: f.score, venue: f.venue,
+    if (f) games.push({ t: f.kickoff, home: f.home, away: f.away, score: f.score, venue: f.venue, key: id,
       label: UNI_FINALS_NAMES[stage.stage], tag: uniFinalLabel(id, sport), gf: id === 'GF', tl: () => U.finalTimeline(universe, pred, id) });
   }));
   const days = new Map();
@@ -12216,7 +13009,9 @@ function uniKickoffItems(universe) {
   const title = label => `${sc.name} Universe · Season ${season.n} · ${label}`;
   const name = g => (g.tag ? g.tag + ': ' : '') + `${g.home} v ${g.away}`;
   const where = g => g.venue || sc.venue(g.home);
-  [...days.values()].forEach(list => {
+  const style = uniAlertStyle(universe);
+  if (style !== 'day') items.push(...uniGameAlertItems(universe, games, from, style === 'live'));
+  if (style === 'day') [...days.values()].forEach(list => {
     list.sort((a, b) => a.t - b.t);
     if (list[list.length - 1].t + maxMs < from) return;
     const first = list[0], label = first.label;
@@ -12251,6 +13046,80 @@ function uniKickoffItems(universe) {
     });
   } catch (e) { console.warn('round recaps not worked out', e); }
   return items.sort((a, b) => a.t - b.t);
+}
+
+// How a league's alerts read (set per league, Kick-off alerts button row):
+//   'day'   one alert as each day's games start and one with its results
+//   'games' every game on its own: kick-off, then its full time
+//   'live'  every game on its own, kept up to date: kick-off, each score
+//           (AFL: goals, plus the quarter breaks), half time, full time
+// A game's alerts all share one tag, so on the phone each one replaces the
+// one before and a game only ever takes up one notification.
+const UNI_ALERT_STYLES = ['day', 'games', 'live'];
+const UNI_ALERT_STYLE_NAMES = { day: 'Daily', games: 'Start & end', live: 'Live scores' };
+function uniAlertStyle(universe) {
+  return UNI_ALERT_STYLES.includes(universe.alertStyle) ? universe.alertStyle : 'day';
+}
+// Per-game alerts are worked out a little way ahead only (three weeks, live
+// scores ten days): a season of live scores would be thousands of them, and
+// the list is redone every time the league is saved (opening the app is enough).
+const UNI_GAME_ALERT_DAYS = 21, UNI_LIVE_ALERT_DAYS = 10;
+function uniGameAlertItems(universe, games, from, live) {
+  const U = window.LadderUniverse;
+  const sport = universe.sport, sc = UNI_SPORTS[sport], scfg = universe.config[sport];
+  const until = from + (live ? UNI_LIVE_ALERT_DAYS : UNI_GAME_ALERT_DAYS) * 86400000;
+  const maxMs = scfg.maxGameMins * 60000;
+  const items = [];
+  const PLAY = { try: 'try', convertedTry: 'try', conversion: 'try', penaltyGoal: 'penalty goal',
+    dropGoal: 'field goal', fieldGoal: 'field goal', goal: 'goal', behind: 'behind' };
+  games.forEach(g => {
+    if (!g.score || g.t > until || g.t + maxMs < from) return;
+    const tl = g.tl();
+    if (!tl) return;
+    const tag = `${sport}-game-${universe.id}-${g.key}-${g.t}`;
+    const scoreLine = (h, a) => `${g.home} ${h} – ${a} ${g.away}`;
+    const what = (g.tag ? g.tag + ' · ' : '') + g.label;
+    // When each period starts, in real time.
+    const starts = [];
+    let at = g.t;
+    tl.periods.forEach((p, i) => { starts.push(at); at += p.len * 1000 + (i < tl.periods.length - 1 ? (scfg.breaks[i] || 0) * 60000 : 0); });
+    const stepAt = st => {
+      const p = tl.periods[st.period];
+      const span = p.end - p.start;
+      return starts[st.period] + Math.round((span > 0 ? (st.t - p.start) / span : 0) * p.len * 1000);
+    };
+    const push = (t, title, body) => { if (t >= from) items.push({ t, title, body, tag }); };
+    push(g.t, scoreLine(0, 0), `Kick-off · ${what} · ${g.venue || sc.venue(g.home)}`);
+    if (live) {
+      const steps = tl.steps || [];
+      steps.forEach((st, k) => {
+        if (st.play === 'behind') return;
+        // A try and its conversion go out as one update, at the conversion.
+        const nx = steps[k + 1];
+        if (st.play === 'try' && nx && nx.play === 'conversion' && nx.team === st.team && nx.period === st.period) return;
+        const team = st.team === 'home' ? g.home : st.team === 'away' ? g.away : st.team;
+        const when = sport === 'afl' ? `Q${st.period + 1}` : `${st.minute}'`;
+        const extra = sport === 'afl' && st.homeGoals != null
+          ? ` · ${st.homeGoals}.${st.homeBehinds} – ${st.awayGoals}.${st.awayBehinds}` : '';
+        push(stepAt(st), scoreLine(st.home, st.away), `${team} ${PLAY[st.play] || 'score'} · ${when}${extra}`);
+      });
+      // The breaks (AFL quarter time to three-quarter time, half time), not golden point.
+      tl.periods.forEach((p, i) => {
+        if (i >= tl.periods.length - 1 || !(scfg.breaks[i] > 0) || !p.score) return;
+        const lab = { QT: 'Quarter time', HT: 'Half time', '3QT': 'Three-quarter time' }[(scfg.breakLabels || [])[i]];
+        const pts = x => (x && typeof x === 'object' ? x.points : x);
+        const gb = sport === 'afl' && p.score.home && p.score.home.goals != null
+          ? ` · ${p.score.home.goals}.${p.score.home.behinds} – ${p.score.away.goals}.${p.score.away.behinds}` : '';
+        if (lab) push(starts[i] + p.len * 1000, scoreLine(pts(p.score.home), pts(p.score.away)), `${lab}${gb}`);
+      });
+    }
+    const h = g.score.home, a = g.score.away;
+    const winner = h > a ? g.home : a > h ? g.away : null;
+    const endBody = g.gf && winner ? `Full time · ${winner} are premiers!`
+      : `Full time · ${winner ? winner + ' win' : 'Draw'} · ${what}`;
+    push(g.t + U.realDurationMs(tl, scfg) + 30000, scoreLine(h, a), endBody);
+  });
+  return items;
 }
 
 // The round-end notification: one sentence on the top of the ladder, one on
@@ -12375,7 +13244,7 @@ async function uniToggleAlerts() {
         if (u) uniSaveKickoffs(u);
       });
       uniAlertsOn = true;
-      reg.showNotification('Universe alerts on', { body: 'You\'ll get an alert when each day\'s games start and when they finish, and a round recap an hour after each round.', icon: 'icons/icon-192.png' });
+      reg.showNotification('Universe alerts on', { body: 'You\'ll get alerts as games start and finish, and a round recap an hour after each round. The Alerts button next to it changes the style: Daily, Start & end, or Live scores.', icon: 'icons/icon-192.png' });
     }
   } catch (e) {
     console.warn('alerts toggle failed', e);
@@ -12569,7 +13438,7 @@ function uniRenderSchedule() {
   const panel = document.querySelector('#mc-overlay .uni-sched');
   if (!panel || !uniSchedDraft) return;
   const U = window.LadderUniverse;
-  const base = uniState.config[uniState.sport];
+  const base = window.LadderUniverse.baseScheduleOf(uniState);
   const need = U.gamesPerRound(uniState);
   const total = uniSchedDraft.reduce((a, d) => a + d.length, 0);
   const problem = U.scheduleProblem(uniState, uniSchedDraft);
@@ -12625,7 +13494,7 @@ function uniSchedNext(day) {
 }
 function uniScheduleAct(b) {
   const act = b.dataset.sched, d = Number(b.dataset.day);
-  const base = uniState.config[uniState.sport];
+  const base = window.LadderUniverse.baseScheduleOf(uniState);
   if (act === 'close') return uniCloseSchedule();
   if (act === 'add') {
     const inp = document.querySelector(`[data-sched-input="${d}"]`);
@@ -12758,7 +13627,8 @@ function uniScreenHTML(season, games, now) {
     <div class="uni-controls">
       ${uniNotStarted(season) && !uniState.test && !uniState.pause ? '<button type="button" class="uni-ctl uni-ctl-go" data-act="start-now">Start now</button>' : ''}
       ${window.LadderUniverse.seasonOver(uniState, season, now) && !uniState.pause ? `<button type="button" class="uni-ctl uni-ctl-go" data-act="next-season">Start Season ${season.n + 1} now</button>` : ''}
-      <button type="button" class="uni-ctl${uniAlertsOn ? ' uni-ctl-on' : ''}" data-act="alerts" aria-pressed="${!!uniAlertsOn}">Kick-off alerts: ${uniAlertsOn ? 'On' : 'Off'}</button>${uniState.sport === 'rugby' && uniAlertsOn ? `
+      <button type="button" class="uni-ctl${uniAlertsOn ? ' uni-ctl-on' : ''}" data-act="alerts" aria-pressed="${!!uniAlertsOn}">Kick-off alerts: ${uniAlertsOn ? 'On' : 'Off'}</button>${uniAlertsOn ? `
+      <button type="button" class="uni-ctl uni-ctl-on" data-act="alert-style" title="Change what the alerts say">Alerts: ${UNI_ALERT_STYLE_NAMES[uniAlertStyle(uniState)]}</button>` : ''}${uniState.sport === 'rugby' && uniAlertsOn ? `
       <button type="button" class="uni-ctl${uniState.alertsMuted ? '' : ' uni-ctl-on'}" data-act="league-alerts" aria-pressed="${!uniState.alertsMuted}">Norsk alerts: ${uniState.alertsMuted ? 'Off' : 'On'}</button>` : ''}
       <button type="button" class="uni-ctl${uniState.pause ? ' uni-ctl-go' : ''}" data-act="${uniState.pause ? 'resume' : 'pause'}">${uniState.pause ? 'Resume season' : 'Pause season'}</button>
       ${uniState.test ? '' : '<button type="button" class="uni-ctl" data-act="schedule">Kick-off times</button>'}
@@ -14027,6 +14897,11 @@ function uniWire(root) {
     else if (act === 'talent-edit') { uniStartPick().editing = !uniStartPick().editing; uniStartVer++; uniRender(); }
     else if (act === 'delete') uniDelete();
     else if (act === 'alerts') uniToggleAlerts();
+    else if (act === 'alert-style') {
+      const i = UNI_ALERT_STYLES.indexOf(uniAlertStyle(uniState));
+      uniState.alertStyle = UNI_ALERT_STYLES[(i + 1) % UNI_ALERT_STYLES.length];
+      uniSave(); uniSig = ''; uniRender();
+    }
     else if (act === 'pause' || act === 'resume') uniTogglePause(act);
     else if (act === 'schedule') uniOpenSchedule();
     else if (act === 'league-alerts') { uniState.alertsMuted = !uniState.alertsMuted; uniSave(); uniSig = ''; uniRender(); }
@@ -17806,6 +18681,91 @@ const aflSeasons = {
       [{home:'Brisbane Lions',away:'Gold Coast Suns'},{home:'Essendon',away:'Sydney'},{home:'Fremantle',away:'Adelaide'},{home:'GWS Giants',away:'West Coast Eagles'},{home:'Hawthorn',away:'Collingwood'},{home:'North Melbourne',away:'Geelong Cats'},{home:'Port Adelaide',away:'Melbourne'},{home:'Richmond',away:'St Kilda'},{home:'Western Bulldogs',away:'Carlton'}],
       // R24
       [{home:'Adelaide',away:'GWS Giants'},{home:'Carlton',away:'Fremantle'},{home:'Collingwood',away:'Brisbane Lions'},{home:'Essendon',away:'Port Adelaide'},{home:'Geelong Cats',away:'Richmond'},{home:'Melbourne',away:'Western Bulldogs'},{home:'St Kilda',away:'Gold Coast Suns'},{home:'Sydney',away:'North Melbourne'},{home:'West Coast Eagles',away:'Hawthorn'}],
+    ],
+    scores: {},
+    finalsData: {
+      qf1:{home:null,away:null,homeScore:0,awayScore:0},
+      qf2:{home:null,away:null,homeScore:0,awayScore:0},
+      ef1:{home:null,away:null,homeScore:0,awayScore:0},
+      ef2:{home:null,away:null,homeScore:0,awayScore:0},
+      sf1:{home:null,away:null,homeScore:0,awayScore:0},
+      sf2:{home:null,away:null,homeScore:0,awayScore:0},
+      pf1:{home:null,away:null,homeScore:0,awayScore:0},
+      pf2:{home:null,away:null,homeScore:0,awayScore:0},
+      gf:{home:null,away:null,homeScore:0,awayScore:0}
+    },
+    teamConfig: {
+      'Adelaide':          { abbr:'ADEL', logo:'logos/Crows Logo 25-26.svg' },
+      'Brisbane Lions':    { abbr:'BRIS', logo:'logos/Lions Logo.svg' },
+      'Carlton':           { abbr:'CARL', logo:'logos/Carlton Logo 18-26.svg' },
+      'Collingwood':       { abbr:'COLL', logo:'logos/Collingwood Logo.svg' },
+      'Essendon':          { abbr:'ESS',  logo:'logos/Essendon Logo.svg' },
+      'Fremantle':         { abbr:'FRE',  logo:'logos/Fremantle Logo.svg' },
+      'Geelong Cats':      { abbr:'GEEL', logo:'logos/Geelong Logo.svg' },
+      'Gold Coast Suns':   { abbr:'GCS',  logo:'logos/Gold Coast Logo 25-26.svg' },
+      'GWS Giants':        { abbr:'GWS',  logo:'logos/GWS Logo.svg' },
+      'Hawthorn':          { abbr:'HAW',  logo:'logos/Hawks Logo.svg' },
+      'Melbourne':         { abbr:'MELB', logo:'logos/Demons Logo 18-26.svg' },
+      'North Melbourne':   { abbr:'NM',   logo:'logos/Kangaroos Logo 18-26.svg' },
+      'Port Adelaide':     { abbr:'PORT', logo:'logos/Power Logo 20-26.svg' },
+      'Richmond':          { abbr:'RICH', logo:'logos/Tigers Logo.svg' },
+      'St Kilda':          { abbr:'STK',  logo:'logos/Saints Logo 25-26.svg' },
+      'Sydney':            { abbr:'SYD',  logo:'logos/Swans Logo 20-26.svg' },
+      'West Coast Eagles': { abbr:'WCE',  logo:'logos/Eagles Logo 18-26.svg' },
+      'Western Bulldogs':  { abbr:'WB',   logo:'logos/WB Logo 18-26.svg' },
+    }
+  },
+  afl2027: {
+    teams: ['Adelaide','Brisbane Lions','Carlton','Collingwood','Essendon','Fremantle','Geelong Cats','Gold Coast Suns','GWS Giants','Hawthorn','Melbourne','North Melbourne','Port Adelaide','Richmond','St Kilda','Sydney','West Coast Eagles','Western Bulldogs'],
+    rounds: [
+      // R1
+      [{home:'Sydney',away:'Geelong Cats'},{home:'Western Bulldogs',away:'Fremantle'},{home:'Brisbane Lions',away:'Hawthorn'},{home:'Richmond',away:'Carlton'},{home:'Adelaide',away:'GWS Giants'},{home:'St Kilda',away:'Collingwood'},{home:'North Melbourne',away:'Port Adelaide'},{home:'Melbourne',away:'Essendon'},{home:'West Coast Eagles',away:'Gold Coast Suns'}],
+      // R2
+      [{home:'Brisbane Lions',away:'Collingwood'},{home:'North Melbourne',away:'Carlton'},{home:'Fremantle',away:'Adelaide'},{home:'GWS Giants',away:'West Coast Eagles'},{home:'Gold Coast Suns',away:'Richmond'},{home:'Port Adelaide',away:'Melbourne'},{home:'Essendon',away:'Sydney'},{home:'Western Bulldogs',away:'St Kilda'},{home:'Geelong Cats',away:'Hawthorn'}],
+      // R3
+      [{home:'Collingwood',away:'Fremantle'},{home:'Sydney',away:'GWS Giants'},{home:'Carlton',away:'Brisbane Lions'},{home:'St Kilda',away:'Melbourne'},{home:'Adelaide',away:'Western Bulldogs'},{home:'Hawthorn',away:'Essendon'},{home:'Geelong Cats',away:'Richmond'},{home:'Gold Coast Suns',away:'North Melbourne'},{home:'West Coast Eagles',away:'Port Adelaide'}],
+      // R4
+      [{home:'Adelaide',away:'Brisbane Lions'},{home:'Sydney',away:'Collingwood'},{home:'Gold Coast Suns',away:'GWS Giants'},{home:'Carlton',away:'Melbourne'},{home:'Richmond',away:'West Coast Eagles'},{home:'Fremantle',away:'Hawthorn'},{home:'Essendon',away:'North Melbourne'},{home:'St Kilda',away:'Geelong Cats'},{home:'Port Adelaide',away:'Western Bulldogs'}],
+      // R5
+      [{home:'Carlton',away:'Collingwood'},{home:'Melbourne',away:'Sydney'},{home:'Fremantle',away:'West Coast Eagles'},{home:'Adelaide',away:'Gold Coast Suns'},{home:'Richmond',away:'North Melbourne'},{home:'Western Bulldogs',away:'Hawthorn'},{home:'Essendon',away:'Geelong Cats'},{home:'St Kilda',away:'Port Adelaide'},{home:'Brisbane Lions',away:'GWS Giants'}],
+      // R6
+      [{home:'Gold Coast Suns',away:'Hawthorn'},{home:'Sydney',away:'Port Adelaide'},{home:'West Coast Eagles',away:'Brisbane Lions'},{home:'Geelong Cats',away:'North Melbourne'},{home:'Melbourne',away:'Richmond'},{home:'Adelaide',away:'Carlton'},{home:'GWS Giants',away:'Western Bulldogs'},{home:'Collingwood',away:'Essendon'},{home:'St Kilda',away:'Fremantle'}],
+      // R7
+      [{home:'Brisbane Lions',away:'Sydney'},{home:'Hawthorn',away:'Carlton'},{home:'Melbourne',away:'Adelaide'},{home:'Essendon',away:'Fremantle'},{home:'GWS Giants',away:'Geelong Cats'},{home:'West Coast Eagles',away:'Collingwood'},{home:'Western Bulldogs',away:'Gold Coast Suns'},{home:'Port Adelaide',away:'Richmond'},{home:'North Melbourne',away:'St Kilda'}],
+      // R8
+      [{home:'Carlton',away:'Geelong Cats'},{home:'Collingwood',away:'Western Bulldogs'},{home:'Port Adelaide',away:'Adelaide'},{home:'Gold Coast Suns',away:'Essendon'},{home:'St Kilda',away:'Richmond'},{home:'Sydney',away:'North Melbourne'},{home:'Hawthorn',away:'GWS Giants'},{home:'Melbourne',away:'West Coast Eagles'},{home:'Fremantle',away:'Brisbane Lions'}],
+      // R9
+      [{home:'Adelaide',away:'Geelong Cats'},{home:'Richmond',away:'Essendon'},{home:'GWS Giants',away:'Fremantle'},{home:'Melbourne',away:'Gold Coast Suns'},{home:'West Coast Eagles',away:'Sydney'},{home:'Hawthorn',away:'Port Adelaide'},{home:'Brisbane Lions',away:'St Kilda'},{home:'Carlton',away:'Western Bulldogs'},{home:'North Melbourne',away:'Collingwood'}],
+      // R10
+      [{home:'Fremantle',away:'Melbourne'},{home:'Sydney',away:'Hawthorn'},{home:'Port Adelaide',away:'Brisbane Lions'},{home:'Geelong Cats',away:'West Coast Eagles'},{home:'Western Bulldogs',away:'North Melbourne'},{home:'Collingwood',away:'Richmond'},{home:'St Kilda',away:'GWS Giants'},{home:'Essendon',away:'Adelaide'},{home:'Gold Coast Suns',away:'Carlton'}],
+      // R11
+      [{home:'Western Bulldogs',away:'Sydney'},{home:'Geelong Cats',away:'Melbourne'},{home:'Hawthorn',away:'St Kilda'},{home:'GWS Giants',away:'Essendon'},{home:'Port Adelaide',away:'Collingwood'},{home:'North Melbourne',away:'West Coast Eagles'},{home:'Carlton',away:'Fremantle'}],
+      // R12
+      [{home:'Western Bulldogs',away:'Melbourne'},{home:'Collingwood',away:'Hawthorn'},{home:'Richmond',away:'Adelaide'},{home:'Brisbane Lions',away:'Gold Coast Suns'},{home:'North Melbourne',away:'Fremantle'},{home:'Essendon',away:'St Kilda'},{home:'West Coast Eagles',away:'Carlton'}],
+      // R13
+      [{home:'Adelaide',away:'Hawthorn'},{home:'Geelong Cats',away:'Brisbane Lions'},{home:'Gold Coast Suns',away:'Port Adelaide'},{home:'GWS Giants',away:'Richmond'},{home:'West Coast Eagles',away:'Western Bulldogs'},{home:'St Kilda',away:'Sydney'},{home:'Carlton',away:'Essendon'},{home:'Melbourne',away:'Collingwood'}],
+      // R14
+      [{home:'Fremantle',away:'Hawthorn'},{home:'Western Bulldogs',away:'Geelong Cats'},{home:'Port Adelaide',away:'Sydney'},{home:'Richmond',away:'Brisbane Lions'},{home:'Essendon',away:'North Melbourne'},{home:'Adelaide',away:'Melbourne'},{home:'GWS Giants',away:'Gold Coast Suns'}],
+      // R15
+      [{home:'Fremantle',away:'Geelong Cats'},{home:'Sydney',away:'Brisbane Lions'},{home:'Richmond',away:'West Coast Eagles'},{home:'Adelaide',away:'North Melbourne'},{home:'Gold Coast Suns',away:'Collingwood'},{home:'St Kilda',away:'Carlton'},{home:'GWS Giants',away:'Port Adelaide'}],
+      // R16
+      [{home:'Brisbane Lions',away:'Fremantle'},{home:'Sydney',away:'Melbourne'},{home:'West Coast Eagles',away:'Adelaide'},{home:'Port Adelaide',away:'Hawthorn'},{home:'Geelong Cats',away:'Gold Coast Suns'},{home:'Collingwood',away:'GWS Giants'},{home:'Carlton',away:'North Melbourne'},{home:'Essendon',away:'Richmond'},{home:'St Kilda',away:'Western Bulldogs'}],
+      // R17
+      [{home:'Adelaide',away:'St Kilda'},{home:'Brisbane Lions',away:'Collingwood'},{home:'Fremantle',away:'Richmond'},{home:'Gold Coast Suns',away:'Western Bulldogs'},{home:'GWS Giants',away:'Carlton'},{home:'Hawthorn',away:'Geelong Cats'},{home:'Melbourne',away:'Port Adelaide'},{home:'North Melbourne',away:'Sydney'},{home:'West Coast Eagles',away:'Essendon'}],
+      // R18
+      [{home:'Brisbane Lions',away:'North Melbourne'},{home:'Carlton',away:'Melbourne'},{home:'Collingwood',away:'Geelong Cats'},{home:'Essendon',away:'GWS Giants'},{home:'Hawthorn',away:'Gold Coast Suns'},{home:'Port Adelaide',away:'Fremantle'},{home:'Richmond',away:'St Kilda'},{home:'Sydney',away:'West Coast Eagles'},{home:'Western Bulldogs',away:'Adelaide'}],
+      // R19
+      [{home:'Adelaide',away:'Port Adelaide'},{home:'Essendon',away:'Collingwood'},{home:'Geelong Cats',away:'Carlton'},{home:'Gold Coast Suns',away:'St Kilda'},{home:'GWS Giants',away:'Melbourne'},{home:'North Melbourne',away:'Hawthorn'},{home:'Richmond',away:'Sydney'},{home:'West Coast Eagles',away:'Fremantle'},{home:'Western Bulldogs',away:'Brisbane Lions'}],
+      // R20
+      [{home:'Brisbane Lions',away:'Essendon'},{home:'Carlton',away:'Adelaide'},{home:'Fremantle',away:'Collingwood'},{home:'Melbourne',away:'Hawthorn'},{home:'North Melbourne',away:'Richmond'},{home:'Port Adelaide',away:'West Coast Eagles'},{home:'St Kilda',away:'Geelong Cats'},{home:'Sydney',away:'Gold Coast Suns'},{home:'Western Bulldogs',away:'GWS Giants'}],
+      // R21
+      [{home:'Adelaide',away:'Richmond'},{home:'Collingwood',away:'Carlton'},{home:'Essendon',away:'Western Bulldogs'},{home:'Geelong Cats',away:'Port Adelaide'},{home:'Gold Coast Suns',away:'Fremantle'},{home:'GWS Giants',away:'North Melbourne'},{home:'Hawthorn',away:'Sydney'},{home:'St Kilda',away:'Brisbane Lions'},{home:'West Coast Eagles',away:'Melbourne'}],
+      // R22
+      [{home:'Brisbane Lions',away:'Geelong Cats'},{home:'Collingwood',away:'Adelaide'},{home:'Fremantle',away:'GWS Giants'},{home:'Melbourne',away:'Western Bulldogs'},{home:'North Melbourne',away:'Gold Coast Suns'},{home:'Port Adelaide',away:'Essendon'},{home:'Richmond',away:'Hawthorn'},{home:'St Kilda',away:'West Coast Eagles'},{home:'Sydney',away:'Carlton'}],
+      // R23
+      [{home:'Adelaide',away:'Fremantle'},{home:'Carlton',away:'Port Adelaide'},{home:'Collingwood',away:'St Kilda'},{home:'Geelong Cats',away:'Essendon'},{home:'Gold Coast Suns',away:'Brisbane Lions'},{home:'GWS Giants',away:'Sydney'},{home:'North Melbourne',away:'Melbourne'},{home:'West Coast Eagles',away:'Hawthorn'},{home:'Western Bulldogs',away:'Richmond'}],
+      // R24
+      [{home:'Carlton',away:'GWS Giants'},{home:'Essendon',away:'West Coast Eagles'},{home:'Fremantle',away:'Sydney'},{home:'Geelong Cats',away:'Adelaide'},{home:'Hawthorn',away:'Western Bulldogs'},{home:'Melbourne',away:'Brisbane Lions'},{home:'Port Adelaide',away:'Gold Coast Suns'},{home:'Richmond',away:'Collingwood'},{home:'St Kilda',away:'North Melbourne'}],
     ],
     scores: {},
     finalsData: {
