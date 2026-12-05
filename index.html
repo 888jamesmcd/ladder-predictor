@@ -758,19 +758,18 @@
 
 /* ===================== AFL "CLASSIC STACKED" SCORECARD ===================== */
 /* Classic's black/red rows with the abbreviation instead of the full name.
-   210px wide (AFL_PAIR_CARD_W in the JS), so it runs two abreast. */
+   No crest. 170px wide (AFL_PAIR_CARD_W in the JS), so it runs two abreast. */
 .afl-data-table.afl-classic-abbr-table {
   left: 50%;
   right: auto;
-  width: 210px;
+  width: 170px;
   transform: translateX(-50%);
 }
 .afl-classic-abbr-table td.afl-cell-dark { width: auto; position: relative; }
 .afl-classic-abbr-table td.afl-cell-red { width: 58px; position: relative; }
-.afl-ca-logo { position: absolute; left: 0; top: 0; height: 100%; width: 64px; object-fit: contain; }
 .afl-ca-abbr {
   position: absolute;
-  left: 72px;
+  left: 10px;
   top: 50%;
   transform: translateY(calc(-50% + 2.5px));
   font-family: 'HelveticaNeueMediumCond', sans-serif;
@@ -3483,8 +3482,7 @@ transform-origin: left center;
     transform: none !important;
     margin-bottom: 0;
   }
-  .afl-classic-abbr-table .afl-ca-abbr { font-size: 19px !important; left: 44px !important; max-width: none !important; overflow: visible !important; }
-  .afl-classic-abbr-table .afl-ca-logo { width: 40px; }
+  .afl-classic-abbr-table .afl-ca-abbr { font-size: 19px !important; left: 8px !important; max-width: none !important; overflow: visible !important; }
   .afl-classic-abbr-table td.afl-cell-red { width: 42px !important; }
   .afl-classic-abbr-table .afl-ca-score { font-size: 22px; }
   #afl-games-container:has(.afl-modern-table),
@@ -10165,7 +10163,7 @@ const AFL_MODERN_ROW_GAP = 20;   // vertical space between rows of cards
 function aflModernLook(design = cardDesign.afl) { return design === 'modern' || design === 'long-modern'; }
 // The designs that run two abreast, and each one's card width (the pair is
 // centred from it). Must match the CSS widths.
-const AFL_PAIR_CARD_W = { modern: 150, 'classic-abbr': 210 };
+const AFL_PAIR_CARD_W = { modern: 150, 'classic-abbr': 170 };
 const AFL_LONG_CARD_H = 44;   // Long Modern: one row; matches .afl-long-table CSS
 function aflCardCols() { return AFL_PAIR_CARD_W[cardDesign.afl] ? AFL_MODERN_COLS : 1; }
 // Vertical gap between cards. Modern gets more air than the Classic strip.
@@ -10406,12 +10404,11 @@ const CARD_DESIGNS = {
         </tr>`;
     },
     // Classic's black/red strip, home over away, with the abbreviation in
-    // place of the full name: a narrow card that runs two abreast.
+    // place of the full name and no crest: a narrow card that runs two abreast.
     'classic-abbr': (game, saved, homeConfig, awayConfig, homePos, awayPos) => {
       const row = (cfg, score, pos) => `
       <tr>
         <td class="afl-cell-dark">
-          <img src="${cfg.logo}" class="afl-ca-logo">
           <div class="afl-ca-abbr">${cfg.abbr}${posTag(pos, 'pos-tag-afl-trail')}</div>
         </td>
         <td class="afl-cell-red">
