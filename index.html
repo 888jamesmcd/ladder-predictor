@@ -539,20 +539,6 @@
   letter-spacing: 0.5px;
 }
 .data-table.nrl-ts-table { height: auto; }
-/* Classic in Time Slots: a clock cell between the scores, the card widened by it. */
-.data-table.nrl-ts-classic-table { width: 676px; }
-.data-table td.ts-classic-clock {
-  width: 76px;
-  padding: 4px 0 0;
-  box-sizing: border-box;
-  background: linear-gradient(to bottom, #3a3a3a, #111111);
-  outline: 1px solid #000000;
-  color: #ffffff;
-  font-family: 'DIN Next LT Pro', sans-serif;
-  font-weight: 700;
-  font-size: 23px;
-  text-align: center;
-}
 .data-table td.nrl-ts-cell { position: relative; padding: 0; height: auto; }
 
 /* Thursday / Friday night: 28 (tab) + 4 + 44 + 2 + 44 + 4 = 126 */
@@ -1498,9 +1484,6 @@ input[type=number] {
 /* On a phone the NRL cards fill the panel's width; leave room for the tab. */
 @media (max-width: 640px) {
   #games-container .data-table { width: calc(100% - 16px) !important; }
-  .data-table.nrl-ts-classic-table td.col-outer { width: 36%; }
-  .data-table.nrl-ts-classic-table td.col-inner { width: 9%; }
-  .data-table.nrl-ts-classic-table td.ts-classic-clock { width: 10%; font-size: 13px; }
   #games-container .data-table.nrl-ts-fri-table { width: min(calc(100% - 16px), 260px) !important; margin-left: auto; margin-right: auto; }
   /* The cards are in the flow here, so the wrapper is the day's box. */
   .nrl-day {
@@ -10183,7 +10166,8 @@ function currentLadderPositions(sport) {
 
 const CARD_DESIGNS = {
   nrl: {
-    // In Time Slots (slot given) a clock sits between the two scores.
+    // In Time Slots (slot given) the Sunday cards are plain Classic: a clock
+    // cell between the scores made them too wide for a laptop-width panel.
     classic: (game, saved, homeConfig, awayConfig, homeLogo, awayLogo, homeTextClass, awayTextClass, homePos, awayPos, slot) => `
       <tr>
         <td class="col-outer ${homeConfig.gradient}" style="position: relative;">
@@ -10193,8 +10177,7 @@ const CARD_DESIGNS = {
         </td>
         <td class="col-inner" style="position: relative;">
           <div contenteditable="true" class="score-input" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, calc(-50% + 3.5px)); font-family: 'DIN Next LT Pro', sans-serif; font-weight: 700; font-size: 40px; color: #000000; cursor: text; min-width: 10px; text-align: center;">${saved.home}</div>
-        </td>${slot ? `
-        <td class="ts-classic-clock" data-ts-clock data-kick="00:00">${nrlTsClock(saved, '00:00')}</td>` : ''}
+        </td>
         <td class="col-inner" style="position: relative;">
           <div contenteditable="true" class="score-input" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, calc(-50% + 3.5px)); font-family: 'DIN Next LT Pro', sans-serif; font-weight: 700; font-size: 40px; color: #000000; cursor: text; min-width: 10px; text-align: center;">${saved.away}</div>
         </td>
@@ -10382,7 +10365,7 @@ function renderRound(roundIndex) {
     const awayTextClass = game.away === 'Wests Tigers' ? 'team-text team-text-tigers-away' : 'team-text team-text-away';
 
     const table = document.createElement('table');
-    table.className = 'data-table' + nrlTableClass(design) + (slot && design === 'classic' ? ' nrl-ts-classic-table' : '');
+    table.className = 'data-table' + nrlTableClass(design);
     table.style.top = layout.tops[i] + 'px';
     // Time Slots: Classic and Modern Stacked cards get their kick-off above
     // them (the two scoreboards show it on the card).
