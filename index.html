@@ -808,6 +808,10 @@
   display: flex;
   gap: 6px;
   z-index: 2;
+  /* left:50% leaves the toggle only half the panel to shrink into, so on a
+     laptop-width panel "Modern Stacked" and "Time Slots" wrapped to two lines
+     and the taller row ran into the first card. */
+  white-space: nowrap;
 }
 
 .design-toggle-btn {
@@ -1291,6 +1295,17 @@ input[type=number] {
   box-sizing: border-box;
   z-index: -1;
 }
+/* Time Slots scoreboards: the same tuck, under the frame's rounded corners
+   (8px Thu/Fri, 10px Sat), so the tab wraps round the card's edge. */
+.nrl-ts-table { isolation: isolate; }
+.mc-btn-ts {
+  bottom: 0;
+  left: calc(100% - 10px);
+  width: 26px;
+  padding-left: 10px;
+  box-sizing: border-box;
+  z-index: -1;
+}
 
 .mc-overlay {
   position: fixed;
@@ -1501,6 +1516,7 @@ input[type=number] {
   /* Cards come close to a phone's edge, so the tab slims down to fit. */
   .mc-btn { width: 13px; font-size: 9px; }
   .mc-btn-modern { width: 19px; }
+  .mc-btn-ts { width: 23px; }
   .mc-overlay { padding: 0; align-items: stretch; }
   .mc-panel { max-height: 100vh; border-radius: 0; border: none; }
   .mc-pts { font-size: 36px; }
@@ -12145,7 +12161,7 @@ function addMatchCentreButton(table, sport, roundIdx, gameIdx, design) {
   } else if (design === 'modern' || design === 'modern-stacked') { host = table.querySelector('td.nrl-modern-cell'); cls = 'mc-btn-full'; }
   // The Time Slots scoreboards: the frame, so the tab runs its height (not
   // the Friday clock tab's).
-  else if (design === 'ts-fri' || design === 'ts-sat') { host = table.querySelector('.ts-fri-frame, .ts-sat-frame'); cls = 'mc-btn-full'; }
+  else if (design === 'ts-fri' || design === 'ts-sat') { host = table.querySelector('.ts-fri-frame, .ts-sat-frame'); cls = 'mc-btn-ts'; }
   else if (design === 'stacked') { host = table.querySelector('td.col-inner'); cls = 'mc-btn-stack'; }
   else { const outer = table.querySelectorAll('td.col-outer'); host = outer[outer.length - 1]; cls = 'mc-btn-row'; }
   btn.className = 'mc-btn ' + cls;
