@@ -743,6 +743,54 @@
   object-fit: cover;
 }
 
+/* ===================== AFL "LONG MODERN" SCORECARD ===================== */
+/* The Modern rows side by side, like NRL Modern. It carries .afl-modern-table
+   too, so it shares Modern's cell, crest and MC tab rules; only the width and
+   the row layout differ. Height must match AFL_LONG_CARD_H. */
+.afl-data-table.afl-modern-table.afl-long-table { width: 340px; }
+.afl-long-card { display: flex; }
+.afl-long-card .finals-team-row { flex: 1; min-width: 0; height: 44px; }
+.afl-long-card .finals-team-logo { width: 44px; height: 44px; }
+.afl-long-card .finals-team-abbr { font-size: 22px; padding-top: 4px; }
+.afl-long-card .finals-team-score { width: 50px; height: 44px; font-size: 26px; padding-top: 3px; box-sizing: border-box; }
+.afl-long-away .finals-team-abbr { text-align: right; padding-left: 0; padding-right: 8px; }
+.pos-tag-crest-right { left: auto; right: 5px; }
+
+/* ===================== AFL "CLASSIC STACKED" SCORECARD ===================== */
+/* Classic's black/red rows with the abbreviation instead of the full name.
+   210px wide (AFL_PAIR_CARD_W in the JS), so it runs two abreast. */
+.afl-data-table.afl-classic-abbr-table {
+  left: 50%;
+  right: auto;
+  width: 210px;
+  transform: translateX(-50%);
+}
+.afl-classic-abbr-table td.afl-cell-dark { width: auto; position: relative; }
+.afl-classic-abbr-table td.afl-cell-red { width: 58px; position: relative; }
+.afl-ca-logo { position: absolute; left: 0; top: 0; height: 100%; width: 64px; object-fit: contain; }
+.afl-ca-abbr {
+  position: absolute;
+  left: 72px;
+  top: 50%;
+  transform: translateY(calc(-50% + 2.5px));
+  font-family: 'HelveticaNeueMediumCond', sans-serif;
+  font-size: 28px;
+  color: #ffffff;
+  white-space: nowrap;
+}
+.afl-ca-score {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: 'HelveticaNeueMediumCond', sans-serif;
+  font-size: 28px;
+  color: #ffffff;
+  cursor: text;
+  min-width: 10px;
+  text-align: center;
+}
+
 /* NRL Modern finals rows. The team gradient is already applied by
    renderFinalsCard in both designs, so Modern only restyles the type and swaps
    the light score box for a darkened panel, matching the Modern scorecard. */
@@ -3425,13 +3473,29 @@ transform-origin: left center;
     transform: none !important;
     margin-bottom: 0;
   }
-  #afl-games-container:has(.afl-modern-table) {
+  /* Long Modern and Classic Stacked keep their own widths (one long card a
+     row; the narrow Classic Stacked two abreast where they fit). */
+  .afl-data-table.afl-modern-table.afl-long-table {
+    width: 310px !important;   /* leaves room for the MC tab in a 343px column */
+  }
+  .afl-data-table.afl-classic-abbr-table {
+    width: 150px !important;
+    transform: none !important;
+    margin-bottom: 0;
+  }
+  .afl-classic-abbr-table .afl-ca-abbr { font-size: 19px !important; left: 44px !important; max-width: none !important; overflow: visible !important; }
+  .afl-classic-abbr-table .afl-ca-logo { width: 40px; }
+  .afl-classic-abbr-table td.afl-cell-red { width: 42px !important; }
+  .afl-classic-abbr-table .afl-ca-score { font-size: 22px; }
+  #afl-games-container:has(.afl-modern-table),
+  #afl-games-container:has(.afl-classic-abbr-table) {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 20px 40px;
   }
-  #afl-games-container:has(.afl-modern-table) .headlines {
+  #afl-games-container:has(.afl-modern-table) .headlines,
+  #afl-games-container:has(.afl-classic-abbr-table) .headlines {
     flex-basis: 100%;
   }
   /* Inline width/height on the cells needs !important to shift. Classic only —
@@ -3808,7 +3872,9 @@ transform-origin: left center;
       </div>
       <div class="design-toggle" id="afl-design-toggle" data-sport="afl">
         <button class="design-toggle-btn active" data-design="classic">Classic</button>
+        <button class="design-toggle-btn" data-design="classic-abbr">Classic Stacked</button>
         <button class="design-toggle-btn" data-design="modern">Modern</button>
+        <button class="design-toggle-btn" data-design="long-modern">Long Modern</button>
       </div>
       <div id="afl-games-container"></div>
       <div class="finals-container" id="afl-finals-container">
@@ -9520,7 +9586,7 @@ const seasons = {
     gf:  { home: null, away: null, homeScore: 0, awayScore: 0 },
   },
   teamConfig: {
-    'Bears':        { abbr: 'PER', gradient: 'col-bears-home',            gradientAway: 'col-bears-away',            logo: 'logos/Bears Logo.png' },
+    'Bears':        { abbr: 'PER', gradient: 'col-bears-home',            gradientAway: 'col-bears-away',            logo: 'logos/Bears Logo.svg' },
     'Broncos':      { abbr: 'BRI', gradient: 'col-broncos-home',          gradientAway: 'col-broncos-away',          logo: 'logos/Broncos Logo 26.svg' },
     'Bulldogs':     { abbr: 'CBY', gradient: 'col-bulldogs-home-12-25',   gradientAway: 'col-bulldogs-away-12-25',   logo: 'logos/Bulldogs Logo 26.svg' },
     'Cowboys':      { abbr: 'NQL', gradient: 'col-cowboys-home',          gradientAway: 'col-cowboys-away',          logo: 'logos/Cowboys Home Logo.svg', logoAway: 'logos/Cowboys Away Logo.svg' },
@@ -9568,7 +9634,7 @@ function syncDesignToggleUI() {
   });
   // Swaps --afl-ladder-font, so the AFL ladder picks up the Modern face too.
   const aflContent = document.getElementById('afl-content');
-  if (aflContent) aflContent.classList.toggle('afl-modern-type', cardDesign.afl === 'modern');
+  if (aflContent) aflContent.classList.toggle('afl-modern-type', aflModernLook());
   const nrlContent = document.getElementById('nrl-content');
   if (nrlContent) nrlContent.classList.toggle('nrl-modern-type', cardDesign.nrl === 'modern' || cardDesign.nrl === 'modern-stacked');
 }
@@ -9855,7 +9921,7 @@ function renderAFLFinalsCard(id, game) {
 
   // Finals rows follow the selected card design: Classic = the flat black/red
   // AFL strip, Modern = the team's own 45° gradient, same as the Modern card.
-  const isModern = cardDesign.afl === 'modern';
+  const isModern = aflModernLook();
   const rowStyle = 'linear-gradient(to bottom, rgb(21,21,21) 50%, rgb(0,0,0) 50%)';
   const scoreStyle = 'linear-gradient(to bottom, rgb(211,0,11) 50%, rgb(220,0,10) 50%)';
   const modernTbdStyle = 'linear-gradient(135deg, rgb(30,42,69), rgb(52,68,104))';
@@ -10078,9 +10144,9 @@ function nrlRoundLayout(seasonKey, games) {
 // Four-letter names for the Friday-night scoreboard.
 const NRL_FOUR = {
   'Bears': 'BEAR', 'Broncos': 'BRON', 'Bulldogs': 'BULL', 'Cowboys': 'COWB', 'Dolphins': 'DOLP', 'Dragons': 'DRAG',
-  'Eels': 'EELS', 'Knights': 'KNIG', 'Panthers': 'PANT', 'Rabbitohs': 'RABB', 'Raiders': 'RAID',
-  'Roosters': 'ROOS', 'Sea Eagles': 'MANL', 'Sharks': 'SHAR', 'Storm': 'STOR', 'Titans': 'TITA',
-  'Warriors': 'WARR', 'Wests Tigers': 'TIGE',
+  'Eels': 'EELS', 'Knights': 'KNIG', 'Panthers': 'PANT', 'Rabbitohs': 'RABB', 'Raiders': 'CANB',
+  'Roosters': 'ROOS', 'Sea Eagles': 'MANL', 'Sharks': 'SHAR', 'Storm': 'STOR', 'Titans': 'TITN',
+  'Warriors': 'WARR', 'Wests Tigers': 'WTIG',
 };
 // The clock on a Time Slots card: the kick-off until the game has a score,
 // then full time.
@@ -10094,9 +10160,20 @@ function nrlTsFt(saved, kick) { return (saved.home || saved.away) ? 'FT' : kick;
 const AFL_MODERN_COLS = 2;
 const AFL_MODERN_COL_GAP = 40;   // horizontal space between the two cards
 const AFL_MODERN_ROW_GAP = 20;   // vertical space between rows of cards
-function aflCardCols() { return cardDesign.afl === 'modern' ? AFL_MODERN_COLS : 1; }
+// Modern and Long Modern share the Modern look (AFL Modern type, team
+// gradients) everywhere outside the fixture: ladder font, finals rows.
+function aflModernLook(design = cardDesign.afl) { return design === 'modern' || design === 'long-modern'; }
+// The designs that run two abreast, and each one's card width (the pair is
+// centred from it). Must match the CSS widths.
+const AFL_PAIR_CARD_W = { modern: 150, 'classic-abbr': 210 };
+const AFL_LONG_CARD_H = 44;   // Long Modern: one row; matches .afl-long-table CSS
+function aflCardCols() { return AFL_PAIR_CARD_W[cardDesign.afl] ? AFL_MODERN_COLS : 1; }
 // Vertical gap between cards. Modern gets more air than the Classic strip.
-function aflCardGap() { return cardDesign.afl === 'modern' ? AFL_MODERN_ROW_GAP : 8; }
+function aflCardGap() {
+  if (cardDesign.afl === 'classic') return 8;
+  if (cardDesign.afl === 'long-modern') return 12;
+  return AFL_MODERN_ROW_GAP;
+}
 function aflCardRows(gameCount) { return Math.ceil(gameCount / aflCardCols()); }
 
 // The one place that knows how tall each AFL design's card is. renderAFLRound
@@ -10104,7 +10181,8 @@ function aflCardRows(gameCount) { return Math.ceil(gameCount / aflCardCols()); }
 // it, so they can't drift apart when a design is added or resized.
 function aflCardHeight() {
   if (cardDesign.afl === 'modern') return AFL_MODERN_CARD_H;
-  return 76;
+  if (cardDesign.afl === 'long-modern') return AFL_LONG_CARD_H;
+  return 76;   // Classic and Classic Stacked: two 38px rows
 }
 
 function aflTeamSlug(team) {
@@ -10327,6 +10405,41 @@ const CARD_DESIGNS = {
           </td>
         </tr>`;
     },
+    // Classic's black/red strip, home over away, with the abbreviation in
+    // place of the full name: a narrow card that runs two abreast.
+    'classic-abbr': (game, saved, homeConfig, awayConfig, homePos, awayPos) => {
+      const row = (cfg, score, pos) => `
+      <tr>
+        <td class="afl-cell-dark">
+          <img src="${cfg.logo}" class="afl-ca-logo">
+          <div class="afl-ca-abbr">${cfg.abbr}${posTag(pos, 'pos-tag-afl-trail')}</div>
+        </td>
+        <td class="afl-cell-red">
+          <div contenteditable="true" class="score-input afl-ca-score">${score}</div>
+        </td>
+      </tr>`;
+      return row(homeConfig, saved.home, homePos) + row(awayConfig, saved.away, awayPos);
+    },
+    // Modern side by side, like NRL Modern: crest | abbr | score for the home
+    // side, mirrored for the away side, the two gradients meeting in the
+    // middle. Home score first in the DOM, as renderAFLRound needs.
+    'long-modern': (game, saved, homeConfig, awayConfig, homePos, awayPos) => `
+        <tr>
+          <td class="afl-modern-cell">
+            <div class="finals-card afl-long-card">
+              <div class="finals-team-row afl-finals-modern col-${aflTeamSlug(game.home)}-home">
+                <div class="finals-team-logo"><img src="${homeConfig.logo}">${posTag(homePos, 'pos-tag-crest')}</div>
+                <div class="finals-team-abbr">${homeConfig.abbr}</div>
+                <div contenteditable="true" class="finals-team-score score-input">${saved.home}</div>
+              </div>
+              <div class="finals-team-row afl-finals-modern afl-long-away col-${aflTeamSlug(game.away)}-home">
+                <div contenteditable="true" class="finals-team-score score-input">${saved.away}</div>
+                <div class="finals-team-abbr">${awayConfig.abbr}</div>
+                <div class="finals-team-logo"><img src="${awayConfig.logo}">${posTag(awayPos, 'pos-tag-crest pos-tag-crest-right')}</div>
+              </div>
+            </div>
+          </td>
+        </tr>`,
   },
 };
 function getCardHTML(sport, design, ...args) {
@@ -10432,7 +10545,7 @@ function renderAFLRound(roundIndex) {
   const container = document.getElementById('afl-games-container');
   container.innerHTML = '';
   const ladderPos = currentLadderPositions('afl');
-  const isModern = cardDesign.afl === 'modern';
+  const design = cardDesign.afl;
   const cardH = aflCardHeight();
   const gap = aflCardGap();
   container.closest('.panel').style.minHeight = `${185 + (cardH + gap) * aflCardRows(games.length)}px`;
@@ -10446,14 +10559,19 @@ function renderAFLRound(roundIndex) {
     const cols = aflCardCols();
     const row = Math.floor(i / cols), col = i % cols;
     const table = document.createElement('table');
-    table.className = 'afl-data-table' + (isModern ? ' afl-modern-table' : '');
+    table.className = 'afl-data-table' + ({
+      modern: ' afl-modern-table',
+      'long-modern': ' afl-modern-table afl-long-table',
+      'classic-abbr': ' afl-classic-abbr-table',
+    }[design] || '');
     table.style.top = `calc(185px + (${cardH}px + ${gap}px) * ${row})`;
     if (cols > 1) {
-      // Two 150px cards centred as a pair. The CSS centres a single card with
+      // Two cards centred as a pair. The CSS centres a single card with
       // left:50% + translateX(-50%); override both so the pair centres instead.
-      const pairW = 150 * cols + AFL_MODERN_COL_GAP * (cols - 1);
+      const w = AFL_PAIR_CARD_W[design];
+      const pairW = w * cols + AFL_MODERN_COL_GAP * (cols - 1);
       table.style.transform = 'none';
-      table.style.left = `calc(50% - ${pairW / 2}px + ${col * (150 + AFL_MODERN_COL_GAP)}px)`;
+      table.style.left = `calc(50% - ${pairW / 2}px + ${col * (w + AFL_MODERN_COL_GAP)}px)`;
     }
     table.innerHTML = getCardHTML('afl', cardDesign.afl, game, saved, homeConfig, awayConfig, ladderPos[game.home], ladderPos[game.away]);
     const mcBtn = addMatchCentreButton(table, 'afl', roundIndex, i, cardDesign.afl);
@@ -12139,7 +12257,7 @@ function addMatchCentreButton(table, sport, roundIdx, gameIdx, design) {
   // first row's, for the two-row cards.
   let host, cls;
   if (sport === 'afl') {
-    if (design === 'modern') { host = table.querySelector('td.afl-modern-cell'); cls = 'mc-btn-modern'; }
+    if (aflModernLook(design)) { host = table.querySelector('td.afl-modern-cell'); cls = 'mc-btn-modern'; }
     else { host = table.querySelector('.afl-cell-red'); cls = 'mc-btn-classic'; }
   } else if (design === 'modern' || design === 'modern-stacked') { host = table.querySelector('td.nrl-modern-cell'); cls = 'mc-btn-full'; }
   // The Time Slots scoreboards: the frame, so the tab runs its height (not
