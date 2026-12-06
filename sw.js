@@ -7,13 +7,29 @@ self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
   let msg = {};
   try { msg = e.data ? e.data.json() : {}; } catch (err) { msg = { body: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(msg.title || 'Ladder Predictor', {
+  const show = () => self.registration.showNotification(msg.title || 'Ladder Predictor', {
     body: msg.body || '',
     tag: msg.tag,
     icon: 'icons/icon-192.png',
     badge: 'icons/icon-192.png',
-    data: { url: self.registration.scope },
-  }));
+    data: { url: self.registration.scope, tag: msg.tag },
+  });
+  // A game's alerts share a tag so each one replaces the last. iPhones don't
+  // reliably do that from the tag alone, so close the game's earlier alerts
+  // ourselves before showing the new one. Always show something, though:
+  // iOS revokes push permission if a push arrives and nothing is shown.
+  e.waitUntil((async () => {
+    if (msg.tag && self.registration.getNotifications) {
+      try {
+        const old = await self.registration.getNotifications();
+        old.forEach(n => {
+          const t = n.tag || (n.data && n.data.tag);
+          if (t === msg.tag) n.close();
+        });
+      } catch (err) { /* fall through and just show it */ }
+    }
+    await show();
+  })());
 });
 
 self.addEventListener('notificationclick', e => {
