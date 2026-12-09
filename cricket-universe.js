@@ -162,19 +162,64 @@ function planSeason(u, n, startMs) {
       let ko;
       if (test) ko = startMs + r * gap;
       else if (u.startNow && n === 1 && r === 0) ko = startMs + Math.floor(g / 2) * gap + (g % 2) * 0;
-      else ko = at(day0, r * 2 + Math.floor(g / 2), SLOTS[g % 2]);
+      else ko = at(day0, r * 2 + Math.floor(g / 2), slotsOf(u)[g % 2]);
       fixtures.push({ id: `r${r + 1}g${g + 1}`, r, home, away, ko, venue: VENUES[home] });
     });
   });
   const last = Math.max(...fixtures.map(f => f.ko));
   const finals = {};
   FINALS.forEach((f, i) => {
-    finals[f.id] = { id: f.id, ko: test ? last + (i + 1) * gap : at(bneMidnight(last), f.day, f.time) };
+    finals[f.id] = { id: f.id, ko: test ? last + (i + 1) * gap : at(bneMidnight(last), f.day, slotsOf(u)[1]) };
   });
   const end = finals.F.ko + GAME_MINS * MIN;
   const next = test ? end + 5 * MIN : at(bneMidnight(end), BREAK_DAYS, '00:00');
   return { n, year: 2026 + n, fixtures, finals, games: {}, next, champion: null };
 }
+
+// A Universe's start times (Kick-off times): the early and late game.
+function slotsOf(u) { return (u && u.slots) || SLOTS; }
+// New start times from the next game not yet under way: each keeps its day.
+// Returns how many games moved.
+function setBBLTimes(u, slots, now) {
+  slots = slots.slice().sort();
+  u.slots = slots;
+  const season = seasonOf(u);
+  let moved = 0;
+  const move = (f, slot) => {
+    if (season.games[f.id] || f.ko <= now) return;
+    const ko = at(bneMidnight(f.ko), 0, slot);
+    if (ko <= now + MIN || ko === f.ko) return;
+    f.ko = ko; moved++;
+  };
+  season.fixtures.forEach(f => move(f, slots[(Number(f.id.split('g')[1]) - 1) % 2]));
+  FINALS.forEach(fd => move(season.finals[fd.id], slots[1]));
+  if (!season.champion) season.next = at(bneMidnight(season.finals.F.ko + GAME_MINS * MIN), BREAK_DAYS, '00:00');
+  return moved;
+}
+// Pause: nothing new starts (games under way finish). Resume: everything
+// not yet started moves back by whole days, keeping its start time, so the
+// next game is still to come.
+function pauseBBL(u, now) { if (!u.pause) u.pause = now; }
+function daysToCatchUp(first, now) { return first > now + MIN ? 0 : Math.ceil((now + MIN - first) / DAY); }
+function resumeBBL(u, now) {
+  if (!u.pause) return;
+  const from = u.pause;
+  delete u.pause;
+  if (u.mode === 'test') {
+    const season = seasonOf(u), d = Math.max(0, now - from);
+    season.fixtures.concat(FINALS.map(fd => season.finals[fd.id])).forEach(f => { if (!season.games[f.id] && f.ko >= from) f.ko += d; });
+    if (season.next >= from) season.next += d;
+    return;
+  }
+  const season = seasonOf(u);
+  const open = season.fixtures.concat(FINALS.map(fd => season.finals[fd.id])).filter(f => !season.games[f.id]);
+  if (!open.length) { if (season.next < now) season.next = now + MIN; return; }
+  const k = daysToCatchUp(Math.min(...open.map(f => f.ko)), now);
+  if (!k) return;
+  open.forEach(f => (f.ko += k * DAY));
+  season.next += k * DAY;
+}
+const bblClock = (u, now) => (u.pause ? Math.min(now, u.pause) : now);
 
 // When a normal season starts: the next 4pm Brisbane that's at least an hour off.
 function firstStart(now) {
@@ -1038,11 +1083,43 @@ function planCycle(T, n, startMs) {
     final: { id: `c${n}final`, day: finalDay, venue: n % 2 ? "Lord's" : 'The Oval' },
     games: {}, nextDay: finalDay + 7, champion: null };
 }
-function cycleDay(c, d) { return c.start + d * c.unit; }
-function testDayStart(c, startDay) { return k => c.start + startDay * c.unit + k * T_DAY_STEP * MIN; }
-function testsFirstStart(now) {
+// Kick-off times and pauses move a cycle's later days: c.shifts holds
+// { from: day, ms } and every day from `from` on moves by ms.
+function cycleDay(c, d) { return c.start + d * c.unit + (c.shifts || []).reduce((a, x) => a + (d >= x.from ? x.ms : 0), 0); }
+function testDayStart(c, startDay) { const t0 = cycleDay(c, startDay); return k => t0 + k * T_DAY_STEP * MIN; }
+// The first day of a cycle with nothing started yet (its next Tests, or the
+// next cycle's start).
+function firstOpenDay(c, after) {
+  const days = allTests(c).filter(x => !c.games[x.id] && cycleDay(c, x.day) > after).map(x => x.day);
+  return days.length ? Math.min(...days) : c.nextDay;
+}
+// A new start time of day ('HH:MM') from the next Tests not yet under way.
+// Returns false if that would be in the past.
+function setTestStart(T, hhmm, now) {
+  const c = cycleOf(T);
+  const d0 = firstOpenDay(c, now);
+  const was = cycleDay(c, d0);
+  let to = at(bneMidnight(was), 0, hhmm);
+  if (to <= now + MIN) return false;
+  T.start = hhmm;
+  if (to !== was) (c.shifts = c.shifts || []).push({ from: d0, ms: to - was });
+  return true;
+}
+function pauseTests(T, now) { if (!T.pause) T.pause = now; }
+function resumeTests(T, now) {
+  if (!T.pause) return;
+  const from = T.pause;
+  delete T.pause;
+  const c = cycleOf(T);
+  const d0 = firstOpenDay(c, from - 1);
+  const k = T.mode === 'test' ? 0 : daysToCatchUp(cycleDay(c, d0), now);
+  const ms = T.mode === 'test' ? Math.max(0, now - from) : k * DAY;
+  if (ms) (c.shifts = c.shifts || []).push({ from: d0, ms });
+}
+const testClock = (T, now) => (T.pause ? Math.min(now, T.pause) : now);
+function testsFirstStart(now, hhmm) {
   const day = bneMidnight(now);
-  const today = at(day, 0, T_START);
+  const today = at(day, 0, hhmm || T_START);
   return (today - now > 60 * MIN ? today : today + DAY);
 }
 function createTests(opts) {
@@ -1197,7 +1274,7 @@ function slimCycle(c) {
   c.slim = true;
 }
 
-const engine = { testRatings, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
+const engine = { testRatings, setBBLTimes, pauseBBL, resumeBBL, setTestStart, pauseTests, resumeTests, slotsOf, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
   createUniverse, advance, gameAt, gameClock, replay, ladder, seasonStats, simGame, seedPlayers, planSeason,
   FINALS, OVERS, GAME_MINS, seasonOf, finalsTeams, scoreOf, allGames };
 if (typeof module === 'object' && module.exports) { module.exports = engine; return; }
@@ -1209,7 +1286,7 @@ let U = null;                 // the universe, or null before it starts
 let loaded = false;
 let offset = 0;               // test clock shift; 0 in normal use
 const V = { comp: 'bbl', tab: 'games', page: null, manual: false, open: null, oInn: null, stat: 'runs', seasonN: null, ttab: 'today', tstat: 'runs', series: null };
-let lastHTML = '', lastModal = '';
+let lastHTML = '', lastModal = '', koChecked = false, alertsAsked = false;
 const now = () => Date.now() + offset;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ov = b => Math.floor(b / 6) + (b % 6 ? '.' + (b % 6) : '');
@@ -1224,7 +1301,7 @@ function load() {
   U = null;
   try { const raw = store() && store().getItem(KEY); if (raw) U = JSON.parse(raw); } catch (e) { console.warn('Cricket Universe load failed', e); }
 }
-function save() { try { if (store() && U) store().setItem(KEY, JSON.stringify(U)); } catch (e) { console.warn('Cricket Universe save failed', e); } }
+function save() { try { if (store() && U) store().setItem(KEY, JSON.stringify(U)); } catch (e) { console.warn('Cricket Universe save failed', e); } saveKickoffs(); }
 
 const team = c => D().BBL_TEAMS[c];
 const tile = (c, s) => window.Cricket.ui.tile(c, s);
@@ -1260,7 +1337,7 @@ function scoreTxt(s) { return s ? `${s.runs}${s.allOut ? '' : '/' + s.wkts}` : '
 // One line on where a game is.
 function statusOf(g, st, x) {
   const short = c => team(c).short;
-  if (st.phase === 'pre') return x.ko - now() < DAY ? `Starts in ${until(x.ko)}` : `${dy(x.ko)} · ${tm(x.ko)}`;
+  if (st.phase === 'pre') return U && U.pause && x.ko <= now() ? 'Paused' : x.ko - now() < DAY ? `Starts in ${until(x.ko)}` : `${dy(x.ko)} · ${tm(x.ko)}`;
   const A = g.batFirst, B = oppOf(g, A);
   if (st.phase === 'done') return `${team(st.result.winner).name} won ${st.result.margin}`;
   if (st.phase === 'super') return 'Tied! Super Over…';
@@ -1303,7 +1380,7 @@ function cardHTML(x, season, t) {
 
 function introHTML() {
   return `<div class="uni-wrap cku">
-    ${typeof uniSportTabsHTML === 'function' ? uniSportTabsHTML() : ''}
+    ${typeof window.uniSportTabsHTML === 'function' ? window.uniSportTabsHTML() : ''}
     <div class="cku-top"><div><div class="uni-eyebrow">Cricket Universe</div><h1 class="uni-title">A BBL that plays itself</h1></div>${compSwitch()}</div>
     <p class="uni-copy">Every game starts at a real time and is played ball by ball: check in during a game and the scorecard is
       exactly where the game is up to. Two games a day, 4:00pm and 7:15pm (Brisbane). Ten rounds, then the Qualifier,
@@ -1384,13 +1461,13 @@ function screenHTML() {
   let banner = '';
   if (season.champion) banner = `<div class="cku-banner">${tile(season.champion, 30)}<div><b>${team(season.champion).name} are ${label(season.n)} champions</b><small>${label(season.n + 1)} starts ${dy(season.next)}</small></div></div>`;
   return `<div class="uni-wrap cku">
-    ${typeof uniSportTabsHTML === 'function' ? uniSportTabsHTML() : ''}
+    ${typeof window.uniSportTabsHTML === 'function' ? window.uniSportTabsHTML() : ''}
     <div class="cku-top"><div><div class="uni-eyebrow">Cricket Universe${U.mode === 'test' ? ' · test mode' : ''}</div><h1 class="uni-title">${label(season.n)}</h1></div>
       ${compSwitch()}</div>
+    ${controlsHTML(false)}
     ${banner}
     <div class="cku-subs">${subs}</div>
     ${body}
-    <div class="cku-footer"><button class="sc-text" data-cact="delete">Delete this Universe</button></div>
   </div>`;
 }
 
@@ -1509,7 +1586,7 @@ function drawModal() {
 // ---------- Tests screens ----------
 let TS = null;                // the Test universe, or null before it starts
 function loadTests() { TS = null; try { const raw = store() && store().getItem(TKEY); if (raw) TS = JSON.parse(raw); } catch (e) { console.warn('Tests Universe load failed', e); } }
-function saveTests() { try { if (store() && TS) store().setItem(TKEY, JSON.stringify(TS)); } catch (e) { console.warn('Tests Universe save failed', e); } }
+function saveTests() { try { if (store() && TS) store().setItem(TKEY, JSON.stringify(TS)); } catch (e) { console.warn('Tests Universe save failed', e); } saveKickoffs(); }
 const nation = c => TD().TEST_TEAMS[c];
 const flag = (c, s) => window.Cricket.ui.ttile(c, s);
 const cycleName = n => `WTC ${String(n).padStart(2, '0')}`;
@@ -1540,7 +1617,7 @@ function testLead(g, st) {
 }
 function testStatus(i) {
   const { g, st, ko } = i;
-  if (st.phase === 'pre') return ko - now() < DAY ? `Starts in ${until(ko)} (${tm(ko)})` : `${dy(ko)} · ${tm(ko)}`;
+  if (st.phase === 'pre') return TS && TS.pause && ko <= now() ? 'Paused' : ko - now() < DAY ? `Starts in ${until(ko)} (${tm(ko)})` : `${dy(ko)} · ${tm(ko)}`;
   if (st.phase === 'done') {
     const r = st.result;
     if (!r.winner && i.semi && g) return `${r.margin}: ${nation(g.home).name} go through as the higher seed`;
@@ -1583,7 +1660,7 @@ function koLabel(c, x, html) {
 function testsIntroHTML() {
   const first = testsFirstStart(now());
   return `<div class="uni-wrap cku">
-    ${typeof uniSportTabsHTML === 'function' ? uniSportTabsHTML() : ''}
+    ${typeof window.uniSportTabsHTML === 'function' ? window.uniSportTabsHTML() : ''}
     <div class="cku-top"><div><div class="uni-eyebrow">Cricket Universe</div><h1 class="uni-title">Test cricket that plays itself</h1></div>${compSwitch()}</div>
     <p class="uni-copy">The nine World Test Championship nations each play six series, three at home and three away, of two to
       five Tests: the Ashes, the Border–Gavaskar and the rest. A whole Test is played in a day, 10am to 4pm (Brisbane):
@@ -1733,12 +1810,12 @@ function testsScreenHTML() {
     banner = `<div class="cku-banner">${c.champion !== 'joint' ? flag(c.champion, 30) : ''}<div><b>${c.champion !== 'joint' ? nation(c.champion).name + ' are World Test Champions' : 'Joint World Test Champions: ' + h.joint.map(x => nation(x).name).join(' & ')}</b><small>${cycleName(c.n + 1)} starts ${dy(cycleDay(c, c.nextDay))}</small></div></div>`;
   }
   return `<div class="uni-wrap cku">
-    ${typeof uniSportTabsHTML === 'function' ? uniSportTabsHTML() : ''}
+    ${typeof window.uniSportTabsHTML === 'function' ? window.uniSportTabsHTML() : ''}
     <div class="cku-top"><div><div class="uni-eyebrow">Cricket Universe · Tests${TS.mode === 'test' ? ' · test mode' : ''}</div><h1 class="uni-title">${cycleName(c.n)}</h1></div>${compSwitch()}</div>
+    ${controlsHTML(true)}
     ${banner}
     <div class="cku-subs">${subs}</div>
     ${body}
-    <div class="cku-footer"><button class="sc-text" data-cact="tdelete">Delete the Test Universe</button></div>
   </div>`;
 }
 
@@ -1786,10 +1863,150 @@ function testModalHTML() {
 function startTests(mode) {
   const p = tpick();
   TS = createTests({ now: now(), mode: mode === 'test' ? 'test' : 'normal', startNow: mode !== 'normal', ratings: p.r, preset: p.preset });
+  saveKickoffs(true);
   V.tpick = null;
   advanceTests(TS, now());
   saveTests();
   V.ttab = 'today';
+}
+
+// ---------- the control row: next game, alerts, pause, start times, reset ----------
+// Like the AFL and NRL Universes. Alerts are this device's push alerts,
+// shared with the other sports (index.html hands over window.uniAlerts).
+const alertsApi = () => window.uniAlerts || null;
+function nextLineBBL(t) {
+  if (U.pause) return 'Season paused';
+  const season = seasonOf(U);
+  const codes = (h, a) => `${h || 'TBC'} v ${a || 'TBC'}`;
+  const all = allGames(season).map(x => {
+    const g = season.games[x.id];
+    const [h, a] = g ? [g.home, g.away] : x.f.final ? finalsTeams(season, x.id, t) : [x.f.home, x.f.away];
+    return { x, g, h, a };
+  });
+  const live = all.filter(o => o.g && gameAt(o.g, o.x.ko, t).phase !== 'done');
+  const next = all.filter(o => !o.g && o.x.ko > t).sort((p, q) => p.x.ko - q.x.ko)[0];
+  const parts = [];
+  if (live.length) parts.push(`Live: ${live.map(o => codes(o.h, o.a)).join(', ')}`);
+  if (next) parts.push(`Next: ${codes(next.h, next.a)} · ${next.x.ko - t > DAY ? dy(next.x.ko) + ', ' : ''}${tm(next.x.ko)} · in ${until(next.x.ko)}`);
+  else if (season.champion) parts.push(`${label(season.n + 1)} starts ${dy(season.next)}`);
+  return parts.join(' · ');
+}
+function nextLineTests(t) {
+  if (TS.pause) return 'Cycle paused';
+  const c = cycleOf(TS);
+  const info = allTests(c).map(x => ({ x, i: testInfo(c, x) }));
+  const live = info.filter(o => o.i.st.phase !== 'pre' && o.i.st.phase !== 'done');
+  const next = info.filter(o => o.i.st.phase === 'pre' && o.i.ko > t).sort((p, q) => p.i.ko - q.i.ko)[0];
+  const codes = o => { const [h, a] = o.i.g ? [o.i.home, o.i.away] : (o.x.semi || o.x.final) ? knockoutSides(c, o.x, t) : [o.x.home, o.x.away]; return `${h || 'TBC'} v ${a || 'TBC'}`; };
+  const parts = [];
+  if (live.length) parts.push(`Live: ${live.map(codes).join(', ')}`);
+  if (next) parts.push(`Next: ${codes(next)} · ${next.i.ko - t > DAY ? dy(next.i.ko) + ', ' : ''}${tm(next.i.ko)} · in ${until(next.i.ko)}`);
+  else if (c.champion) parts.push(`${cycleName(c.n + 1)} starts ${dy(cycleDay(c, c.nextDay))}`);
+  return parts.join(' · ');
+}
+function controlsHTML(tests) {
+  const X = tests ? TS : U;
+  const t = now();
+  const al = alertsApi();
+  const on = al && al.on;
+  const what = tests ? 'cycle' : 'season';
+  const timesBtn = X.mode === 'test' ? '' : `<button type="button" class="uni-ctl${V.times ? ' uni-ctl-on' : ''}" data-cact="times">Kick-off times</button>`;
+  return `<p class="cku-next">${esc(tests ? nextLineTests(t) : nextLineBBL(t))}</p>
+    <div class="uni-controls cku-controls">
+      ${al ? `<button type="button" class="uni-ctl${on ? ' uni-ctl-on' : ''}" data-cact="alerts" aria-pressed="${!!on}">Kick-off alerts: ${on ? 'On' : 'Off'}</button>` : ''}
+      <button type="button" class="uni-ctl${X.pause ? ' uni-ctl-go' : ''}" data-cact="${X.pause ? 'resume' : 'pause'}">${X.pause ? `Resume ${what}` : `Pause ${what}`}</button>
+      ${timesBtn}
+      <button type="button" class="uni-ctl" data-cact="reset">Reset</button>
+    </div>
+    ${V.times && X.mode !== 'test' ? timesHTML(tests) : ''}`;
+}
+// "16:00" -> "4:00pm"
+const hhmm12 = s => { const [h, m] = s.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; };
+function timesHTML(tests) {
+  if (tests) {
+    const cur = TS.start || T_START;
+    return `<div class="cku-times">
+      <div class="cku-times-row"><label>Play starts <input type="time" step="300" value="${cur}" data-time="0"></label></div>
+      <p class="uni-muted">A Test runs six hours from here (now ${hhmm12(cur)} to ${hhmm12(addMins(cur, 360))}). The next Tests not yet under way move; any under way keep their times.</p>
+      <div class="cku-times-row"><button type="button" class="uni-ctl uni-ctl-go" data-cact="times-save">Save</button><button type="button" class="uni-ctl" data-cact="times">Cancel</button></div>
+    </div>`;
+  }
+  const [a, b] = slotsOf(U);
+  return `<div class="cku-times">
+    <div class="cku-times-row"><label>Early game <input type="time" step="300" value="${a}" data-time="0"></label><label>Late game <input type="time" step="300" value="${b}" data-time="1"></label></div>
+    <p class="uni-muted">Two games a day; finals use the late game. A game takes about three hours. Games already under way keep their times, everything after moves.</p>
+    <div class="cku-times-row"><button type="button" class="uni-ctl uni-ctl-go" data-cact="times-save">Save</button><button type="button" class="uni-ctl" data-cact="times">Cancel</button></div>
+  </div>`;
+}
+const addMins = (s, m) => { const [h, mm] = s.split(':').map(Number); const t = (h * 60 + mm + m) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+function saveTimes() {
+  const vals = [...document.querySelectorAll('.cku [data-time]')].map(i => i.value).filter(v => /^\d\d:\d\d$/.test(v));
+  if (V.comp === 'tests') {
+    if (!vals[0]) return;
+    if (!setTestStart(TS, vals[0], now())) { alert('That time has already gone for the next Test. Pick a later one.'); return; }
+    saveTests();
+  } else {
+    if (vals.length < 2) return;
+    setBBLTimes(U, vals, now());
+    save();
+  }
+  V.times = false;
+}
+
+// The alerts list (lp_kickoffs_cricket): first ball and the result of every
+// BBL game and Test in the next while, worked out ahead from the same seeds.
+const KO_KEY = 'lp_kickoffs_cricket';
+const simAhead = new Map();
+let lastKo = '';
+function kickoffItems() {
+  const t = now(), items = [];
+  if (U && !U.pause) {
+    const season = seasonOf(U);
+    allGames(season).forEach(x => {
+      if (x.ko > t + 14 * DAY || x.ko + GAME_MINS * MIN < t) return;
+      const [h, a] = season.games[x.id] ? [season.games[x.id].home, season.games[x.id].away] : x.f.final ? finalsTeams(season, x.id, Infinity) : [x.f.home, x.f.away];
+      if (!h || !a) return;
+      const key = `${U.seed}|${season.n}|${x.id}|${h}|${a}`;
+      const g = season.games[x.id] || simAhead.get(key) || simAhead.set(key, simGame(U, season, x.id, h, a)).get(key);
+      const tag = `cricket-bbl-${season.n}-${x.id}-${x.ko}`;
+      const what = x.f.final ? x.f.final.name : `Round ${x.f.r + 1}`;
+      const title = `${team(h).short} v ${team(a).short}`;
+      items.push({ t: x.ko, title, body: `First ball · ${label(season.n)} ${what} · ${VENUES[h]}`, tag });
+      const st = gameAt(g, x.ko, Infinity);
+      items.push({ t: gameClock(g, x.ko).end + 30000, title, body: `${team(st.result.winner).name} won ${st.result.margin} · ${what}`, tag });
+    });
+  }
+  if (TS && !TS.pause) {
+    const c = cycleOf(TS);
+    allTests(c).forEach(x => {
+      const ds = testDayStart(c, x.day);
+      if (ds(0) > t + 7 * DAY || ds(5) < t) return;
+      let g = c.games[x.id];
+      if (!g) {
+        if (x.semi || x.final) return;     // who plays isn't settled yet
+        const key = `${TS.seed}|${c.n}|${x.id}`;
+        g = simAhead.get(key) || simAhead.set(key, simTest(TS.players, key, x.home, x.away)).get(key);
+      }
+      if (g.slim) return;
+      const tag = `cricket-test-${c.n}-${x.id}-${ds(0)}`;
+      const title = `${nation(g.home).name} v ${nation(g.away).name}`;
+      const what = koLabel(c, x, false);
+      items.push({ t: ds(0), title, body: `First ball · ${what} · ${x.venue}`, tag });
+      const r = g.result;
+      items.push({ t: testEnd(g, ds) + 30000, title, body: `${r.winner ? `${nation(r.winner).name} won ${r.margin}` : r.margin} · ${what}`, tag });
+    });
+  }
+  return items.filter(it => it.t >= t - MIN).sort((p, q) => p.t - q.t);
+}
+function saveKickoffs(force) {
+  try {
+    if (!store()) return;
+    const items = kickoffItems();
+    const sig = JSON.stringify(items);
+    if (!force && sig === lastKo) return;
+    lastKo = sig;
+    store().setItem(KO_KEY, JSON.stringify({ items, savedAt: Date.now() }));
+  } catch (e) { console.warn('cricket kick-off list not saved', e); }
 }
 
 const CSS = `
@@ -1834,6 +2051,12 @@ const CSS = `
 .cku-titles { display:flex; flex-wrap:wrap; gap:12px; }
 .cku-titles span { display:inline-flex; align-items:center; gap:6px; }
 .cku-footer { margin-top:28px; text-align:center; }
+.cku-next { color:#c8c8dc; font-weight:700; font-size:14px; margin:4px 0 10px; }
+.cku-controls { margin-bottom:14px; }
+.cku-times { border:1px solid var(--ck-line); border-radius:12px; padding:12px 14px; margin:-4px 0 16px; background:var(--ck-card); }
+.cku-times-row { display:flex; flex-wrap:wrap; gap:14px; align-items:center; }
+.cku-times label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--ck-dim); font-weight:700; }
+.cku-times input { background:#14142a; border:1px solid var(--ck-line); color:#fff; border-radius:8px; padding:6px 8px; font:inherit; font-size:15px; color-scheme:dark; }
 .cku-tpick { margin:18px 0 14px; }
 .cku-tpick .cku-pills { margin:8px 0 4px; }
 .cku-tctl { display:flex; gap:8px; margin:6px 0 10px; }
@@ -1895,12 +2118,29 @@ function onClick(e) {
   const inside = e.target.closest('.cku, #cku-modal');
   if (!inside) return;
   const sport = e.target.closest('[data-act="sport"]');
-  if (sport && inside.classList.contains('cku')) { if (typeof uniSwitchSport === 'function') uniSwitchSport(sport.dataset.sportKey); return; }
+  if (sport && inside.classList.contains('cku')) { if (typeof window.uniSwitchSport === 'function') window.uniSwitchSport(sport.dataset.sportKey); return; }
   const b = e.target.closest('[data-cact]');
   if (!b || b.disabled) return;
   const v = b.dataset.v;
   switch (b.dataset.cact) {
-    case 'comp': V.comp = v; V.open = null; break;
+    case 'comp': V.comp = v; V.open = null; V.times = false; break;
+    case 'alerts': { const al = alertsApi(); if (al) { al.toggle(); return; } break; }
+    case 'pause': if (V.comp === 'tests') { pauseTests(TS, now()); saveTests(); } else { pauseBBL(U, now()); save(); } break;
+    case 'resume': if (V.comp === 'tests') { resumeTests(TS, now()); saveTests(); } else { resumeBBL(U, now()); save(); } break;
+    case 'times': V.times = !V.times; break;
+    case 'times-save': saveTimes(); break;
+    case 'reset':
+      if (V.comp === 'tests') {
+        if (!confirm('Reset the Test Universe? Every cycle so far goes with it.')) return;
+        TS = null; V.open = null; V.times = false;
+        try { store() && store().removeItem(TKEY); } catch (err) {}
+      } else {
+        if (!confirm('Reset the BBL Universe? Every season so far goes with it.')) return;
+        U = null; V.open = null; V.times = false;
+        try { store() && store().removeItem(KEY); } catch (err) {}
+      }
+      saveKickoffs(true);
+      break;
     case 'tstart': startTests('normal'); break;
     case 'tstart-now': startTests('now'); break;
     case 'tstart-test': startTests('test'); break;
@@ -1952,8 +2192,11 @@ const api = {
     if (!root || !window.Cricket) return;
     styles(); bind();
     if (!loaded) load();
-    if (U && advance(U, now())) save();
-    if (TS && advanceTests(TS, now())) saveTests();
+    if (U && advance(U, bblClock(U, now()))) save();
+    if (TS && advanceTests(TS, testClock(TS, now()))) saveTests();
+    if ((U || TS) && !koChecked) { koChecked = true; saveKickoffs(); }
+    const al = alertsApi();
+    if (al && al.on == null && !alertsAsked) { alertsAsked = true; al.check(); }
     const tests = V.comp === 'tests';
     const html = tests ? (TS ? testsScreenHTML() : testsIntroHTML()) : (U ? screenHTML() : introHTML());
     if (html !== lastHTML || !root.querySelector('.cku')) { root.innerHTML = html; lastHTML = html; }
@@ -1972,6 +2215,7 @@ const api = {
     if (TS) parts.push(`Tests cycle ${cycleOf(TS).n}`);
     return parts.join(' · ');
   },
+  saveKickoffs() { if (!loaded) load(); saveKickoffs(true); },
   _debug: { get u() { return U; }, get ts() { return TS; }, set offset(v) { offset = v; }, get offset() { return offset; }, engine, V },
 };
 window.CricketUniverse = api;

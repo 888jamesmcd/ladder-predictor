@@ -4251,6 +4251,13 @@ transform-origin: left center;
   </script>
   <script>
 (async function() {
+// This script is wrapped in a function (its function declarations are hoisted), so hand cricket-universe.js the
+// sport tabs and the switch it needs to draw and use them.
+window.uniSportTabsHTML = uniSportTabsHTML;
+window.uniSwitchSport = uniSwitchSport;
+// ...and this device's kick-off alerts (one switch for every sport).
+window.uniAlerts = { get on() { try { return uniAlertsOn; } catch (e) { return null; } }, toggle: () => uniToggleAlerts(), check: () => uniCheckAlerts() };
+
 
 // ============================================================
 // SUPABASE CLOUD STORAGE (replaces localStorage)
@@ -4284,7 +4291,8 @@ let activeSaveSlotId = '';
 
 // Keys that belong to the account, not to a save: the registry itself, and
 // the Universe, which sits alongside the saves rather than inside one.
-const UNSLOTTED_KEYS = new Set([SAVE_REGISTRY_KEY, 'lp_universe_afl', 'lp_universe_nrl', 'lp_kickoffs_afl', 'lp_kickoffs_nrl', 'lp_universe_rugby', 'lp_kickoffs_rugby']);
+const UNSLOTTED_KEYS = new Set([SAVE_REGISTRY_KEY, 'lp_universe_afl', 'lp_universe_nrl', 'lp_kickoffs_afl', 'lp_kickoffs_nrl', 'lp_universe_rugby', 'lp_kickoffs_rugby',
+  'lp_universe_cricket', 'lp_universe_tests', 'lp_kickoffs_cricket']);
 function slotPrefixedKey(key) {
   if (UNSLOTTED_KEYS.has(key)) return key;
   return activeSaveSlotId ? ('slot_' + activeSaveSlotId + '__' + key) : key;
@@ -13575,6 +13583,7 @@ async function uniToggleAlerts() {
         const u = uniStates[sp] !== undefined ? uniStates[sp] : uniLoad(sp);
         if (u) uniSaveKickoffs(u);
       });
+      if (window.CricketUniverse && window.CricketUniverse.saveKickoffs) window.CricketUniverse.saveKickoffs();
       uniAlertsOn = true;
       reg.showNotification('Universe alerts on', { body: 'You\'ll get alerts as games start and finish, and a round recap an hour after each round. The Alerts button next to it changes the style: Daily, Start & end, or Live scores.', icon: 'icons/icon-192.png' });
     }
