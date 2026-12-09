@@ -13916,11 +13916,13 @@ function uniRender() {
 
 // AFL | NRL, at the top of every Universe screen.
 function uniSportTabsHTML() {
-  return `<div class="uni-sports" role="tablist">${Object.keys(UNI_SPORTS).map(sp =>
+  // AFL, NRL, Cricket, then Norsk Rugby.
+  const order = Object.keys(UNI_SPORTS).filter(sp => sp !== 'rugby');
+  if (window.CricketUniverse) order.push('cricket');
+  if (UNI_SPORTS.rugby) order.push('rugby');
+  return `<div class="uni-sports" role="tablist">${order.map(sp =>
     `<button type="button" role="tab" aria-selected="${sp === uniSport}" class="uni-sport${sp === uniSport ? ' active' : ''}"
-       data-act="sport" data-sport-key="${sp}">${UNI_SPORTS[sp].name}</button>`).join('')}${window.CricketUniverse ? `
-    <button type="button" role="tab" aria-selected="${uniSport === 'cricket'}" class="uni-sport${uniSport === 'cricket' ? ' active' : ''}"
-       data-act="sport" data-sport-key="cricket">Cricket</button>` : ''}</div>`;
+       data-act="sport" data-sport-key="${sp}">${sp === 'cricket' ? 'Cricket' : UNI_SPORTS[sp].name}</button>`).join('')}</div>`;
 }
 
 // When Round 1 would start if the season were started now.

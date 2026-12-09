@@ -594,21 +594,24 @@ function seasonStats(season, now) {
 }
 
 // ============================================================
-// TESTS: a WTC-style cycle, one Test day per evening
+// TESTS: a WTC-style cycle, a whole Test in one day
 // ============================================================
 // Nine nations each play six series (three home, three away) of two to
 // five Tests, worth 12 a win, 4 a draw, 6 a tie, ranked on percentage of
-// points available. The top two meet in the WTC Final, then a new cycle.
-// A Test day is 90 overs at two minutes an over: three one-hour sessions
-// from 6pm Brisbane with ten minutes for lunch and tea.
+// points available. The top four play semi-finals and the winners the
+// WTC Final, then a new cycle. Each Test runs 10am to 4pm Brisbane.
 const TKEY = 'lp_universe_tests';
-const T_OVER_MINS = 2;
+// A whole Test in one real day, 10am to 4pm Brisbane: each Test "day" is
+// 90 overs in an hour (40 seconds an over) with three-minute lunch and tea
+// breaks, then fifteen minutes for stumps before the next day.
+const T_OVER_MINS = 0.6;
 const T_DAY_OVERS = 90;
 const T_SESSION = 30;
-const T_BREAK_MINS = 10;
-const T_START = '18:00';
-const T_DAY_MINS = T_DAY_OVERS * T_OVER_MINS + 2 * T_BREAK_MINS;   // 200
-const T_TEST_UNIT = (T_DAY_MINS + 20) * MIN;   // test mode: days back to back
+const T_BREAK_MINS = 3;
+const T_START = '10:00';
+const T_DAY_MINS = T_DAY_OVERS * T_OVER_MINS + 2 * T_BREAK_MINS;   // 60
+const T_DAY_STEP = T_DAY_MINS + 15;                                 // 75: day 2 starts 11:15
+const T_TEST_UNIT = (6 * T_DAY_STEP + 10) * MIN;   // test mode: Tests back to back
 const T_CODES = ['AUS', 'ENG', 'IND', 'NZ', 'SA', 'SL', 'PAK', 'WI', 'BAN'];
 const T_GROUNDS = {
   AUS: ['Perth Stadium', 'The Gabba', 'Adelaide Oval', 'MCG', 'SCG'],
@@ -646,9 +649,24 @@ const T_BOWL_STAR = { 'Jasprit Bumrah': 8, 'Pat Cummins': 6, 'Josh Hazlewood': 5
   'Lungi Ngidi': 3, 'Simon Harmer': 3, 'Will O\'Rourke': 3, 'Abrar Ahmed': 2, 'Sajid Khan': 2 };
 // Where a side sits against the pack, on top of its players.
 const T_TEAM = { AUS: 3, IND: 2, ENG: 2, SA: 2, NZ: 1, SL: 0, PAK: -1, WI: -2, BAN: -2 };
+const T_REAL_RATING = code => ({ bat: 50 + 5 * T_TEAM[code], bowl: 50 + 5 * T_TEAM[code] });
+// Starting points, like the AFL and NRL Universes.
+function testRatings(preset, seed) {
+  const out = {};
+  if (preset === 'level') T_CODES.forEach(c => (out[c] = { bat: 50, bowl: 50 }));
+  else if (preset === 'random') {
+    const rng = rngOf('trate|' + seed);
+    const vals = shuffle(T_CODES.map(c => T_TEAM[c]), rng);
+    T_CODES.forEach((c, i) => {
+      const v = 50 + 5 * vals[i];
+      out[c] = { bat: Math.round(clamp(v + gauss(rng) * 4, 30, 70)), bowl: Math.round(clamp(v + gauss(rng) * 4, 30, 70)) };
+    });
+  } else T_CODES.forEach(c => (out[c] = T_REAL_RATING(c)));
+  return out;
+}
 
 function TD() { return window.Cricket.data; }
-function seedTestPlayers(seed) {
+function seedTestPlayers(seed, ratings) {
   const d = TD();
   const rng = rngOf(seed + '|tplayers');
   const players = {};
@@ -663,8 +681,11 @@ function seedTestPlayers(seed) {
       if (players[p]) return;
       let bat = i < 11 ? BAT[i] : 52 + rng() * 12;
       let bowl = i < 11 ? (bowlers.includes(p) ? 64 : p === sixth ? 48 : 24) : (rng() < 0.5 ? 56 : 28);
-      bat += gauss(rng) * 3 + (T_BAT_STAR[p] || 0) + T_TEAM[code];
-      bowl += (bowl > 40 ? gauss(rng) * 3 : 0) + (T_BOWL_STAR[p] || 0) + (bowl > 40 ? T_TEAM[code] : 0);
+      // A nation's batting and bowling ratings: 50 is an average side, and
+      // every 5 is a point on each player.
+      const r = (ratings && ratings[code]) || T_REAL_RATING(code);
+      bat += gauss(rng) * 3 + (T_BAT_STAR[p] || 0) + (r.bat - 50) / 5;
+      bowl += (bowl > 40 ? gauss(rng) * 3 : 0) + (T_BOWL_STAR[p] || 0) + (bowl > 40 ? (r.bowl - 50) / 5 : 0);
       bat = Math.round(clamp(bat, 18, 94)); bowl = Math.round(clamp(bowl, 15, 94));
       players[p] = { team: code, bat, bowl, bat0: bat, bowl0: bowl, spin: T_SPIN.has(p) };
     });
@@ -930,12 +951,14 @@ function testAt(g, dayStart, now) {
   const dayClose = dayStart(day) + T_DAY_MINS * MIN;
   const s = cur >= 0 ? inn[cur] : null;
   let phase = 'live', note = '';
-  if (now >= dayClose || (!g.caps[day])) { phase = 'stumps'; note = `Stumps, day ${day + 1}`; }
+  if (!g.caps[day]) { phase = 'stumps'; note = `Day ${day + 1}: no play, rain`; }
+  else if (now >= dayClose) { phase = 'stumps'; note = `Stumps, day ${day + 1}`; }
   else if (s && !s.done) {
     // Between sessions?
     const mins = (now - dayStart(day)) / MIN;
-    if (mins >= 60 && mins < 70) { phase = 'break'; note = 'Lunch'; }
-    else if (mins >= 130 && mins < 140) { phase = 'break'; note = 'Tea'; }
+    const lunch = T_SESSION * T_OVER_MINS, tea = 2 * T_SESSION * T_OVER_MINS + T_BREAK_MINS;
+    if (mins >= lunch && mins < lunch + T_BREAK_MINS) { phase = 'break'; note = 'Lunch'; }
+    else if (mins >= tea && mins < tea + T_BREAK_MINS) { phase = 'break'; note = 'Tea'; }
   } else if (s && s.done && cur < g.inn.length - 1) { phase = 'break'; note = 'Innings break'; }
   if (phase === 'live' && g.lost[day] && now >= dayStart(day) + ((T_DAY_OVERS - g.lost[day]) * T_OVER_MINS + 2 * T_BREAK_MINS) * MIN - 1) {
     phase = 'stumps'; note = `Rain: stumps, day ${day + 1}`;
@@ -990,8 +1013,8 @@ function planCycle(T, n, startMs) {
   const pairs = shuffle(cyclePairs(rng), rng);
   const free = {};
   T_CODES.forEach(c => (free[c] = 0));
-  // A Test takes five days and the next starts two days after; a side gets
-  // three days between series. Fill the calendar greedily: always schedule
+  // A Test takes one day; the next in a series is two days later, and a
+  // side gets two clear days between series. Fill the calendar greedily: always schedule
   // the series that can start soonest (longer ones first on a tie).
   const todo = pairs.map(([home, away], i) => ({ i, home, away, len: seriesLength(home, away, rng) }));
   const series = [];
@@ -1001,22 +1024,22 @@ function planCycle(T, n, startMs) {
     const start = Math.max(free[x.home], free[x.away]);
     const grounds = shuffle(T_GROUNDS[x.home], rng);
     const tests = [];
-    for (let k = 0; k < x.len; k++) tests.push({ id: `c${n}s${x.i + 1}t${k + 1}`, day: start + k * 7, venue: grounds[k % grounds.length] });
-    free[x.home] = free[x.away] = start + x.len * 7 + 3;
+    for (let k = 0; k < x.len; k++) tests.push({ id: `c${n}s${x.i + 1}t${k + 1}`, day: start + k * 2, venue: grounds[k % grounds.length] });
+    free[x.home] = free[x.away] = start + x.len * 2 + 1;
     series.push({ id: `c${n}s${x.i + 1}`, home: x.home, away: x.away, trophy: T_TROPHY[[x.home, x.away].sort().join('-')] || '', tests });
   }
   series.sort((a, b) => a.tests[0].day - b.tests[0].day);
   const lastDay = Math.max(...series.map(s => s.tests[s.tests.length - 1].day));
   // Top four: semi-finals 1st v 4th and 2nd v 3rd at the higher seed's
   // home, then the Final at a neutral ground.
-  const semiDay = lastDay + 14, finalDay = semiDay + 14;
+  const semiDay = lastDay + 4, finalDay = semiDay + 4;
   return { n, start: startMs, unit: T.mode === 'test' ? T_TEST_UNIT : DAY, series,
     semis: [{ id: `c${n}sf1`, day: semiDay, seeds: [0, 3] }, { id: `c${n}sf2`, day: semiDay, seeds: [1, 2] }],
     final: { id: `c${n}final`, day: finalDay, venue: n % 2 ? "Lord's" : 'The Oval' },
-    games: {}, nextDay: finalDay + 6 + 10, champion: null };
+    games: {}, nextDay: finalDay + 7, champion: null };
 }
 function cycleDay(c, d) { return c.start + d * c.unit; }
-function testDayStart(c, startDay) { return k => c.start + (startDay + k) * c.unit; }
+function testDayStart(c, startDay) { return k => c.start + startDay * c.unit + k * T_DAY_STEP * MIN; }
 function testsFirstStart(now) {
   const day = bneMidnight(now);
   const today = at(day, 0, T_START);
@@ -1026,7 +1049,8 @@ function createTests(opts) {
   const now = opts.now;
   const T = { v: 1, kind: 'tests', seed: opts.seed || String(Math.floor(Math.random() * 1e9)), mode: opts.mode || 'normal',
     created: now, cycles: [], players: null, history: [] };
-  T.players = seedTestPlayers(T.seed);
+  T.ratings = opts.ratings || null;
+  T.players = seedTestPlayers(T.seed, T.ratings);
   const start = T.mode === 'test' || opts.startNow ? now + MIN : testsFirstStart(now);
   T.cycles.push(planCycle(T, 1, start));
   return T;
@@ -1173,7 +1197,7 @@ function slimCycle(c) {
   c.slim = true;
 }
 
-const engine = { createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
+const engine = { testRatings, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
   createUniverse, advance, gameAt, gameClock, replay, ladder, seasonStats, simGame, seedPlayers, planSeason,
   FINALS, OVERS, GAME_MINS, seasonOf, finalsTeams, scoreOf, allGames };
 if (typeof module === 'object' && module.exports) { module.exports = engine; return; }
@@ -1562,15 +1586,51 @@ function testsIntroHTML() {
     ${typeof uniSportTabsHTML === 'function' ? uniSportTabsHTML() : ''}
     <div class="cku-top"><div><div class="uni-eyebrow">Cricket Universe</div><h1 class="uni-title">Test cricket that plays itself</h1></div>${compSwitch()}</div>
     <p class="uni-copy">The nine World Test Championship nations each play six series, three at home and three away, of two to
-      five Tests: the Ashes, the Border–Gavaskar and the rest. A Test day is an evening: play starts at 6:00pm (Brisbane),
-      90 overs in three one-hour sessions, ball by ball. Some days lose overs to rain. 12 points a win, 4 a draw, ranked on
+      five Tests: the Ashes, the Border–Gavaskar and the rest. A whole Test is played in a day, 10am to 4pm (Brisbane):
+      five Test days of 90 overs, an hour each, ball by ball. Some days lose overs to rain. 12 points a win, 4 a draw, ranked on
       percentage. The top four play semi-finals (1st v 4th, 2nd v 3rd) and the winners meet in the WTC Final. Then a new cycle.</p>
-    <div class="uni-intro-sched"><div><span>Each day</span>6:00pm · lunch 7:00 · tea 8:10 · stumps 9:20</div><div><span>Cycle</span>27 series, about 80 Tests, then semis and the Final</div></div>
+    <div class="uni-intro-sched"><div><span>Days</span>10:00 · 11:15 · 12:30 · 1:45 · 3:00, done by 4pm</div><div><span>Cycle</span>About 80 Tests over ten weeks, then semis and the Final</div></div>
+    ${tpickHTML()}
     <button type="button" class="uni-start" data-cact="tstart">Start the cycle</button>
     <button type="button" class="uni-start uni-start-now" data-cact="tstart-now">Start now: first ball in a minute</button>
     <button type="button" class="uni-start uni-start-now" data-cact="tstart-test">Test mode: days back to back</button>
     <p class="uni-muted">The first Test starts ${dy(first)}, ${tm(first)} (Brisbane).</p>
   </div>`;
+}
+// The starting point, like the AFL and NRL Universes: each nation's
+// batting and bowling (50 is an average side).
+const T_PRESETS = [
+  { id: 'real', name: 'Real world', blurb: 'Every nation as it stands now: Australia on top, then India, England and South Africa.' },
+  { id: 'level', name: 'Level', blurb: 'Every nation starts dead even. Players still differ, so a pecking order sorts itself out.' },
+  { id: 'random', name: 'Random', blurb: 'A fresh pecking order, drawn at random.' },
+  { id: 'custom', name: 'Custom', blurb: 'Set every nation yourself: batting and bowling, 50 is an average side.' },
+];
+function tpick() {
+  if (!V.tpick) { const seed = String(Math.floor(Math.random() * 1e9)); V.tpick = { preset: 'real', seed, r: testRatings('real', seed), editing: false }; }
+  return V.tpick;
+}
+function tpickHTML() {
+  const p = tpick();
+  const pr = T_PRESETS.find(x => x.id === p.preset);
+  const rows = T_CODES.slice().sort((a, b) => (p.r[b].bat + p.r[b].bowl) - (p.r[a].bat + p.r[a].bowl));
+  const field = (c, k) => `<input class="cku-tin" type="number" inputmode="numeric" min="20" max="80" step="1" value="${p.r[c][k]}" data-trate="${c}" data-k="${k}" aria-label="${nation(c).name} ${k === 'bat' ? 'batting' : 'bowling'}">`;
+  return `<div class="cku-tpick">
+    <div class="uni-eyebrow">Starting point</div>
+    <div class="cku-pills">${T_PRESETS.map(x => `<button class="${x.id === p.preset ? 'on' : ''}" data-cact="tpreset" data-v="${x.id}">${x.name}</button>`).join('')}</div>
+    <p class="uni-muted">${pr.blurb}</p>
+    <div class="cku-tctl"><button class="cku-ctl" data-cact="tedit">${p.editing ? 'Hide nations' : 'Edit nations'}</button>${p.preset === 'random' ? '<button class="cku-ctl" data-cact="treroll">Re-roll</button>' : ''}</div>
+    ${p.editing ? `<div class="cku-table"><table><thead><tr><th class="l">Nation</th><th>Bat</th><th>Bowl</th><th>OVR</th></tr></thead><tbody>${rows.map(c =>
+      `<tr><td class="l"><span class="cku-tn">${flag(c, 22)} ${nation(c).name}</span></td><td>${field(c, 'bat')}</td><td>${field(c, 'bowl')}</td><td class="b">${Math.round((p.r[c].bat + p.r[c].bowl) / 2)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+  </div>`;
+}
+function onTRate(e) {
+  const inp = e.target;
+  if (!inp.matches || !inp.matches('.cku [data-trate]')) return;
+  const p = tpick();
+  const v = Math.round(clamp(Number(inp.value) || 50, 20, 80));
+  p.r[inp.dataset.trate][inp.dataset.k] = v;
+  p.preset = 'custom';
+  window.CricketUniverse.render();
 }
 function compSwitch() {
   return `<div class="cku-comp"><button class="${V.comp !== 'tests' ? 'on' : ''}" data-cact="comp" data-v="bbl">BBL</button><button class="${V.comp === 'tests' ? 'on' : ''}" data-cact="comp" data-v="tests">Tests</button></div>`;
@@ -1724,7 +1784,9 @@ function testModalHTML() {
 }
 
 function startTests(mode) {
-  TS = createTests({ now: now(), mode: mode === 'test' ? 'test' : 'normal', startNow: mode !== 'normal' });
+  const p = tpick();
+  TS = createTests({ now: now(), mode: mode === 'test' ? 'test' : 'normal', startNow: mode !== 'normal', ratings: p.r, preset: p.preset });
+  V.tpick = null;
   advanceTests(TS, now());
   saveTests();
   V.ttab = 'today';
@@ -1772,6 +1834,11 @@ const CSS = `
 .cku-titles { display:flex; flex-wrap:wrap; gap:12px; }
 .cku-titles span { display:inline-flex; align-items:center; gap:6px; }
 .cku-footer { margin-top:28px; text-align:center; }
+.cku-tpick { margin:18px 0 14px; }
+.cku-tpick .cku-pills { margin:8px 0 4px; }
+.cku-tctl { display:flex; gap:8px; margin:6px 0 10px; }
+.cku-ctl { background:transparent; border:1px solid var(--ck-line); color:#c8c8dc; border-radius:8px; padding:6px 12px; font:inherit; font-size:13px; cursor:pointer; }
+.cku-tin { width:56px; background:#14142a; border:1px solid var(--ck-line); color:#fff; border-radius:6px; padding:4px 6px; font:inherit; text-align:center; }
 .cku-day { background:#2a3466; color:#dcdcf0; font-weight:800; font-size:10px; border-radius:4px; padding:2px 6px; letter-spacing:.06em; }
 .cku-series { border:1px solid var(--ck-line); border-radius:12px; margin-bottom:8px; background:var(--ck-card); }
 .cku-series.open { padding-bottom:10px; }
@@ -1838,6 +1905,9 @@ function onClick(e) {
     case 'tstart-now': startTests('now'); break;
     case 'tstart-test': startTests('test'); break;
     case 'ttab': V.ttab = v; break;
+    case 'tpreset': { const p = tpick(); p.preset = v; if (v === 'custom') p.editing = true; else p.r = testRatings(v, p.seed); break; }
+    case 'treroll': { const p = tpick(); p.seed = String(Math.floor(Math.random() * 1e9)); p.r = testRatings('random', p.seed); break; }
+    case 'tedit': tpick().editing = !tpick().editing; break;
     case 'tstat': V.tstat = v; break;
     case 'series': V.series = V.series === v ? null : v; break;
     case 'topen': V.open = b.dataset.id; V.oInn = null; break;
@@ -1873,6 +1943,7 @@ function bind() {
   bound = true;
   document.addEventListener('click', onClick);
   document.addEventListener('keydown', onKey);
+  document.addEventListener('change', onTRate);
 }
 
 const api = {
