@@ -6,6 +6,7 @@
   <button class="sport-btn active" data-sport="nrl">NRL</button>
   <button class="sport-btn" data-sport="afl">AFL</button>
   <button class="sport-btn" data-sport="mens-wc">Men's WC</button>
+  <button class="sport-btn" data-sport="cricket">Cricket</button>
   <button class="sport-btn" data-sport="records">Records</button>
   <div class="save-slot-picker" id="save-slot-picker" style="margin-left:auto;display:none;">
     <button class="sport-btn save-slot-btn" id="save-slot-btn" aria-haspopup="true">
@@ -4186,6 +4187,7 @@ transform-origin: left center;
   <div id="wc-mens-content" style="display:none;">
   <div id="wc-mens-inner" style="padding:16px;max-width:1600px;margin:0 auto;"></div>
 </div>
+  <div id="cricket-content" style="display:none;"><div id="cricket-inner"></div></div>
   <div id="records-panel" style="display:none;">
     <div class="records-container">
       <div class="records-sidebar">
@@ -4225,6 +4227,10 @@ transform-origin: left center;
   <script>document.write('<script src="sim.js?v=' + Date.now() + '"><\/script>');</script>
   <!-- Universe mode's calendar and catch-up, on top of sim.js. Same cache-bust. -->
   <script>document.write('<script src="universe.js?v=' + Date.now() + '"><\/script>');</script>
+  <!-- The Cricket tab (Tests + BBL), self-contained. Same cache-bust. -->
+  <script>document.write('<script src="cricket.js?v=' + Date.now() + '"><\/script>');</script>
+  <!-- The Cricket Universe (BBL seasons ball by ball), a tab of the Universe screen. -->
+  <script>document.write('<script src="cricket-universe.js?v=' + Date.now() + '"><\/script>');</script>
   <!-- The top bar's height, for anything that sticks just under it (Universe's
        AFL | NRL switch on a phone). -->
   <script>
@@ -4296,6 +4302,8 @@ const cloudStorage = {
     cloudSaveTimers[k] = setTimeout(() => persistKey(k, value), 500);
   }
 };
+// The Cricket tab (cricket.js) lives outside this script and saves through this.
+window.lpCloudStorage = cloudStorage;
 
 async function persistKey(key, value) {
   if (!currentUserId) return;
@@ -4545,6 +4553,7 @@ function appUniverseSummary() {
       (page < season.rounds.length ? 'R' + (page + 1) : 'finals');
   });
   [uniSport, uniState] = keep;
+  if (window.CricketUniverse) parts.push(window.CricketUniverse.summary());
   return parts.join(' · ');
 }
 
@@ -4561,7 +4570,7 @@ function appApplyMode() {
   document.body.classList.toggle('mode-universe', uni);
   renderSaveSlotMenu();
   if (uni) {
-    ['nrl-content', 'afl-content', 'wc-mens-content', 'records-panel', 'nrl-year-nav', 'afl-year-nav']
+    ['nrl-content', 'afl-content', 'wc-mens-content', 'cricket-content', 'records-panel', 'nrl-year-nav', 'afl-year-nav']
       .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
     document.getElementById('universe-content').style.display = '';
     uniShow();
@@ -13651,7 +13660,14 @@ function uniShow() {
     root.innerHTML = '<div class="uni-wrap"><p class="uni-muted">Universe needs the simulation engine, which didn\'t load.</p></div>';
     return;
   }
-  if (saveRegistry && saveRegistry.uniSport && UNI_SPORTS[saveRegistry.uniSport]) uniSport = saveRegistry.uniSport;
+  if (saveRegistry && saveRegistry.uniSport && (UNI_SPORTS[saveRegistry.uniSport] || (saveRegistry.uniSport === 'cricket' && window.CricketUniverse))) uniSport = saveRegistry.uniSport;
+  if (uniSport === 'cricket') {
+    window.CricketUniverse.reload();
+    uniRender();
+    uniStop();
+    uniTimer = setInterval(uniTick, 1000);
+    return;
+  }
   uniState = uniStates[uniSport] = uniLoad();
   uniPage = null;
   uniPageManual = false;
@@ -13661,9 +13677,10 @@ function uniShow() {
   uniStop();
   uniTimer = setInterval(uniTick, 1000);
 }
-function uniStop() { clearInterval(uniTimer); uniTimer = 0; }
+function uniStop() { clearInterval(uniTimer); uniTimer = 0; if (window.CricketUniverse) window.CricketUniverse.hide(); }
 
 function uniTick() {
+  if (uniSport === 'cricket') { uniRender(); return; }
   if (!uniState) return;
   if (window.LadderUniverse.advance(uniState, uniNow())) uniSave();
   uniRender();
@@ -13672,8 +13689,11 @@ function uniTick() {
 // The AFL | NRL switch at the top of the Universe screen.
 function uniSwitchSport(sport) {
   if (sport === uniSport) return;
+  if (window.CricketUniverse) window.CricketUniverse.hide();
   uniSport = sport;
   if (saveRegistry) { saveRegistry.uniSport = sport; persistSaveRegistryNow(); }
+  // The Cricket Universe draws itself (cricket-universe.js).
+  if (sport === 'cricket') { uniSig = ''; uniRender(); return; }
   if (!(sport in uniStates)) uniStates[sport] = uniLoad(sport);
   uniState = uniStates[sport];
   uniPage = null;
@@ -13866,6 +13886,7 @@ function uniDelete() {
 // so logos don't reload and nothing jumps once a second.
 function uniRender() {
   const root = document.getElementById('universe-content');
+  if (uniSport === 'cricket') { window.CricketUniverse.render(root); return; }
   if (!uniState) {
     const introSig = 'intro' + uniSport + '|' + uniStartVer;
     if (uniSig !== introSig) { uniSig = introSig; root.innerHTML = uniIntroHTML(); uniWire(root); }
@@ -13897,7 +13918,9 @@ function uniRender() {
 function uniSportTabsHTML() {
   return `<div class="uni-sports" role="tablist">${Object.keys(UNI_SPORTS).map(sp =>
     `<button type="button" role="tab" aria-selected="${sp === uniSport}" class="uni-sport${sp === uniSport ? ' active' : ''}"
-       data-act="sport" data-sport-key="${sp}">${UNI_SPORTS[sp].name}</button>`).join('')}</div>`;
+       data-act="sport" data-sport-key="${sp}">${UNI_SPORTS[sp].name}</button>`).join('')}${window.CricketUniverse ? `
+    <button type="button" role="tab" aria-selected="${uniSport === 'cricket'}" class="uni-sport${uniSport === 'cricket' ? ' active' : ''}"
+       data-act="sport" data-sport-key="cricket">Cricket</button>` : ''}</div>`;
 }
 
 // When Round 1 would start if the season were started now.
@@ -15867,6 +15890,7 @@ document.querySelectorAll('.sport-btn[data-sport]').forEach(btn => {
     document.getElementById('nrl-content').style.display = 'none';
     document.getElementById('afl-content').style.display = 'none';
     document.getElementById('wc-mens-content').style.display = 'none';
+    document.getElementById('cricket-content').style.display = 'none';
     document.getElementById('records-panel').style.display = 'none';
     document.getElementById('nrl-year-nav').style.display = 'none';
     document.getElementById('afl-year-nav').style.display = 'none';
@@ -15893,6 +15917,9 @@ document.querySelectorAll('.sport-btn[data-sport]').forEach(btn => {
     } else if (sport === 'mens-wc') {
       document.getElementById('wc-mens-content').style.display = '';
       wcRender();
+    } else if (sport === 'cricket') {
+      document.getElementById('cricket-content').style.display = '';
+      if (window.Cricket) window.Cricket.render();
     } else if (sport === 'afl') {
       document.getElementById('afl-content').style.display = '';
       document.getElementById('afl-year-nav').style.display = '';
