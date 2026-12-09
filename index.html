@@ -1492,7 +1492,9 @@ input[type=number] {
 .mc-w-area { opacity: 0.28; }
 .mc-w-line { fill: none; stroke: #1A192E; stroke-width: 2; stroke-linejoin: miter; }
 .mc-w-ylab { fill: #8a8e9c; font-size: 9px; text-anchor: start; dominant-baseline: middle; font-family: 'DIN Next LT Pro', sans-serif; }
-.mc-w-cell { fill: #2b2d38; font-size: 12px; text-anchor: middle; dominant-baseline: central; font-family: 'DIN Next LT Pro', sans-serif; }
+/* Centred with dy rather than dominant-baseline: Safari doesn't carry
+   dominant-baseline into the bold (points) tspan, which then sat high. */
+.mc-w-cell { fill: #2b2d38; font-size: 12px; text-anchor: middle; font-family: 'DIN Next LT Pro', sans-serif; }
 .mc-w-pts { font-weight: 700; }
 .mc-w-cursor { stroke: #1A192E; stroke-width: 1; }
 .mc-w-head { fill: #d61f2c; stroke: #ffffff; stroke-width: 1.5; }
@@ -2696,6 +2698,28 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
   text-align: center;
   padding: 8px;
 }
+/* Top 10: the Wildcard Round, a strip of two cards above the bracket, and
+   the Top 8 / Top 10 switch on the title line. */
+.afl-finals-format { display: flex; gap: 6px; margin: -4px 0 12px; }
+.afl-finals-format[hidden], .afl-wildcard[hidden] { display: none; }
+/* Styled like the design toggle, but its own class: the design toggle's
+   click handler is bound to every .design-toggle-btn. */
+.afl-format-btn {
+  background: transparent;
+  color: #ffffff;
+  border: 1px solid #2a2a3d;
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-family: 'DIN Next LT Pro', sans-serif;
+  font-weight: 700;
+  font-size: 11px;
+  cursor: pointer;
+}
+.afl-format-btn.active { background: #ffffff; color: #1A192E; border-color: #ffffff; }
+.afl-wildcard { margin-bottom: 14px; }
+.afl-wildcard .finals-week-title { text-align: left; }
+.afl-wildcard-cards { display: flex; gap: 12px; flex-wrap: wrap; }
+.afl-wildcard .finals-card { position: relative; width: 150px; }
 #afl-qf1 { top: 0px; }
 #afl-ef1 { top: 121.35px; }
 #afl-ef2 { top: 242.7px; }
@@ -3373,7 +3397,47 @@ transform-origin: left center;
   /* Stacked reuses Classic's cells, so Classic's 41% / 9% split above would
      leave half the row empty with only one score per row. Re-split it. */
   .data-table.nrl-stacked-table td.col-outer { width: 82%; }
-  .data-table.nrl-stacked-table td.col-inner { width: 18%; }  /* The crest renders ~54px wide at the 40px row height, which is a big slice of
+  .data-table.nrl-stacked-table td.col-inner { width: 18%; }
+  /* Stacked and Modern Stacked: condensed and two abreast on a phone, like
+     AFL Modern. Each card leaves 13px on its right for the MC tab. Only the
+     plain round view: Time Slots wraps its cards in day boxes, so the
+     direct-child selectors leave it alone. */
+  #games-container:has(> .nrl-stacked-table),
+  #games-container:has(> .nrl-modern-stacked-table) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    row-gap: 10px;
+  }
+  #games-container:has(> .nrl-stacked-table) > :not(table),
+  #games-container:has(> .nrl-modern-stacked-table) > :not(table) {
+    flex-basis: 100%;
+  }
+  #games-container > .data-table.nrl-stacked-table,
+  #games-container > .data-table.nrl-modern-stacked-table {
+    width: calc(50% - 19px) !important;
+    margin: 0 13px 0 0;
+  }
+  #games-container > .data-table.nrl-stacked-table td { height: 32px; }
+  #games-container > .data-table.nrl-stacked-table td.col-outer { width: 76%; }
+  #games-container > .data-table.nrl-stacked-table td.col-inner { width: 24%; }
+  #games-container > .nrl-stacked-table .cell-logo img { width: 30px; }
+  #games-container > .nrl-stacked-table .team-text,
+  #games-container > .nrl-stacked-table .team-text-tigers-home {
+    font-size: 13px;
+    left: 34px;
+    max-width: calc(100% - 36px);
+  }
+  #games-container > .nrl-stacked-table .team-text-tigers-home { max-width: none; }
+  /* In the 32px row the name sits a little high so the ladder tag fits under it. */
+  #games-container > .nrl-stacked-table .team-text { transform: translateY(calc(-50% - 4px)); }
+  #games-container > .nrl-stacked-table .team-text-tigers-home { transform: translateY(calc(-50% - 4px)) scaleX(0.82); }
+  #games-container > .nrl-stacked-table .pos-tag-under-home { left: 34px; bottom: 2px; font-size: 8px; }
+  #games-container > .data-table.nrl-stacked-table td.col-inner .score-input { font-size: 20px !important; }
+  #games-container > .nrl-modern-stacked-table .nrl-modern-side { height: 36px; }
+  #games-container > .nrl-modern-stacked-table .nrl-modern-logo-wrap { flex: 0 0 42px; }
+  #games-container > .nrl-modern-stacked-table .nrl-modern-abbr { font-size: 18px; padding-left: 6px; }
+  #games-container > .nrl-modern-stacked-table .nrl-modern-score { flex: 0 0 40px; font-size: 20px !important; }  /* The crest renders ~54px wide at the 40px row height, which is a big slice of
      a 343px card. Capping it buys the team name ~10px and lets the font go up.
      The height stays explicit and object-fit does the scaling — these are SVGs
      with no intrinsic size, so width:auto/height:auto collapses them to nothing. */
@@ -3439,6 +3503,14 @@ transform-origin: left center;
   .data-table td.col-inner .score-input {
     font-size: 23px !important;
   }
+  /* The 30px above was meant for the big Classic cells. The AFL Modern,
+     Long Modern and Classic Stacked cards keep their own smaller sizes, or
+     the scores overflowed the card (and in Long Modern ran into each other). */
+  .afl-modern-table .finals-team-score.score-input { font-size: 22px !important; }
+  .afl-long-card .finals-team-score.score-input { font-size: 20px !important; width: 40px; }
+  .afl-long-card .finals-team-abbr { font-size: 17px; }
+  .afl-long-card .finals-team-logo { width: 40px; }
+  .afl-classic-abbr-table .afl-ca-score.score-input { font-size: 22px !important; }
 
   /* AFL game cards: scale to the panel, the way the NRL ones do. These used to
      be pinned at min-width:500px inside a ~340px panel and scrolled sideways,
@@ -3877,6 +3949,44 @@ transform-origin: left center;
       <div id="afl-games-container"></div>
       <div class="finals-container" id="afl-finals-container">
         <div class="finals-title">AFL 2012 Finals</div>
+        <!-- Top 8 / Top 10 (Wildcard Round): from 2027 on, see aflTop10Offered() -->
+        <div class="afl-finals-format" id="afl-finals-format" hidden>
+          <button type="button" class="afl-format-btn" data-top="8">Top 8</button>
+          <button type="button" class="afl-format-btn" data-top="10">Top 10</button>
+        </div>
+        <div class="afl-wildcard" id="afl-wildcard" hidden>
+          <div class="finals-week-title">Wildcard Round</div>
+          <div class="afl-wildcard-cards">
+            <div class="finals-card" id="afl-wc1">
+              <div class="finals-card-label">WILDCARD · 7 V 10</div>
+              <div class="finals-team-row" id="afl-wc1-home">
+                <div class="finals-team-logo"><img id="afl-wc1-home-logo" src=""></div>
+                <div class="finals-team-abbr" id="afl-wc1-home-abbr">TBD</div>
+                <div class="finals-team-score" contenteditable="true" id="afl-wc1-home-score">0</div>
+              </div>
+              <div class="finals-team-row" id="afl-wc1-away">
+                <div class="finals-team-logo"><img id="afl-wc1-away-logo" src=""></div>
+                <div class="finals-team-abbr" id="afl-wc1-away-abbr">TBD</div>
+                <div class="finals-team-score" contenteditable="true" id="afl-wc1-away-score">0</div>
+              </div>
+              <div class="finals-winner" id="afl-wc1-winner"></div>
+            </div>
+            <div class="finals-card" id="afl-wc2">
+              <div class="finals-card-label">WILDCARD · 8 V 9</div>
+              <div class="finals-team-row" id="afl-wc2-home">
+                <div class="finals-team-logo"><img id="afl-wc2-home-logo" src=""></div>
+                <div class="finals-team-abbr" id="afl-wc2-home-abbr">TBD</div>
+                <div class="finals-team-score" contenteditable="true" id="afl-wc2-home-score">0</div>
+              </div>
+              <div class="finals-team-row" id="afl-wc2-away">
+                <div class="finals-team-logo"><img id="afl-wc2-away-logo" src=""></div>
+                <div class="finals-team-abbr" id="afl-wc2-away-abbr">TBD</div>
+                <div class="finals-team-score" contenteditable="true" id="afl-wc2-away-score">0</div>
+              </div>
+              <div class="finals-winner" id="afl-wc2-winner"></div>
+            </div>
+          </div>
+        </div>
         <div class="finals-grid">
           <!-- WEEK 1 -->
           <div class="finals-week finals-week-1">
@@ -3896,7 +4006,7 @@ transform-origin: left center;
               <div class="finals-winner" id="afl-qf1-winner"></div>
             </div>
             <div class="finals-card" id="afl-ef1">
-              <div class="finals-card-label">1ST EF · 5 V 8</div>
+              <div class="finals-card-label" data-top8="1ST EF · 5 V 8" data-top10="1ST EF · 5 V LOWER WC">1ST EF · 5 V 8</div>
               <div class="finals-team-row" id="afl-ef1-home">
                 <div class="finals-team-logo"><img id="afl-ef1-home-logo" src=""></div>
                 <div class="finals-team-abbr" id="afl-ef1-home-abbr">TBD</div>
@@ -3910,7 +4020,7 @@ transform-origin: left center;
               <div class="finals-winner" id="afl-ef1-winner"></div>
             </div>
             <div class="finals-card" id="afl-ef2">
-              <div class="finals-card-label">2ND EF · 6 V 7</div>
+              <div class="finals-card-label" data-top8="2ND EF · 6 V 7" data-top10="2ND EF · 6 V HIGHER WC">2ND EF · 6 V 7</div>
               <div class="finals-team-row" id="afl-ef2-home">
                 <div class="finals-team-logo"><img id="afl-ef2-home-logo" src=""></div>
                 <div class="finals-team-abbr" id="afl-ef2-home-abbr">TBD</div>
@@ -9870,6 +9980,29 @@ function populateFinals() {
   renderGrandFinal('nrl');
 }
 
+// The top-10 finals (a Wildcard Round, 7v10 and 8v9, before the top eight) is
+// an option from 2027 on. It's on when the season's finals carry the two
+// wildcard games, so it saves and loads with the rest of the finals.
+function aflTop10Offered(key = currentSeason) { return /^afl\d{4}$/.test(key) && +key.slice(3) >= 2027; }
+function aflTop10(season) { return !!(season && season.finalsData && season.finalsData.wc1); }
+function aflFinalsIds(season) {
+  const ids = ['qf1', 'qf2', 'ef1', 'ef2', 'sf1', 'sf2', 'pf1', 'pf2', 'gf'];
+  return aflTop10(season) ? ['wc1', 'wc2'].concat(ids) : ids;
+}
+function setAFLTop10(on) {
+  const season = aflSeasons[currentSeason];
+  if (!season || !aflTop10Offered()) return;
+  if (on && !season.finalsData.wc1) {
+    season.finalsData.wc1 = { home: null, away: null, homeScore: 0, awayScore: 0 };
+    season.finalsData.wc2 = { home: null, away: null, homeScore: 0, awayScore: 0 };
+  } else if (!on) {
+    delete season.finalsData.wc1;
+    delete season.finalsData.wc2;
+  }
+  populateAFLFinals();
+  lsSaveAFL();
+}
+
 function populateAFLFinals() {
   const ladder = getAFLSortedLadder();
   const top8 = ladder.slice(0, 8);
@@ -9881,6 +10014,17 @@ function populateAFLFinals() {
   aflSeasons[currentSeason].finalsData.ef1.away = top8[7];
   aflSeasons[currentSeason].finalsData.ef2.home = top8[5];
   aflSeasons[currentSeason].finalsData.ef2.away = top8[6];
+  // Top 10: 7th hosts 10th and 8th hosts 9th. 5th then plays the lower-ranked
+  // wildcard winner and 6th the higher-ranked one.
+  if (aflTop10(aflSeasons[currentSeason])) {
+    const fd = aflSeasons[currentSeason].finalsData;
+    fd.wc1.home = ladder[6] || null; fd.wc1.away = ladder[9] || null;
+    fd.wc2.home = ladder[7] || null; fd.wc2.away = ladder[8] || null;
+    const w1 = getWinner(fd.wc1), w2 = getWinner(fd.wc2);
+    const both = w1 && w2 ? [w1, w2].sort((a, b) => ladder.indexOf(a) - ladder.indexOf(b)) : null;
+    fd.ef1.away = both ? both[1] : null;
+    fd.ef2.away = both ? both[0] : null;
+  }
 
   const loserQF1 = getLoser(aflSeasons[currentSeason].finalsData.qf1);
   const loserQF2 = getLoser(aflSeasons[currentSeason].finalsData.qf2);
@@ -9974,8 +10118,19 @@ function renderAFLFinalsCard(id, game) {
 }
 
 function renderAFLFinals() {
-  ['qf1', 'qf2', 'ef1', 'ef2', 'sf1', 'sf2', 'pf1', 'pf2', 'gf'].forEach(id => {
-    renderAFLFinalsCard(id, aflSeasons[currentSeason].finalsData[id]);
+  const season = aflSeasons[currentSeason];
+  const top10 = aflTop10(season);
+  const fmt = document.getElementById('afl-finals-format');
+  fmt.hidden = !aflTop10Offered();
+  fmt.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.top === (top10 ? '10' : '8')));
+  document.getElementById('afl-wildcard').hidden = !top10;
+  document.querySelectorAll('#afl-finals-container .finals-card-label[data-top8]').forEach(l => {
+    const btn = l.querySelector('.finals-mc-btn');
+    l.textContent = top10 ? l.dataset.top10 : l.dataset.top8;
+    if (btn) l.appendChild(btn);
+  });
+  aflFinalsIds(season).forEach(id => {
+    renderAFLFinalsCard(id, season.finalsData[id]);
   });
   finalsMcSync('afl');
 }
@@ -11430,7 +11585,8 @@ function simulateFinals(sport, overwrite) {
   const populate = isAfl ? populateAFLFinals : populateFinals;
 
   let written = 0;
-  SIM_FINALS_WEEKS.forEach(week => {
+  const weeks = isAfl && aflTop10(season) ? [['wc1', 'wc2']].concat(SIM_FINALS_WEEKS) : SIM_FINALS_WEEKS;
+  weeks.forEach(week => {
     populate(); // draw this week from last week's results
     week.forEach(id => {
       const g = fd[id];
@@ -11707,7 +11863,7 @@ function simRestOfSeason(sport) {
   });
 });
 
-['qf1', 'qf2', 'ef1', 'ef2', 'sf1', 'sf2', 'pf1', 'pf2', 'gf'].forEach(id => {
+['wc1', 'wc2', 'qf1', 'qf2', 'ef1', 'ef2', 'sf1', 'sf2', 'pf1', 'pf2', 'gf'].forEach(id => {
   const homeScore = document.getElementById(`afl-${id}-home-score`);
   const awayScore = document.getElementById(`afl-${id}-away-score`);
   [homeScore, awayScore].forEach(el => {
@@ -11715,7 +11871,7 @@ function simRestOfSeason(sport) {
       if (!/[0-9]/.test(e.key)) e.preventDefault();
     });
     el.addEventListener('input', function() {
-      if (!aflSeasons[currentSeason]) return;
+      if (!aflSeasons[currentSeason] || !aflSeasons[currentSeason].finalsData[id]) return;
       aflSeasons[currentSeason].finalsData[id].homeScore = parseInt(homeScore.textContent) || 0;
       aflSeasons[currentSeason].finalsData[id].awayScore = parseInt(awayScore.textContent) || 0;
       populateAFLFinals();
@@ -11747,6 +11903,10 @@ document.getElementById('btn-finals').addEventListener('click', function() {
   document.getElementById('gf-container').classList.remove('active');
   document.getElementById('btn-gf').classList.remove('active');
   populateFinals();
+});
+
+document.querySelectorAll('#afl-finals-format button').forEach(b => {
+  b.addEventListener('click', () => setAFLTop10(b.dataset.top === '10'));
 });
 
 document.getElementById('afl-btn-season').addEventListener('click', function() {
@@ -12383,10 +12543,12 @@ function openMatchCentre(sport, roundIdx, gameIdx) {
 
 // Finals in the predictor: an MC button on every finals card once it has a
 // score, opening the same match centre the home-and-away games use.
-const FINALS_IDS = ['qf1', 'qf2', 'ef1', 'ef2', 'sf1', 'sf2', 'pf1', 'pf2', 'gf'];
+// The AFL wildcard games go on the end so the others keep their match ids.
+const FINALS_IDS = ['qf1', 'qf2', 'ef1', 'ef2', 'sf1', 'sf2', 'pf1', 'pf2', 'gf', 'wc1', 'wc2'];
 const FINALS_NAMES = {
   qf1: 'Qualifying final', qf2: 'Qualifying final', ef1: 'Elimination final', ef2: 'Elimination final',
   sf1: 'Semi final', sf2: 'Semi final', pf1: 'Preliminary final', pf2: 'Preliminary final', gf: 'Grand final',
+  wc1: 'Wildcard final', wc2: 'Wildcard final',
 };
 function finalsMcScore(f) {
   const home = parseInt(f && f.homeScore, 10) || 0, away = parseInt(f && f.awayScore, 10) || 0;
@@ -12881,8 +13043,8 @@ function mcWormSVG(c, upTo, live, periods) {
     if (i) cells.push(`<line x1="${x0}" x2="${x0}" y1="0" y2="${padT}" class="mc-w-frame"/><line x1="${x0}" x2="${x0}" y1="${plotB}" y2="${h}" class="mc-w-frame"/>`);
     const at = upTo >= p.end || (!live && upTo >= 1) ? p.score : upTo >= p.start ? now : null;
     const txt = side => at ? (small && sport === 'afl' ? `<tspan class="mc-w-pts">${at[side].points}</tspan>` : scoreText(at, side)) : '–';
-    cells.push(`<text x="${xm}" y="${padT / 2}" class="mc-w-cell">${txt('home')}</text>`);
-    cells.push(`<text x="${xm}" y="${plotB + padB / 2}" class="mc-w-cell">${txt('away')}</text>`);
+    cells.push(`<text x="${xm}" y="${padT / 2}" dy="0.36em" class="mc-w-cell">${txt('home')}</text>`);
+    cells.push(`<text x="${xm}" y="${plotB + padB / 2}" dy="0.36em" class="mc-w-cell">${txt('away')}</text>`);
   });
 
   const head = live ? `<circle cx="${sc.x(endT).toFixed(1)}" cy="${sc.y(prev).toFixed(1)}" r="3.5" class="mc-w-head"/>` : '';
@@ -13286,7 +13448,7 @@ function uniRoundRecapHTML(season, r) {
   let news = '';
   try {
     news = window.LadderSim.buildHeadlines({
-      sport: uniState.sport, seasonKey: U.seasonKeyOf(uniState, season.n), teams: uniState.teams,
+      sport: uniState.sport, seasonKey: U.seasonKeyOf(uniState, season.n), teams: U.teamsIn(uniState, season),
       rounds: season.rounds.map(rd => rd.map(x => ({ home: x.home, away: x.away }))), scores: season.scores,
       seeds: season.seeds || {}, config: U.simConfig(uniState), roundIdx: r,
       ladderBefore: rec.ladderBefore, ladderAfter: rec.ladderAfter,
@@ -13936,7 +14098,7 @@ function uniPreGamePositions(season, now) {
   }
   const seeds = season.seeds || {};
   const ov = t => { const r = seeds[t] || { att: 50, def: 50 }; return r.att + r.def; };
-  uniState.teams.slice().sort((a, b) => ov(b) - ov(a)).forEach((t, i) => { pos[t] = i + 1; });
+  U.teamsIn(uniState, season).slice().sort((a, b) => ov(b) - ov(a)).forEach((t, i) => { pos[t] = i + 1; });
   return { pos, label: 'Ranked' };
 }
 
@@ -14239,7 +14401,7 @@ const UNI_CHART = { blue: '#3987e5', orange: '#d95926' };
 function uniTrackChartsHTML(track, team) {
   const pts = track.teams[team];
   if (!track.rounds) return '<div class="uni-rec-empty">Season charts start after Round 1.</div>';
-  const n = uniState.teams.length;
+  const n = Object.keys(track.teams).length;
   const W = 320, H = 116, L = 26, R = 46, T = 10, B = 18;
   const x = r => L + (r / track.rounds) * (W - L - R);
   const line = (vals, y) => vals.map((v, i) => v == null ? null : `${x(i)},${y(v)}`).filter(Boolean).join(' ');
@@ -14601,7 +14763,7 @@ function uniPaperStory(season, r, sport, heads, u) {
     // The game headlines feed the upsets count, so every week gets them: the
     // same story whether it's the week on show or one before it.
     const hs = heads || LS.buildHeadlines({
-      sport, seasonKey: U.seasonKeyOf(u, season.n), teams: u.teams,
+      sport, seasonKey: U.seasonKeyOf(u, season.n), teams: U.teamsIn(u, season),
       rounds: season.rounds.map(rd => rd.map(x => ({ home: x.home, away: x.away }))), scores: season.scores,
       seeds: season.seeds || {}, config: U.simConfig(u), roundIdx: r,
       ladderBefore: rec.ladderBefore, ladderAfter: rec.ladderAfter,
@@ -14622,7 +14784,7 @@ function uniRecPaperHTML(now) {
   const r = done.includes(uniPaperRound) ? uniPaperRound : done[done.length - 1];
   const rec = U.roundRecap(uniState, season, r);
   const heads = LS.buildHeadlines({
-    sport, seasonKey: U.seasonKeyOf(uniState, season.n), teams: uniState.teams,
+    sport, seasonKey: U.seasonKeyOf(uniState, season.n), teams: U.teamsIn(uniState, season),
     rounds: season.rounds.map(rd => rd.map(x => ({ home: x.home, away: x.away }))), scores: season.scores,
     seeds: season.seeds || {}, config: U.simConfig(uniState), roundIdx: r,
     ladderBefore: rec.ladderBefore, ladderAfter: rec.ladderAfter,
@@ -15395,7 +15557,7 @@ function uniOpenMatchCentre(key) {
           : `${w} beat ${l} in the ${uniFinalLabel(g.finalId).toLowerCase()}`;
       }
       const eng = {
-        teams: uniState.teams,
+        teams: U.teamsIn(uniState, season),
         rounds: season.rounds.map(r => r.map(x => ({ home: x.home, away: x.away }))),
       };
       const hl = window.LadderSim.buildHeadlines({
@@ -16121,7 +16283,7 @@ function renderAFLRecordsFinals(seasonKey) {
     const season = aflSeasons[seasonKey];
     const year = seasonKey.replace('afl', '');
     const fd = season.finalsData;
-    const games = ['qf1','qf2','ef1','ef2','sf1','sf2','pf1','pf2','gf'];
+    const games = aflFinalsIds(season);
 
     games.forEach(id => {
       const game = fd[id];
@@ -17294,10 +17456,12 @@ function renderRecordsFinalsDetail(seasonKey) {
 function renderAFLRecordsFinalsDetail(seasonKey) {
   const fd = aflSeasons[seasonKey].finalsData;
   const config = aflSeasons[seasonKey].teamConfig;
-  const games = ['qf1','qf2','ef1','ef2','sf1','sf2','pf1','pf2','gf'];
+  const games = aflFinalsIds(aflSeasons[seasonKey]);
+  const top10 = aflTop10(aflSeasons[seasonKey]);
   const labels = {
+    wc1:'WILDCARD · 7 V 10', wc2:'WILDCARD · 8 V 9',
     qf1:'1ST QF · 1 V 4', qf2:'2ND QF · 2 V 3',
-    ef1:'1ST EF · 5 V 8', ef2:'2ND EF · 6 V 7',
+    ef1: top10 ? '1ST EF · 5 V LOWER WC' : '1ST EF · 5 V 8', ef2: top10 ? '2ND EF · 6 V HIGHER WC' : '2ND EF · 6 V 7',
     sf1:'1ST SF', sf2:'2ND SF',
     pf1:'1ST PF', pf2:'2ND PF',
     gf:'GRAND FINAL'

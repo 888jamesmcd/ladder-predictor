@@ -335,6 +335,13 @@ function seasonFirstKickoff(universe, day0, test) {
 function leagueCfg(scfg, n) {
   return n % 2 === 0 && scfg.even ? Object.assign({}, scfg, scfg.even) : scfg;
 }
+// The clubs in a given season. A club that joined later (universe.joined:
+// { team: the season it first played }) isn't in the seasons before it.
+function teamsIn(universe, season) {
+  const j = universe.joined;
+  if (!j || !season) return universe.teams;
+  return universe.teams.filter(t => !(j[t] > season.n));
+}
 function baseScheduleOf(universe) {
   return leagueCfg(universe.config[universe.sport], universe.teams.length);
 }
@@ -978,8 +985,8 @@ function startingClubs(teams, seeds, seed, cfg, given) {
 // A season from before clubs existed: work them out from its seeds.
 function clubsFromSeeds(universe, season) {
   const seeds = {};
-  universe.teams.forEach(t => { seeds[t] = LS.normRating(season.seeds && season.seeds[t], LS.SIM_CONFIG.common); });
-  return startingClubs(universe.teams, seeds, seasonKeyOf(universe, season.n), universe.config);
+  teamsIn(universe, season).forEach(t => { seeds[t] = LS.normRating(season.seeds && season.seeds[t], LS.SIM_CONFIG.common); });
+  return startingClubs(teamsIn(universe, season), seeds, seasonKeyOf(universe, season.n), universe.config);
 }
 
 // ---------- the off-season ----------
@@ -996,7 +1003,7 @@ function nextTalent(universe, prev) {
   const tc = talentCfg(universe.config);
   const mean = LS.SIM_CONFIG.common.MEAN;
   const rng = LS.makeRng(LS.hashKey(seasonKeyOf(universe, prev.n + 1) + '|talent'));
-  const teams = universe.teams;
+  const teams = teamsIn(universe, prev);
   const ladder = prev.finalLadder || ladderAt(universe, prev, Infinity).map(x => x.team);
   const pos = t => ladder.indexOf(t);            // 0 = minor premier
   const was = prev.clubs || clubsFromSeeds(universe, prev);
@@ -1184,6 +1191,39 @@ function nextTalent(universe, prev) {
   return { seeds, clubs, consistency, offseason: events };
 }
 
+// ---------- new clubs ----------
+// Real clubs that came into a competition after a league began. A league of
+// the real clubs (one with the Broncos in it, not renamed sides) takes each in
+// at its next season: a new coach, an emerging list, rated about a quarter of
+// the way up the league, as a new side usually is.
+const EXPANSION = { nrl: ['Bears'] };
+function joinNewClubs(universe, n, talent) {
+  const add = (EXPANSION[universe.sport] || []).filter(t => !universe.teams.includes(t));
+  if (!add.length || !universe.teams.includes('Broncos')) return [];
+  const tc = talentCfg(universe.config);
+  const rng = LS.makeRng(LS.hashKey(seasonKeyOf(universe, n) + '|expansion'));
+  const taken = new Set(Object.values(talent.clubs).map(c => c.coach.name));
+  const byOverall = universe.teams.map(t => talent.seeds[t]).sort((a, b) => (a.att + a.def) - (b.att + b.def));
+  const low = byOverall[Math.floor(byOverall.length / 4)];
+  add.forEach(t => {
+    const coach = newCoach(rng, tc, taken);
+    const ce = coachEffect(coach, tc);
+    const seed = { att: roundTalent(low.att), def: roundTalent(low.def) };
+    talent.seeds[t] = seed;
+    talent.clubs[t] = {
+      base: { att: round1(seed.att - ce), def: round1(seed.def - ce) },
+      stage: 'emerging', stageLeft: stageYears(rng, tc, 'emerging'), coach, carry: { att: 0, def: 0 },
+    };
+    talent.consistency[t] = drawConsistency(rng, tc);
+    talent.offseason.unshift({ team: t, kind: 'coach', text: `${t} join the competition, with ${coach.name} as their first coach` });
+    universe.teams.push(t);
+    (universe.joined = universe.joined || {})[t] = n;
+  });
+  // Kick-off times set for the old number of clubs may be a game short.
+  if (universe.schedule && scheduleProblem(universe, universe.schedule.slots)) delete universe.schedule;
+  return add;
+}
+
 // Form: every side's strength moved by its results, as the predictor would
 // rate it. It never feeds back into the games — it's the "how they're going"
 // line on the Teams tab. Only games over by nowMs count (a result is decided
@@ -1204,7 +1244,7 @@ function seasonEndRatings(universe, season, nowMs) {
     finals.forEach((f, i) => { scores[LS.scoreKey(r, i)] = f.score; });
   }
   return LS.computeRatings({
-    teams: universe.teams, rounds, scores, seeds: season.seeds || {},
+    teams: teamsIn(universe, season), rounds, scores, seeds: season.seeds || {},
     config: formConfig(universe), sport: universe.sport,
   }).current;
 }
@@ -1221,7 +1261,7 @@ function consistencyStats(universe, season, nowMs) {
   const maxMs = universe.config[universe.sport].maxGameMins * MIN_MS;
   const rate = t => LS.normRating(season.seeds && season.seeds[t], common);
   const miss = {};
-  universe.teams.forEach(t => { miss[t] = []; });
+  teamsIn(universe, season).forEach(t => { miss[t] = []; });
   season.rounds.forEach((round, r) => round.forEach((g, i) => {
     const sc = eng.scores[LS.scoreKey(r, i)];
     if (!sc || (nowMs != null && g.kickoff + maxMs > nowMs)) return;
@@ -1232,7 +1272,7 @@ function consistencyStats(universe, season, nowMs) {
     miss[g.away].push(-d);
   }));
   const out = {};
-  universe.teams.forEach(t => {
+  teamsIn(universe, season).forEach(t => {
     const xs = miss[t];
     out[t] = { games: xs.length, swing: xs.length ? Math.sqrt(xs.reduce((a, x) => a + x * x, 0) / xs.length) : null };
   });
@@ -1253,10 +1293,10 @@ function talentView(universe, season, nowMs) {
   const stats = consistencyStats(universe, season, nowMs);
   const clubs = season.clubs || clubsFromSeeds(universe, season);
   const seedOf = t => LS.normRating(season.seeds && season.seeds[t], common);
-  const startOrder = universe.teams.slice().sort((a, b) =>
+  const startOrder = teamsIn(universe, season).slice().sort((a, b) =>
     (seedOf(b).att + seedOf(b).def) - (seedOf(a).att + seedOf(a).def));
   const out = {};
-  universe.teams.forEach(t => {
+  teamsIn(universe, season).forEach(t => {
     const s = seedOf(t);
     const r = now[t] || s;
     const overall = (s.att + s.def) / 2;
@@ -1346,7 +1386,7 @@ function formConfig(universe) {
 // The season in the shape sim.js expects: { teams, rounds, scores }.
 function asEngineSeason(universe, season) {
   return {
-    teams: universe.teams,
+    teams: teamsIn(universe, season),
     rounds: season.rounds.map(r => r.map(g => ({ home: g.home, away: g.away }))),
     scores: season.scores,
   };
@@ -1446,7 +1486,7 @@ function roundRecap(universe, season, r) {
     .sort((a, b) => Math.abs(b.from - b.to) - Math.abs(a.from - a.to)) : [];
   // Runs of results through this round, in order.
   const run = {};
-  universe.teams.forEach(t => { run[t] = { res: null, n: 0 }; });
+  teamsIn(universe, season).forEach(t => { run[t] = { res: null, n: 0 }; });
   for (let k = 0; k <= r; k++) season.rounds[k].forEach((g, i) => {
     const sc = season.scores[LS.scoreKey(k, i)];
     if (!sc) return;
@@ -1455,7 +1495,7 @@ function roundRecap(universe, season, r) {
       run[t] = run[t].res === res ? { res, n: run[t].n + 1 } : { res, n: 1 };
     });
   });
-  const longest = res => universe.teams.map(t => ({ team: t, n: run[t].res === res ? run[t].n : 0 }))
+  const longest = res => teamsIn(universe, season).map(t => ({ team: t, n: run[t].res === res ? run[t].n : 0 }))
     .sort((a, b) => b.n - a.n)[0];
   const win = longest('W'), loss = longest('L');
   let biggest = null, high = null;
@@ -1492,7 +1532,7 @@ function ladderAt(universe, season, nowMs, opts) {
   const scfg = universe.config[universe.sport];
   const pts = scfg.ladder;
   const rows = {};
-  universe.teams.forEach(t => {
+  teamsIn(universe, season).forEach(t => {
     rows[t] = { team: t, p: 0, w: 0, l: 0, d: 0, b: 0, f: 0, a: 0, pts: 0 };
     if (pts.bonus) rows[t].bp = 0;
   });
@@ -1645,7 +1685,7 @@ function decideFinals(universe, season, nowMs) {
   const ladder = ladderAt(universe, season, Infinity).map(x => x.team);
   if (!season.finalLadder) { season.finalLadder = ladder; changed = true; }
   const ratings = LS.computeRatings({
-    teams: universe.teams, rounds: asEngineSeason(universe, season).rounds,
+    teams: teamsIn(universe, season), rounds: asEngineSeason(universe, season).rounds,
     scores: season.scores, seeds: season.seeds || {}, config: simConfig(universe), sport: universe.sport,
   }).current;
 
@@ -1760,9 +1800,12 @@ function advance(universe, nowMs, opts) {
     // Next season: prime time goes to last season's top eight, and every
     // side's talent moves on from where it finished.
     const talent = nextTalent(universe, season);
+    // New clubs come in here, last in the prime-time pecking order.
+    const joined = joinNewClubs(universe, season.n + 1, talent);
+    const ranking = season.finalLadder && joined.length ? season.finalLadder.concat(joined) : season.finalLadder;
     universe.seasons.push(planSeason({
       sport: universe.sport, teams: universe.teams, n: season.n + 1, seed: universe.seed,
-      day0: season.nextDay0, ranking: season.finalLadder, config: universe.config,
+      day0: season.nextDay0, ranking, config: universe.config,
       seeds: talent.seeds, clubs: talent.clubs, consistency: talent.consistency, offseason: talent.offseason,
       test: !!universe.test, schedule: universe.schedule,
     }));
@@ -1868,15 +1911,15 @@ function seasonTrack(universe, season, nowMs) {
   while (done < season.rounds.length && roundOver(season.rounds[done])) done++;
   const eng = asEngineSeason(universe, season);
   const hist = LS.computeRatings({
-    teams: universe.teams, rounds: eng.rounds, scores: eng.scores, seeds: season.seeds || {},
+    teams: teamsIn(universe, season), rounds: eng.rounds, scores: eng.scores, seeds: season.seeds || {},
     config: formConfig(universe), sport: universe.sport, upToRound: done,
   }).history;
   const out = {};
-  universe.teams.forEach(t => { out[t] = []; });
+  teamsIn(universe, season).forEach(t => { out[t] = []; });
   const push = (round, ratings, ladder) => {
     const ov = t => { const r = LS.normRating(ratings[t], common); return (r.att + r.def) / 2; };
-    const order = universe.teams.slice().sort((a, b) => ov(b) - ov(a));
-    universe.teams.forEach(t => {
+    const order = teamsIn(universe, season).slice().sort((a, b) => ov(b) - ov(a));
+    teamsIn(universe, season).forEach(t => {
       const r = LS.normRating(ratings[t], common);
       out[t].push({ round, att: r.att, def: r.def, overall: (r.att + r.def) / 2,
         rank: order.indexOf(t) + 1, ladder: ladder ? ladder.indexOf(t) + 1 : null });
@@ -1955,7 +1998,7 @@ return {
   ladderAt, createUniverse, attach, advance, seasonOver, startNextSeason, currentRoundIdx, roundView,
   clockOf, pauseSeason, resumeSeason,
   startingTalent, startingConsistency, consistencyLevels, volatilityOf,
-  baseScheduleOf, STAGES, STAGE_NAMES, startingClubs, coachGrade, simConfig, formConfig, REAL_WORLD, realWorldTalent,
+  baseScheduleOf, teamsIn, STAGES, STAGE_NAMES, startingClubs, coachGrade, simConfig, formConfig, REAL_WORLD, realWorldTalent,
   seasonEndRatings, nextTalent, consistencyStats, talentView, seasonTrack, editClub,
 };
 }));
