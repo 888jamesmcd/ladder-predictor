@@ -2255,6 +2255,11 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
   background-color: #3a7d44;
   color: #ffffff;
 }
+/* AFL top 10: 7th to 10th, the Wildcard Round. */
+.ladder-pos.wildcard {
+  background-color: #2f6f8f;
+  color: #ffffff;
+}
 
 .ladder-team {
   display: flex;
@@ -2701,6 +2706,9 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
 /* Top 10: the Wildcard Round, a strip of two cards above the bracket, and
    the Top 8 / Top 10 switch on the title line. */
 .afl-finals-format { display: flex; gap: 6px; margin: -4px 0 12px; }
+#afl-ladder-panel .ladder { position: relative; }
+.afl-ladder-format { position: absolute; top: 10px; right: 12px; display: flex; gap: 6px; }
+.afl-ladder-format[hidden] { display: none; }
 .afl-finals-format[hidden], .afl-wildcard[hidden] { display: none; }
 /* Styled like the design toggle, but its own class: the design toggle's
    click handler is bound to every .design-toggle-btn. */
@@ -4137,6 +4145,12 @@ transform-origin: left center;
     <div class="panel" id="afl-ladder-panel">
       <div class="ladder">
         <div class="ladder-title">AFL 2012 Ladder</div>
+        <!-- Top 8 / Top 10 cut on the ladder, from 2027 on. Its own choice,
+             separate from the finals switch. -->
+        <div class="afl-ladder-format" id="afl-ladder-format" hidden>
+          <button type="button" class="afl-format-btn" data-top="8">Top 8</button>
+          <button type="button" class="afl-format-btn" data-top="10">Top 10</button>
+        </div>
         <div class="ladder-header">
           <div>#</div>
           <div>TEAM</div>
@@ -10003,6 +10017,19 @@ function setAFLTop10(on) {
   lsSaveAFL();
 }
 
+// The ladder's Top 8 / Top 10 button: its own per-season choice, saved with
+// the AFL scores (lp_afl_ladder_top10).
+function aflLadderTop10() {
+  const s = aflSeasons[currentSeason];
+  return aflTop10Offered() && !!(s && s.ladderTop10);
+}
+function syncAFLLadderFormat() {
+  const el = document.getElementById('afl-ladder-format');
+  if (!el) return;
+  el.hidden = !aflTop10Offered();
+  el.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.top === (aflLadderTop10() ? '10' : '8')));
+}
+
 function populateAFLFinals() {
   const ladder = getAFLSortedLadder();
   const top8 = ladder.slice(0, 8);
@@ -10769,6 +10796,7 @@ function renderAFLRound(roundIndex) {
   renderHeadlines('afl');
 }
 function calculateAFLLadder() {
+  syncAFLLadderFormat();
   const ladder = {};
   aflSeasons[currentSeason].teams.forEach(team => {
     ladder[team] = { p: 0, w: 0, l: 0, d: 0, f: 0, a: 0, pts: 0, streak: null, streakCount: 0 };
@@ -10824,9 +10852,14 @@ function calculateAFLLadder() {
     const pct = t.a === 0 ? (t.f > 0 ? '999.9' : '0.0') : ((t.f / t.a) * 100).toFixed(1);
     const pctClass = '';
 
+    // Top 10 (the Wildcard Round), when picked on the ladder's own button:
+    // 5th and 6th go straight to the elimination finals, 7th to 10th play
+    // the wildcard games, and the line drops to 10th.
+    const top10 = aflLadderTop10();
     let posClass = '';
     if (pos <= 4) posClass = 'top4';
-    else if (pos <= 8) posClass = 'top8';
+    else if (pos <= (top10 ? 6 : 8)) posClass = 'top8';
+    else if (top10 && pos <= 10) posClass = 'wildcard';
 
     let streakHtml = '-';
     if (t.streak) {
@@ -10837,7 +10870,7 @@ function calculateAFLLadder() {
     const config = aflSeasons[currentSeason].teamConfig[team];
     const row = document.createElement('div');
     row.className = 'ladder-row';
-    if (pos === 8) row.style.borderBottom = '2px solid #ffffff';
+    if (pos === (top10 ? 10 : 8)) row.style.borderBottom = '2px solid #ffffff';
     row.innerHTML = `
       <div class="ladder-pos ${posClass}">${pos}</div>
       <div class="ladder-team" style="gap:14px;">
@@ -11905,6 +11938,15 @@ document.getElementById('btn-finals').addEventListener('click', function() {
   populateFinals();
 });
 
+document.querySelectorAll('#afl-ladder-format button').forEach(b => {
+  b.addEventListener('click', () => {
+    const s = aflSeasons[currentSeason];
+    if (!s || !aflTop10Offered()) return;
+    if (b.dataset.top === '10') s.ladderTop10 = true; else delete s.ladderTop10;
+    calculateAFLLadder();
+    lsSaveAFL();
+  });
+});
 document.querySelectorAll('#afl-finals-format button').forEach(b => {
   b.addEventListener('click', () => setAFLTop10(b.dataset.top === '10'));
 });
@@ -11956,6 +11998,9 @@ function lsSaveAFL() {
     const aflFinals = {};
     Object.keys(aflSeasons).forEach(k => { aflFinals[k] = aflSeasons[k].finalsData; });
     cloudStorage.setItem('lp_afl_finals', JSON.stringify(aflFinals));
+    const ladderTop10 = {};
+    Object.keys(aflSeasons).forEach(k => { if (aflSeasons[k].ladderTop10) ladderTop10[k] = true; });
+    cloudStorage.setItem('lp_afl_ladder_top10', JSON.stringify(ladderTop10));
   } catch(e) { console.warn('lsSaveAFL failed', e); }
 }
 
@@ -11982,6 +12027,8 @@ function lsLoad() {
     const aflScores = JSON.parse(cloudStorage.getItem('lp_afl_scores') || '{}');
     Object.keys(aflScores).forEach(k => { if (typeof aflSeasons !== 'undefined' && aflSeasons[k]) aflSeasons[k].scores = aflScores[k]; });
 
+    const ladderTop10 = JSON.parse(cloudStorage.getItem('lp_afl_ladder_top10') || '{}');
+    Object.keys(ladderTop10).forEach(k => { if (typeof aflSeasons !== 'undefined' && aflSeasons[k]) aflSeasons[k].ladderTop10 = true; });
     const aflFinals = JSON.parse(cloudStorage.getItem('lp_afl_finals') || '{}');
     Object.keys(aflFinals).forEach(k => { if (typeof aflSeasons !== 'undefined' && aflSeasons[k]) aflSeasons[k].finalsData = aflFinals[k]; });
 
