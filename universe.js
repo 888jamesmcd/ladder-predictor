@@ -144,7 +144,7 @@ const UNIVERSE_CONFIG = {
       { stage: 'GF', games: [['GF', '14:30']] },
     ],
     grandFinalVenue: 'MCG',
-    offSeasonDays: 2,     // empty days between the grand final and Round 1
+    offSeasonDays: 1,     // empty days between the grand final and Round 1
     // Staple games, in every season's fixture. Rounds count from 1: one
     // round is that round exactly; [first, last] is any round in between,
     // drawn each season. slot 'prime' takes the round's best prime-time slot,
@@ -212,7 +212,7 @@ const UNIVERSE_CONFIG = {
       { stage: 'GF', games: [['GF', '19:30']] },
     ],
     grandFinalVenue: 'Accor Stadium',
-    offSeasonDays: 2,
+    offSeasonDays: 1,
     staples: [
       { teams: ['Dragons', 'Roosters'], rounds: [8], slot: 'prime' },            // Anzac Day
     ],
@@ -261,7 +261,7 @@ const UNIVERSE_CONFIG = {
       { stage: 'FD', games: [['3RD', '04:00'], ['GF', '07:00']] },
     ],
     grandFinalVenue: 'Nasjonalarenaen',
-    offSeasonDays: 2,
+    offSeasonDays: 1,
     // Derby Round: the six headline rivalries take prime time, the four
     // smaller ones the rest of the round.
     staples: [
@@ -342,6 +342,39 @@ function finalsStageStart(universe, season, si) {
   const scfg = universe.config[universe.sport];
   return (season.test ? season.day0 + (scfg.rounds + si) * testGap(scfg)
     : season.day0 + (season.finalsDay0 + si) * DAY_MS) + shiftAt(season, season.rounds.length + si);
+}
+// The finals, stage by stage, with the league's own kick-off times laid over
+// the config's (universe.finalTimes = { id: 'HH:MM' }, set from the app),
+// each stage's games in kick-off order.
+function finalsOf(universe) {
+  const own = universe.finalTimes || {};
+  return universe.config[universe.sport].finals.map(stage => Object.assign({}, stage, {
+    games: stage.games.map(([id, time]) => [id, own[id] || time]).sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)),
+  }));
+}
+// New kick-off times for the finals, { id: 'HH:MM' }: they apply to every
+// final not yet played (this season's included) and every season after.
+// A final already decided keeps its time. A new time that's already gone
+// for one of this season's finals is refused. Returns what it refused, as a
+// message, or null.
+function setFinalTimes(universe, times, nowMs) {
+  const scfg = universe.config[universe.sport];
+  const season = universe.seasons[universe.seasons.length - 1];
+  const clock = clockOf(universe, nowMs);
+  const next = Object.assign({}, universe.finalTimes || {});
+  for (const [id, t] of Object.entries(times || {})) {
+    const si = scfg.finals.findIndex(st => st.games.some(g => g[0] === id));
+    if (si < 0) continue;
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) return 'That isn\'t a time.';
+    const f = season.finals[id];
+    if (!season.test && !(f && f.score) && slotMs(finalsStageStart(universe, season, si), t) <= clock + MIN_MS) {
+      return 'The ' + id + ' can\'t move to a time that has already gone.';
+    }
+    const usual = scfg.finals[si].games.find(g => g[0] === id)[1];
+    if (t === usual) delete next[id]; else next[id] = t;
+  }
+  if (Object.keys(next).length) universe.finalTimes = next; else delete universe.finalTimes;
+  return null;
 }
 function finalKickoff(universe, season, si, time) {
   const start = finalsStageStart(universe, season, si);
@@ -796,6 +829,7 @@ function planSeason(opts) {
       : day0 + (endDay + scfg.offSeasonDays) * DAY_MS,
     scores: {}, finals: {},
   };
+  if (!test) season.offDays = scfg.offSeasonDays;
   if (test) season.test = true;
   // Own kick-off times: rounds may not be the config's length (see roundStart).
   if (opts.schedule && !test) season.roundDays = rounds.map((_, r) => r * scfg.daysPerRound).concat([finalsDay0]);
@@ -1708,6 +1742,133 @@ function gameHalfTime(universe, season, r, i) {
 }
 
 // ============================================================
+// THE RACES — minor premiership, top four, finals spots
+// ============================================================
+// The spots worth racing for in each league, best first. AFL finals reach
+// tenth through the wildcard round, and the top six skip it.
+const RACES = {
+  afl:   [{ n: 1, key: 'mp' }, { n: 4, key: 'top4' }, { n: 6, key: 'top6' }, { n: 10, key: 'finals' }],
+  nrl:   [{ n: 1, key: 'mp' }, { n: 4, key: 'top4' }, { n: 8, key: 'finals' }],
+  rugby: [{ n: 1, key: 'mp' }, { n: 4, key: 'top4' }, { n: 8, key: 'finals' }],
+};
+function racesOf(universe) { return RACES[universe.sport] || RACES.nrl; }
+// After round r: each side's points, the most it can still finish on, and
+// for every race whether it's in for sure ('in'), can't make it ('out') or
+// still alive (null). Safe both ways: level on points counts as still able
+// to pass, since percentage or points difference could go either way.
+function raceStatus(universe, season, r) {
+  const scfg = universe.config[universe.sport];
+  const pts = scfg.ladder;
+  const perGame = pts.win + (pts.bonus ? pts.bonus.halfTimeLead : 0);
+  const ladder = ladderAt(universe, season, roundEnd(universe, season, r));
+  const left = {};
+  ladder.forEach(x => { left[x.team] = 0; });
+  for (let k = r + 1; k < season.rounds.length; k++) {
+    season.rounds[k].forEach(g => { left[g.home] += perGame; left[g.away] += perGame; });
+    ((season.byes || [])[k] || []).forEach(t => { left[t] += pts.bye; });
+  }
+  const rows = ladder.map((x, i) => ({ team: x.team, pos: i + 1, pts: x.pts, max: x.pts + left[x.team] }));
+  const over = r >= season.rounds.length - 1;
+  rows.forEach(t => {
+    t.race = {};
+    racesOf(universe).forEach(rc => {
+      // The last round done: the ladder is the ladder.
+      if (over) { t.race[rc.key] = t.pos <= rc.n ? 'in' : 'out'; return; }
+      const canPass = rows.filter(o => o !== t && o.max >= t.pts).length;
+      const ahead = rows.filter(o => o !== t && o.pts > t.max).length;
+      t.race[rc.key] = canPass < rc.n ? 'in' : ahead >= rc.n ? 'out' : null;
+    });
+  });
+  return { rows, roundsLeft: season.rounds.length - r - 1 };
+}
+// What changed in the races in round r, as headlines: { kind, weight, text,
+// teams }, biggest first. Teams that lock something in or drop out of it,
+// a race down to its last few, and a crowded run home.
+function raceNews(universe, season, r) {
+  if (r < 0 || r >= season.rounds.length) return [];
+  const now = raceStatus(universe, season, r);
+  const was = r > 0 ? raceStatus(universe, season, r - 1) : null;
+  const before = t => was && was.rows.find(x => x.team === t);
+  const left = now.roundsLeft;
+  const list = (teams) => teams.length === 1 ? teams[0]
+    : teams.slice(0, -1).join(', ') + ' and ' + teams[teams.length - 1];
+  const races = racesOf(universe);
+  const finalsN = races[races.length - 1].n;
+  const out = [];
+  const add = (kind, weight, text, teams) => out.push({ kind, weight, text, teams: teams || [] });
+  const newly = (key, status) => now.rows.filter(t => t.race[key] === status && !(before(t.team) && before(t.team).race[key] === status)).map(t => t.team);
+
+  // A side that locks in a better spot this round is news for that one only
+  // (top four, not top six and a finals spot too); out of the finals, not out
+  // of the top four and six as well.
+  const told = { in: new Set(), out: new Set() };
+  const fresh = (key, status) => {
+    const list = newly(key, status).filter(t => !told[status].has(t));
+    list.forEach(t => told[status].add(t));
+    return list;
+  };
+  const insOf = {}, outsOf = {};
+  races.forEach(rc => { insOf[rc.key] = fresh(rc.key, 'in'); });
+  races.slice().reverse().forEach(rc => { outsOf[rc.key] = fresh(rc.key, 'out'); });
+  races.forEach(rc => {
+    const ins = insOf[rc.key];
+    const outs = outsOf[rc.key];
+    const alive = now.rows.filter(t => t.race[rc.key] === null);
+    const spots = rc.n - now.rows.filter(t => t.race[rc.key] === 'in').length;
+    if (rc.key === 'mp') {
+      if (ins.length) add('mpClinch', left === 0 ? 125 : 118, left === 0
+        ? `${ins[0]} claim the minor premiership`
+        : `${ins[0]} clinch the minor premiership with ${left === 1 ? 'a round' : left + ' rounds'} to spare`, ins);
+      else if (left > 0 && alive.length >= 2 && alive.length <= 3 && was && was.rows.filter(t => t.race.mp === null).length > alive.length) {
+        add('mpRace', 78, alive.length === 2
+          ? `Minor premiership down to two: ${alive[0].team} and ${alive[1].team}`
+          : `Three left in the race for the minor premiership`, alive.map(t => t.team));
+      }
+      return;
+    }
+    const what = { top4: 'a top-four finish', top6: 'a top-six spot', finals: 'a finals spot' }[rc.key];
+    const whats = { top4: 'top-four finishes', top6: 'top-six spots', finals: 'finals spots' }[rc.key];
+    // Norsk Rugby is straight knockout: the top four host a quarter-final.
+    const knockout = universe.config[universe.sport].finalsSystem === 'knockout8';
+    const extra = rc.key === 'top4' ? (knockout ? ' and a home quarter-final' : ' and the double chance') : rc.key === 'top6' ? ', skipping the wildcard round' : '';
+    const base = { top4: 90, top6: 74, finals: 96 }[rc.key];
+    if (ins.length) add(rc.key + 'In', base + Math.min(10, ins.length * 2) + (left <= 3 ? 8 : 0),
+      ins.length === 1 ? `${ins[0]} lock in ${what}${extra}` : `${list(ins)} lock in ${whats}${extra}`, ins);
+    // Dropping out of the finals altogether is news; out of the top four or
+    // six only once it's late.
+    if (outs.length && (rc.key === 'finals' ? r >= 6 : left <= 3)) {
+      const lines = { finals: outs.length === 1 ? `Season over for ${outs[0]}: no finals this year` : `No finals for ${list(outs)}`,
+        top4: `${list(outs)} can no longer finish top four`, top6: `${list(outs)} now headed for the wildcard round at best` };
+      add(rc.key + 'Out', rc.key === 'finals' ? 72 : 58, lines[rc.key], outs);
+    }
+    // A crowded run home: more sides than spots, a few rounds out.
+    if (left > 0 && left <= 4 && spots > 0 && alive.length > spots && alive.length <= spots + 4) {
+      const label = rc.key === 'finals' ? `the top ${finalsN}` : rc.key === 'top4' ? 'the top four' : 'the top six';
+      add(rc.key + 'Race', (rc.key === 'finals' ? 70 : 64) + (5 - left) * 4,
+        `${alive.length} clubs, ${spots} spot${spots === 1 ? '' : 's'}: the race for ${label} with ${left === 1 ? 'one round' : left + ' rounds'} to go`,
+        alive.map(t => t.team));
+    }
+  });
+  return out.sort((a, b) => b.weight - a.weight);
+}
+
+// Every finals spot's description before it's known: '1st', 'Winner QF1',
+// 'Loser SF2', 'Higher WC winner'. For the bracket.
+function finalSlots(scfg, id) {
+  const ord = n => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
+  const W = f => 'Winner ' + f, L = f => 'Loser ' + f;
+  if (scfg.finalsSystem === 'knockout8') {
+    return { QF1: [ord(1), ord(8)], QF2: [ord(2), ord(7)], QF3: [ord(3), ord(6)], QF4: [ord(4), ord(5)],
+      SF1: [W('QF1'), W('QF4')], SF2: [W('QF2'), W('QF3')], GF: [W('SF1'), W('SF2')], '3RD': [L('SF1'), L('SF2')] }[id] || ['TBD', 'TBD'];
+  }
+  const wc = scfg.wildcard !== false;
+  return { WC1: [ord(7), ord(10)], WC2: [ord(8), ord(9)], QF1: [ord(1), ord(4)], QF2: [ord(2), ord(3)],
+    EF1: [ord(5), wc ? 'Lower WC winner' : ord(8)], EF2: [ord(6), wc ? 'Higher WC winner' : ord(7)],
+    SF1: [L('QF1'), W('EF1')], SF2: [L('QF2'), W('EF2')], PF1: [W('QF1'), W('SF2')], PF2: [W('QF2'), W('SF1')],
+    GF: [W('PF1'), W('PF2')] }[id] || ['TBD', 'TBD'];
+}
+
+// ============================================================
 // FINALS — the top-8 system, after a wildcard round in the AFL
 // ============================================================
 // Who plays in each final, from the final home-and-away ladder and the
@@ -1792,7 +1953,7 @@ function decideFinals(universe, season, nowMs) {
     scores: season.scores, seeds: formSeeds(universe, season, season.rounds.length), config: simConfig(universe), sport: universe.sport,
   }).current;
 
-  scfg.finals.forEach((stage, si) => {
+  finalsOf(universe).forEach((stage, si) => {
     stage.games.forEach(([id, time]) => {
       if (season.finals[id] && season.finals[id].score) return;
       const kickoff = finalKickoff(universe, season, si, time);
@@ -1894,7 +2055,7 @@ function attach(universe, cfg) {
 // already gone played late from then (see delayMissedKickoffs).
 function advance(universe, nowMs, opts) {
   nowMs = clockOf(universe, nowMs);
-  let changed = false;
+  let changed = shortenOffSeason(universe, nowMs);
   for (;;) {
     const season = universe.seasons[universe.seasons.length - 1];
     if (decideRounds(universe, season, nowMs)) changed = true;
@@ -1916,6 +2077,18 @@ function advance(universe, nowMs, opts) {
     changed = true;
   }
   return changed;
+}
+
+// A season planned before the off-season went from two days to one: bring
+// its next season forward a day, unless that day has already come.
+function shortenOffSeason(universe, nowMs) {
+  const season = universe.seasons[universe.seasons.length - 1];
+  if (season.test || season.offDays != null) return false;
+  const off = universe.config[universe.sport].offSeasonDays;
+  const early = season.nextDay0 - (2 - off) * DAY_MS;
+  if (off < 2 && early > nowMs) season.nextDay0 = early;
+  season.offDays = off;
+  return true;
 }
 
 // The grand final's siren has gone (on the clock, not just decided).
@@ -1983,7 +2156,7 @@ function resumeSeason(universe, nowMs) {
   const times = [];
   season.rounds.forEach(round => round.forEach(g => { if (g.kickoff > stopped) times.push(g.kickoff); }));
   let from = season.rounds.findIndex(round => round[0].kickoff > stopped);
-  scfg.finals.forEach((stage, si) => {
+  finalsOf(universe).forEach((stage, si) => {
     const first = stage.games.map(([id, time]) => (season.finals[id] ? season.finals[id].kickoff : finalKickoff(universe, season, si, time)));
     first.forEach(t => { if (t > stopped) times.push(t); });
     if (from < 0 && Math.min(...first) > stopped) from = rounds + si;
@@ -2095,7 +2268,7 @@ return {
   brisbaneMidnight, slotMs, firstDay0,
   generatePairings, assignHomeAway, assignSlots, planSeason,
   realDurationMs, gameStatusAt,
-  seasonKeyOf, timelineFor, finalTimeline, decideRounds, decideFinals, finalsMatchup, knockoutMatchup, finalMatchupFor, gameHalfTime,
+  finalsOf, setFinalTimes, raceStatus, raceNews, finalSlots, seasonKeyOf, timelineFor, finalTimeline, decideRounds, decideFinals, finalsMatchup, knockoutMatchup, finalMatchupFor, gameHalfTime,
   predictedSeason, predictedFinals, roundEndMs, roundRecap,
   withSchedule, scheduleOf, scheduleProblem, reschedule, gamesPerRound,
   ladderAt, createUniverse, attach, advance, seasonOver, startNextSeason, currentRoundIdx, roundView,

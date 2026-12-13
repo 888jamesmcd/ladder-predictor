@@ -1662,6 +1662,13 @@ input[type=number] {
 .uni-sched-bad { color: #ff8a8a; font-size: 13px; margin-bottom: 8px; }
 .uni-sched-effect { color: #c8f5c8; font-size: 13px; line-height: 1.4; margin-bottom: 8px; }
 .uni-sched-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.uni-sched-finals { border-top: 1px solid #2a2a4a; margin-top: 16px; padding-top: 12px; }
+.uni-sched-ftitle { font-weight: 800; font-size: 15px; }
+.uni-sched-fstage { border-top: 1px solid #2a2a4a; padding: 8px 0; }
+.uni-sched-fgame { display: inline-flex; align-items: center; gap: 6px; margin: 4px 14px 0 0; font-size: 13px; }
+.uni-sched-fgame span { color: #a8a8c4; min-width: 92px; }
+.uni-sched-fgame input { background: #0f1830; color: #fff; border: 1px solid #2a2a4a; border-radius: 4px; padding: 3px 6px; font: inherit; font-size: 13px; color-scheme: dark; }
+.uni-sched-fgame input:disabled { opacity: 0.45; }
 .uni-tabs .panel-toggle-btn { flex: 1; padding: 8px 14px; }
 
 .uni-stepper {
@@ -2603,6 +2610,24 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
 .rr-line .uni-streak-W, .rr-line .uni-streak-L { font-weight: 700; font-size: 12px; }
 .rr-dim { color: #8888aa; font-size: 12px; text-align: right; }
 .rr-news { padding: 6px 0 6px 10px; border-left: 3px solid #9be59b; margin: 4px 0; font-size: 13px; color: #e0e0ee; }
+.ub-wrap { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 12px; align-items: stretch; }
+.ub-col { flex: 0 0 210px; display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+.ub-stage { font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: #c8c8e0; }
+.ub-stage span { display: block; font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 11px; color: #8888aa; }
+.ub-game { display: block; width: 100%; text-align: left; background: #1d1d33; border: 1px solid #2a2a4a; border-radius: 8px; padding: 6px 8px; color: #fff; font: inherit; cursor: pointer; }
+.ub-game:hover { border-color: #4a4a7a; }
+.ub-game.ub-gf { border-color: #b8952e; background: #2a2414; }
+.ub-label { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; color: #a8a8c4; margin-bottom: 4px; }
+.ub-live { color: #ff5a5a; font-weight: 800; }
+.ub-team { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
+.ub-team .ub-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ub-team .ub-name small { color: #8888aa; margin-right: 5px; font-size: 11px; }
+.ub-team .ub-pts { font-weight: 800; min-width: 24px; text-align: right; }
+.ub-team.ub-won { font-weight: 800; }
+.ub-team.ub-lost { opacity: 0.55; }
+.ub-tbd .ub-name { color: #8888aa; font-style: italic; padding-left: 44px; }
+.ub-premier { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; color: #f2c14e; margin: 6px 0 12px; }
+.rr-news.rr-race { border-left-color: #f2c14e; font-weight: 700; }
 .mc-q-input {
   width: 46px;
   padding: 2px 4px;
@@ -13385,7 +13410,59 @@ function uniKickoffItems(universe) {
       items.push({ t, title: head, body: `${sc.name} · Round ${r + 1} recap. ${uniRecapText(rec, sport)}`, tag: `${sport}-recap-${season.n}-${r}` });
     });
   } catch (e) { console.warn('round recaps not worked out', e); }
+  try { items.push(...uniFinalsSetItems(universe, pred, from)); }
+  catch (e) { console.warn('finals alerts not worked out', e); }
   return items.sort((a, b) => a.t - b.t);
+}
+
+// "Finals set" alerts: a couple of minutes after the last home-and-away
+// siren (the finals drawn from the ladder), and after each finals day (the
+// ones its results decide), every final that has just found its sides.
+function uniFinalsSetItems(universe, pred, from) {
+  const U = window.LadderUniverse;
+  const sport = universe.sport, sc = UNI_SPORTS[sport], scfg = universe.config[sport];
+  const last = pred.rounds.length - 1;
+  if (!pred.finalLadder) return [];
+  const stages = U.finalsOf(universe);
+  const endOf = id => {
+    const f = pred.finals[id];
+    const tl = f && f.score && U.finalTimeline(universe, pred, id);
+    return tl ? f.kickoff + U.realDurationMs(tl, scfg) : Infinity;
+  };
+  const moments = [U.roundEndMs(universe, pred, last)];
+  stages.forEach(st => {
+    const ends = st.games.map(([id]) => endOf(id));
+    if (ends.every(Number.isFinite)) moments.push(Math.max(...ends));
+  });
+  const told = new Set();
+  const items = [];
+  moments.sort((a, b) => a - b).forEach((t, k) => {
+    const results = {};
+    Object.keys(pred.finals).forEach(id => {
+      const f = pred.finals[id];
+      if (f.score && endOf(id) <= t) results[id] = f.score.home > f.score.away ? { winner: f.home, loser: f.away } : { winner: f.away, loser: f.home };
+    });
+    const fresh = [];
+    stages.forEach(st => st.games.forEach(([id]) => {
+      if (told.has(id) || results[id]) return;
+      const m = U.finalMatchupFor(scfg, id, pred.finalLadder, results);
+      if (!m) return;
+      told.add(id);
+      const f = pred.finals[id];
+      fresh.push({ id, m, kickoff: f ? f.kickoff : null });
+    }));
+    if (!fresh.length || t + 120000 < from) return;
+    const gfOnly = fresh.length === 1 && fresh[0].id === 'GF';
+    const line = x => `${uniFinalLabel(x.id, sport)}: ${x.m.home} v ${x.m.away}${x.kickoff ? ` (${uniFmtDay.format(x.kickoff).split(' ')[0].replace(',', '')} ${uniTime(x.kickoff)})` : ''}`;
+    items.push({
+      t: t + 120000,
+      title: `${sc.name} Universe · Season ${pred.n} · ${gfOnly ? 'Grand Final set' : k === 0 ? 'Finals are set' : 'Finals update'}`,
+      body: gfOnly ? `${fresh[0].m.home} v ${fresh[0].m.away}${fresh[0].kickoff ? `, ${uniDay(fresh[0].kickoff)} at ${uniTime(fresh[0].kickoff)}` : ''} at ${scfg.grandFinalVenue}.`
+        : fresh.map(line).join(' · '),
+      tag: `${sport}-finals-set-${pred.n}-${k}`,
+    });
+  });
+  return items;
 }
 
 // How a league's alerts read (set per league, Kick-off alerts button row):
@@ -13518,6 +13595,11 @@ function uniRoundRecapHTML(season, r) {
       ladderBefore: rec.ladderBefore, ladderAfter: rec.ladderAfter,
     }).slice(0, 3).map(h => `<div class="rr-news">${h.text}</div>`).join('');
   } catch (e) { news = ''; }
+  // The races for the minor premiership, top four and finals: first, up to two.
+  let races = '';
+  try { races = U.raceNews(uniState, season, r).slice(0, 2).map(n => `<div class="rr-news rr-race">${n.text}</div>`).join(''); }
+  catch (e) { races = ''; }
+  news = races + news;
   const sect = (title, body) => body ? `<div class="rr-sect">${title}</div>${body}` : '';
   return `<div class="uni-rec rr">
     <div class="uni-rec-title">Round ${rec.round} recap</div>
@@ -13618,7 +13700,7 @@ function uniCountdown(ms) {
 }
 
 function uniSeason() { return uniState && uniState.seasons[uniState.seasons.length - 1]; }
-function uniStages() { return uniScfg().finals; }
+function uniStages() { return window.LadderUniverse.finalsOf(uniState); }
 function uniPageCount(season) { return season.rounds.length + uniStages().length; }
 function uniPageLabel(season, page) {
   return page < season.rounds.length ? 'Round ' + (page + 1) : UNI_FINALS_NAMES[uniStages()[page - season.rounds.length].stage];
@@ -13655,11 +13737,33 @@ function uniGames(season, page, now) {
     const tl = f ? U.finalTimeline(uniState, season, id) : null;
     const st = tl ? U.gameStatusAt(tl, kickoff, now, scfg)
       : { status: 'upcoming', startsInMs: Math.max(0, kickoff - now) };
+    // Not drawn yet: who's in it, once the ladder is final and the finals
+    // feeding it are over.
+    const m = f || uniFinalDrawn(season, id, now);
     return Object.assign({
-      key: id, finalId: id, home: f ? f.home : null, away: f ? f.away : null, kickoff, tl,
-      venue: f ? (f.venue || uniCfg().venue(f.home)) : '', tag: uniFinalLabel(id), prime: false,
+      key: id, finalId: id, home: m ? m.home : null, away: m ? m.away : null, kickoff, tl,
+      venue: f ? (f.venue || uniCfg().venue(f.home)) : m ? (id === 'GF' ? scfg.grandFinalVenue : uniCfg().venue(m.home)) : '',
+      tag: uniFinalLabel(id), prime: false,
     }, st);
   });
+}
+
+// A final's matchup ahead of its kick-off: from the final ladder (once the
+// last round is over) and the finals already finished by now. Null while
+// it still depends on a game not yet played or still going.
+function uniFinalDrawn(season, id, now) {
+  const U = window.LadderUniverse;
+  const last = season.rounds.length - 1;
+  if (!season.finalLadder || !uniRoundOver(season, last, now)) return null;
+  const results = {};
+  Object.keys(season.finals).forEach(k => {
+    const f = season.finals[k];
+    if (!f.score) return;
+    const tl = U.finalTimeline(uniState, season, k);
+    if (!tl || U.gameStatusAt(tl, f.kickoff, now, uniScfg()).status !== 'final') return;
+    results[k] = f.score.home > f.score.away ? { winner: f.home, loser: f.away } : { winner: f.away, loser: f.home };
+  });
+  try { return U.finalMatchupFor(uniScfg(), id, season.finalLadder, results); } catch (e) { return null; }
 }
 
 // ---------- show / tick ----------
@@ -13763,10 +13867,15 @@ function uniTogglePause(act) {
 // already under way keep theirs, everything from the next round moves (see
 // LadderUniverse.reschedule).
 let uniSchedDraft = null;      // [[ 'HH:MM', ... ] per day] while the editor is open
+let uniFinalDraft = null;      // { id: 'HH:MM' } finals times while the editor is open
+let uniFinalMsg = '';
 function uniOpenSchedule() {
   if (!uniState) return;
   closeMatchCentre();
   uniSchedDraft = window.LadderUniverse.scheduleOf(uniState).slots.map(d => d.slice());
+  uniFinalDraft = {};
+  window.LadderUniverse.finalsOf(uniState).forEach(st => st.games.forEach(([id, t]) => { uniFinalDraft[id] = t; }));
+  uniFinalMsg = '';
   const overlay = document.createElement('div');
   overlay.id = 'mc-overlay';
   overlay.className = 'mc-overlay';
@@ -13779,6 +13888,7 @@ function uniOpenSchedule() {
 }
 function uniCloseSchedule() {
   uniSchedDraft = null;
+  uniFinalDraft = null;
   closeMatchCentre();
 }
 // "13:00" -> "1:00pm"
@@ -13804,7 +13914,7 @@ function uniRenderSchedule() {
       const res = U.reschedule(copy, uniSchedDraft, uniRealNow());
       const season = copy.seasons[copy.seasons.length - 1], was = uniSeason();
       const gfAt = (u, s) => {
-        const si = base.finals.length - 1, gf = base.finals[si].games.find(x => x[0] === 'GF');
+        const fin = U.finalsOf(u), si = fin.length - 1, gf = fin[si].games.find(x => x[0] === 'GF');
         return s.finals.GF ? s.finals.GF.kickoff : U.finalKickoff(u, s, si, gf[1]);
       };
       effect = res.from == null
@@ -13834,9 +13944,49 @@ function uniRenderSchedule() {
       <button type="button" class="uni-ctl uni-ctl-go" data-sched="save"${problem || current ? ' disabled' : ''}>Save</button>
       ${usual ? '' : '<button type="button" class="uni-ctl" data-sched="usual">Back to the usual times</button>'}
       <button type="button" class="uni-ctl" data-sched="close">Cancel</button>
-    </div>`;
+    </div>
+    ${uniFinalsTimesHTML()}`;
   panel.querySelectorAll('[data-sched]').forEach(b => b.addEventListener('click', () => uniScheduleAct(b)));
+  panel.querySelectorAll('[data-final]').forEach(inp => inp.addEventListener('change', () => {
+    if (inp.value) uniFinalDraft[inp.dataset.final] = inp.value.slice(0, 5);
+    uniFinalMsg = '';
+    uniRenderSchedule();
+  }));
 }
+// The finals' kick-off times, one box per final. A final already played
+// (or under way) keeps its time.
+function uniFinalsTimesHTML() {
+  const U = window.LadderUniverse;
+  const season = uniSeason();
+  const now = uniRealNow();
+  const current = {};
+  U.finalsOf(uniState).forEach(st => st.games.forEach(([id, t]) => { current[id] = t; }));
+  const changed = Object.keys(uniFinalDraft).some(id => uniFinalDraft[id] !== current[id]);
+  const usual = {};
+  uniScfg().finals.forEach(st => st.games.forEach(([id, t]) => { usual[id] = t; }));
+  const isUsual = Object.keys(usual).every(id => uniFinalDraft[id] === usual[id]);
+  const stages = uniScfg().finals.map((st, si) => {
+    const games = st.games.map(([id]) => {
+      const f = season.finals[id];
+      const played = !!(f && f.score);
+      return `<label class="uni-sched-fgame"><span>${uniFinalLabel(id)}</span>
+        <input type="time" step="300" data-final="${id}" value="${uniFinalDraft[id]}"${played ? ' disabled title="Already played"' : ''}></label>`;
+    }).join('');
+    return `<div class="uni-sched-fstage"><div class="uni-sched-dhead"><span>${UNI_FINALS_NAMES[st.stage]}</span>
+      <span style="font-weight:400;font-size:12px;color:#8888aa">${uniDay(U.finalsStageStart(uniState, season, si))}</span></div>${games}</div>`;
+  }).join('');
+  return `<div class="uni-sched-finals">
+    <div class="uni-sched-ftitle">Finals</div>
+    <p class="uni-sched-help">Each final's kick-off time, Brisbane time. Finals already played keep theirs; the rest, and every season after, use these.</p>
+    ${stages}
+    ${uniFinalMsg ? `<div class="uni-sched-bad">${uniFinalMsg}</div>` : ''}
+    <div class="uni-sched-btns">
+      <button type="button" class="uni-ctl uni-ctl-go" data-sched="save-finals"${changed ? '' : ' disabled'}>Save finals times</button>
+      ${isUsual ? '' : '<button type="button" class="uni-ctl" data-sched="usual-finals">Back to the usual finals times</button>'}
+    </div>
+  </div>`;
+}
+
 // A sensible next time for a day: 2.5 hours after its last game.
 function uniSchedNext(day) {
   if (!day.length) return '13:00';
@@ -13848,6 +13998,28 @@ function uniScheduleAct(b) {
   const act = b.dataset.sched, d = Number(b.dataset.day);
   const base = window.LadderUniverse.baseScheduleOf(uniState);
   if (act === 'close') return uniCloseSchedule();
+  if (act === 'usual-finals') {
+    uniScfg().finals.forEach(st => st.games.forEach(([id, t]) => {
+      const f = uniSeason().finals[id];
+      if (!(f && f.score)) uniFinalDraft[id] = t;
+    }));
+    uniFinalMsg = '';
+    return uniRenderSchedule();
+  }
+  if (act === 'save-finals') {
+    const season = uniSeason();
+    const times = {};
+    Object.keys(uniFinalDraft).forEach(id => { const f = season.finals[id]; if (!(f && f.score)) times[id] = uniFinalDraft[id]; });
+    const err = window.LadderUniverse.setFinalTimes(uniState, times, uniRealNow());
+    if (err) { uniFinalMsg = err; return uniRenderSchedule(); }
+    uniSave();
+    uniCloseSchedule();
+    uniPage = null;
+    uniPageManual = false;
+    uniSig = '';
+    uniRender();
+    return;
+  }
   if (act === 'add') {
     const inp = document.querySelector(`[data-sched-input="${d}"]`);
     const t = inp && inp.value ? inp.value.slice(0, 5) : '';
@@ -13995,6 +14167,7 @@ function uniScreenHTML(season, games, now) {
       <button type="button" class="panel-toggle-btn uni-tab-live${uniView === 'live' ? ' active' : ''}" data-act="view" data-view="live"><span class="uni-live-dot"></span>Live</button>
       <button type="button" class="panel-toggle-btn${uniView === 'games' ? ' active' : ''}" data-act="view" data-view="games">Games</button>
       <button type="button" class="panel-toggle-btn${uniView === 'ladder' ? ' active' : ''}" data-act="view" data-view="ladder">Ladder</button>
+      <button type="button" class="panel-toggle-btn${uniView === 'bracket' ? ' active' : ''}" data-act="view" data-view="bracket">Finals</button>
       <button type="button" class="panel-toggle-btn${uniView === 'talent' ? ' active' : ''}" data-act="view" data-view="talent">Teams</button>
       <button type="button" class="panel-toggle-btn${uniView === 'records' ? ' active' : ''}" data-act="view" data-view="records">Records</button>
     </div>`;
@@ -14007,6 +14180,9 @@ function uniScreenHTML(season, games, now) {
   }
   if (uniView === 'talent') {
     return `<div class="uni-wrap">${head}<div data-talent-view></div></div>`;
+  }
+  if (uniView === 'bracket') {
+    return `<div class="uni-wrap">${head}<div data-bracket></div></div>`;
   }
   if (uniView === 'live') {
     return `<div class="uni-wrap">${head}<div data-live></div></div>`;
@@ -14107,6 +14283,7 @@ function uniUpdate(root, season, games, now) {
   if (uniView === 'ladder') { uniRenderLadder(root, season, now); return; }
   if (uniView === 'records') { uniRenderRecords(root, now); return; }
   if (uniView === 'talent') { uniRenderTalent(root, season, now); return; }
+  if (uniView === 'bracket') { uniRenderBracket(root, season, now); return; }
 
   // Before a game: where each side sits. The ladder as it stands (finished
   // games only); in Round 1, before there is one, the pre-season rankings;
@@ -14191,6 +14368,58 @@ function uniStreak(season, team, now) {
   let n = 0;
   for (let i = form.length - 1; i >= 0 && form[i].res === last; i--) n++;
   return last + n;
+}
+
+// ---------- finals bracket ----------
+// Every finals week side by side: who's in each final (or where they'll come
+// from: '1st', 'Winner QF1'), then its time, the score once it's over, or
+// LIVE while it's on. A tap opens that finals day on the Games tab.
+function uniRenderBracket(root, season, now) {
+  const box = root.querySelector('[data-bracket]');
+  if (!box) return;
+  const U = window.LadderUniverse;
+  const scfg = uniScfg();
+  const pages = uniStages().map((st, si) => ({ st, page: season.rounds.length + si, games: uniGames(season, season.rounds.length + si, now) }));
+  const sig = season.n + '|' + pages.map(p => p.games.map(g => g.key + (g.home || '') + (g.away || '') + g.status + g.kickoff).join(',')).join('/');
+  if (box.dataset.sig === sig && box.innerHTML) return;
+  box.dataset.sig = sig;
+  const side = (g, which, slot) => {
+    const team = g[which];
+    const f = season.finals[g.finalId];
+    const done = g.status === 'final' && f && f.score;
+    const pts = done ? f.score[which] : null;
+    const won = done && pts > f.score[which === 'home' ? 'away' : 'home'];
+    if (!team) return `<div class="ub-team ub-tbd"><span class="ub-name">${slot}</span></div>`;
+    const cfg = uniTeamCfg(team);
+    const pos = season.finalLadder ? season.finalLadder.indexOf(team) + 1 : 0;
+    return `<div class="ub-team${done ? (won ? ' ub-won' : ' ub-lost') : ''}">
+      <span class="uni-crest uni-crest-xs"><img src="${cfg.logo}" alt=""></span>
+      <span class="ub-name">${pos ? `<small>${pos}</small>` : ''}${team}</span>
+      <span class="ub-pts">${pts != null ? pts : ''}</span></div>`;
+  };
+  const cols = pages.map(({ st, page, games }) => {
+    const cards = games.map(g => {
+      const slots = U.finalSlots(scfg, g.finalId);
+      const when = g.status === 'final' ? 'Full time'
+        : g.status === 'live' || g.status === 'break' ? '<span class="ub-live">LIVE</span>'
+        : uniTime(g.kickoff);
+      return `<button type="button" class="ub-game${g.finalId === 'GF' ? ' ub-gf' : ''}" data-act="bracket-go" data-page="${page}">
+        <div class="ub-label">${uniFinalLabel(g.finalId)}<span>${when}</span></div>
+        ${side(g, 'home', slots[0])}${side(g, 'away', slots[1])}
+      </button>`;
+    }).join('');
+    return `<div class="ub-col"><div class="ub-stage">${UNI_FINALS_NAMES[st.stage]}<span>${uniDay(U.finalsStageStart(uniState, season, page - season.rounds.length))}</span></div>${cards}</div>`;
+  }).join('');
+  const champ = season.finals.GF && season.finals.GF.score && pages[pages.length - 1].games.find(g => g.finalId === 'GF' && g.status === 'final');
+  const gf = season.finals.GF;
+  const premier = champ ? (gf.score.home > gf.score.away ? gf.home : gf.away) : null;
+  box.innerHTML = `${premier ? `<div class="ub-premier"><span class="uni-crest uni-crest-xs"><img src="${uniTeamCfg(premier).logo}" alt=""></span>${premier} are Season ${season.n} premiers</div>` : ''}
+    ${season.finalLadder ? '' : '<p class="uni-muted">The finals fill in once the home-and-away season is over. Until then, each spot shows where its sides will come from.</p>'}
+    <div class="ub-wrap">${cols}</div>`;
+  box.querySelectorAll('[data-act="bracket-go"]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    uniView = 'games'; uniPage = Number(b.dataset.page); uniPageManual = true; uniSig = ''; uniRender();
+  }));
 }
 
 function uniRenderLadder(root, season, now) {
@@ -14794,15 +15023,13 @@ function uniPaperHeadline(season, r, rec, heads, sport, u) {
   const top4 = ladder.slice(0, 4);
   if (r >= 4 && top4[0].pts - top4[3].pts <= winPts) add('logjam', 62, [`Logjam at the top`, `Four-way fight for top spot`, `Nothing separates the top four`]);
 
-  // The run home.
-  if (left >= 0 && L.pts - L2.pts > left * winPts && left < total - 1) add('clinch', left === 0 ? 120 : 110, left === 0 && rec.leader.changed
-    ? [`${L.team} snatch the minor premiership on the final day`, `Final-day twist hands ${L.team} top spot`]
-    : [`${L.team} clinch the minor premiership`, `${L.team} wrap up top spot`]);
-  if (left <= 4 && left > 0) {
-    const cutPts = ladder[cut - 1].pts;
-    const inRace = ladder.slice(cut).filter(x => cutPts - x.pts <= winPts).length;
-    if (inRace >= 2) add('race', 66 + (5 - left) * 4, [`Finals race goes down to the wire`, `${inRace} clubs chase the last finals spot`, `${left === 1 ? 'One round' : left + ' rounds'} left and the top ${cut} still open`]);
-  }
+  // The run home: the minor premiership, the top four (and six), the
+  // finals spots, locked in or gone (see LadderUniverse.raceNews).
+  U.raceNews(u, season, r).forEach(n => {
+    const lines = n.kind === 'mpClinch' && left === 0 && rec.leader.changed
+      ? [`${L.team} snatch the minor premiership on the final day`, `Final-day twist hands ${L.team} top spot`] : [n.text];
+    add(n.kind, n.weight, lines);
+  });
   if (rec.ladderBefore) {
     const before = rec.ladderBefore;
     const into = ladder.slice(0, cut).filter(x => before.indexOf(x.team) >= cut).map(x => x.team);
@@ -15271,6 +15498,10 @@ function uniWire(root) {
     else if (act === 'team-save') uniSaveClubEdit(b.dataset.team, b.closest('.uni-tedit-form'));
     else if (act === 'offseason-all') { uniOffseasonAll = !uniOffseasonAll; uniRender(); }
     else if (act === 'view') { uniView = b.dataset.view; uniRender(); }
+    else if (act === 'bracket-go') {
+      // A final in the bracket: its finals day on the Games tab.
+      uniView = 'games'; uniPage = Number(b.dataset.page); uniPageManual = true; uniSig = ''; uniRender();
+    }
     else if (act === 'sport') uniSwitchSport(b.dataset.sportKey);
     else if (act === 'rectab') { uniRecTab = b.dataset.tab; uniRender(); }
     else if (act === 'recseasontab') { uniRecSeasonTab = b.dataset.tab; uniRender(); }
@@ -15452,7 +15683,7 @@ function uniOpenTeam(team, n) {
     } else if (st === 'live') {
       res = '<span class="ut-res ut-live">LIVE</span>';
     } else {
-      const day = uniFmtDay.format(x.kickoff).split(' ')[0].slice(0, 3);
+      const day = uniFmtDay.format(x.kickoff).split(' ')[0].replace(',', '').slice(0, 3);
       sc = `<span class="ut-when">${day} ${uniTime(x.kickoff)}</span>`;
     }
     const tap = current && st !== 'upcoming';

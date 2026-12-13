@@ -1870,16 +1870,22 @@ function buildHeadlines(opts) {
 
       // How the game went: how often the lead changed hands, and whether the
       // winner only got in front for good late on.
-      let leadChanges = 0, lastSide = 0, tookLead = 0;
+      // Also the biggest lead the winner had before the loser got in front:
+      // a side that blew a big lead and won it back didn't steal anything.
+      let leadChanges = 0, lastSide = 0, tookLead = 0, wMax = 0, blown = 0;
       tl.steps.forEach(step => {
         const m = step.home - step.away;
         const side = m > 0 ? 1 : m < 0 ? -1 : 0;
         if (side && lastSide && side !== lastSide) leadChanges++;
+        const wLead = homeWon ? m : -m;
+        if (wLead > wMax) wMax = wLead;
+        if (wLead < 0 && wMax > blown) blown = wMax;
         if (side) {
           if (side === (homeWon ? 1 : -1) && lastSide !== side) tookLead = step.t;
           lastSide = side;
         }
       });
+      const blewIt = !!th.lateHold && blown >= th.lateHold.drop;
       const total = ws + ls;
       const level = total <= th.lowTotal ? 'low' : total >= th.highTotal ? 'high' : 'mid';
       const close = margin <= th.close;
@@ -1887,7 +1893,7 @@ function buildHeadlines(opts) {
       // Only got in front for good in the last quarter (AFL) or the last
       // quarter-hour (NRL), in a tight one: they stole it late.
       const lateFrom = sport === 'afl' ? tl.periods[tl.periods.length - 1].start : 0.8;
-      const late = !golden && tookLead >= lateFrom && margin <= th.close && deficit < th.comeback;
+      const late = !golden && !blewIt && tookLead >= lateFrom && margin <= th.close && deficit < th.comeback;
       const loserRun = streaks[loser] && streaks[loser].type === 'L' ? streaks[loser].count : 0;
       if (late) {
         cands.push({ kind: 'lateSteal', weight: 96, text: pickVariant(rng, [
@@ -1898,7 +1904,15 @@ function buildHeadlines(opts) {
           winner + ' leave it late to beat ' + loser + ' ' + ws + '–' + ls,
         ], used, 'late') });
       }
-      if (close && !late && leadChanges >= th.seesaw) {
+      if (blewIt && !golden && close && blown >= th.comeback) {
+        cands.push({ kind: 'blownLead', weight: 95, text: pickVariant(rng, [
+          winner + ' let ' + articleFor(blown) + ' ' + blown + '-point lead slip but recover to beat ' + loser,
+          winner + ' survive ' + articleFor(blown) + ' ' + blown + '-point ' + loser + ' fightback to win by ' + margin,
+          possessive(loser) + ' fightback from ' + blown + ' down falls short against ' + winner,
+          winner + ' blow ' + articleFor(blown) + ' ' + blown + '-point lead, then win it back against ' + loser,
+        ], used, 'blown') });
+      }
+      if (close && !late && !blewIt && leadChanges >= th.seesaw) {
         cands.push({ kind: 'seesaw', weight: 82 + leadChanges, text: pickVariant(rng, level === 'low' ? [
           winner + ' edge ' + loser + ' in a tight, see-sawing affair',
           winner + ' win a gripping arm-wrestle with ' + loser + ', ' + ws + '–' + ls,
@@ -2012,6 +2026,15 @@ function buildHeadlines(opts) {
             winner + ' smash favourites ' + loser + ' by ' + margin,
             'Underdogs ' + winner + ' thump ' + loser + ' ' + score,
             winner + ' tear favourites ' + loser + ' apart, ' + score,
+          ];
+        } else if (blewIt && close) {
+          tag = 'mcBlown';
+          variants = [
+            winner + ' let ' + articleFor(blown) + ' ' + blown + '-point lead slip but recover to beat ' + loser,
+            winner + ' survive ' + articleFor(blown) + ' ' + blown + '-point ' + loser + ' fightback to win by ' + margin,
+            possessive(loser) + ' fightback from ' + blown + ' down falls short against ' + winner,
+            winner + ' blow ' + articleFor(blown) + ' ' + blown + '-point lead, then win it back against ' + loser,
+            winner + ' regain the lead to see off ' + loser + ' after a ' + blown + '-point lead vanished',
           ];
         } else if (upset && late) {
           tag = 'mcUpsetLate';
