@@ -238,7 +238,7 @@ function inningsTotals(inn, allotted) {
 }
 function scoreText(t) {
   if (!t || !t.started) return '–';
-  return `${t.runs}${t.allOut ? '' : '/' + t.wkts}${t.dec ? 'd' : ''}`;
+  return `${t.allOut ? '' : t.wkts + '/'}${t.runs}${t.dec ? 'd' : ''}`;
 }
 
 // Bowlers for an innings: the saved list, or the bowling XI's last five (not
@@ -1239,12 +1239,27 @@ function modalHTML() {
       `<option value="no"${cur === 'no' ? ' selected' : ''}>not out</option>` +
       outOpts.map(p => `<option value="${esc(p)}"${cur === p ? ' selected' : ''}>b: ${esc(p)}</option>`).join('') +
       `<option value="ro"${cur === 'ro' ? ' selected' : ''}>run out</option>`;
+    // Once out, the app's pick of how (caught, bowled, lbw...) and the
+    // fielder can be changed: the pencil opens a line under the batter.
+    const out = BOWLER_CREDIT.has(r.how) || r.how === 'ro';
+    const editing = out && ed.howEdit === `${i}-${k}`;
+    const kind = r.how === 'c' && r.f && r.f === r.bw ? 'cb' : r.how;
+    const fielders = xiOf(bowlSide, comp);
+    const det = !editing ? '' : `<div class="sc-bdet">
+      ${r.how === 'ro' ? '' : `<label>How <select class="sc-box" data-f="howkind" data-k="${k}" data-fid="b${i}-${k}-hk">${
+        [['c', 'caught'], ['cb', 'caught & bowled'], ['b', 'bowled'], ['lbw', 'lbw'], ['st', 'stumped'], ['hw', 'hit wicket']]
+          .map(([v, l]) => `<option value="${v}"${kind === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`}
+      ${kind === 'c' || kind === 'st' || kind === 'ro' ? `<label>${kind === 'ro' ? 'Fielder' : kind === 'st' ? 'Keeper' : 'Caught by'} <select class="sc-box" data-f="fielder" data-k="${k}" data-fid="b${i}-${k}-fd">${
+        (kind === 'ro' ? '<option value="">—</option>' : '') +
+        fielders.map(p => `<option value="${esc(p)}"${r.f === p ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>` : ''}
+      <button class="sc-text" data-act="how-done">Done</button>
+    </div>`;
     return `<div class="sc-brow${r.how === '' ? ' yet' : ''}">
-      <span class="sc-name">${esc(r.p || '—')}</span>
+      <span class="sc-name">${esc(r.p || '—')}${out && !editing ? `<button class="sc-mini" data-act="how-edit" data-v="${i}-${k}" title="Change how out">✎</button>` : ''}</span>
       <label class="sc-how sc-box"><span>${esc(dismissal(r))}</span><select data-f="out" data-k="${k}" data-fid="b${i}-${k}-o" aria-label="How ${esc(r.p)} got out">${opts}</select></label>
       <span class="sc-runs"><input class="sc-box" data-f="bat" data-k="${k}" data-x="r" data-fid="b${i}-${k}-r" value="${esc(r.r)}" inputmode="numeric" enterkeyhint="next" aria-label="Runs">${notOut && r.r !== '' ? '<i>*</i>' : ''}</span>
       <span class="sc-balls"><input class="sc-box" data-f="bat" data-k="${k}" data-x="b" data-fid="b${i}-${k}-b" value="${esc(r.b)}" inputmode="numeric" enterkeyhint="next" aria-label="Balls"></span>
-    </div>`;
+    </div>${det}`;
   }).join('');
 
   const ex = tot.ex;
@@ -1335,6 +1350,15 @@ function onInputModal(t) {
     if (v === 'no' || v === '') { row.how = v; row.bw = ''; row.f = ''; }
     else if (v === 'ro') { row.how = 'ro'; row.bw = ''; row.f = fielderFor(seeded(`${ed.inn}|${row.p}|ro`), side, ed.comp, ''); }
     else { const d = autoDismissal(row, v, side, ed.comp, ed.inn); row.how = d.how; row.f = d.f; row.bw = v; }
+  } else if (f === 'howkind') {
+    const row = inn.bat[+t.dataset.k];
+    const side = edBowlSide();
+    if (v === 'cb') { row.how = 'c'; row.f = row.bw; }
+    else if (v === 'c') { row.how = 'c'; if (!row.f || row.f === row.bw) row.f = fielderFor(seeded(`${ed.inn}|${row.p}|c`), side, ed.comp, row.bw); }
+    else if (v === 'st') { row.how = 'st'; row.f = keeperOf(side, ed.comp) || row.f || fielderFor(seeded(`${ed.inn}|${row.p}|st`), side, ed.comp, row.bw); }
+    else { row.how = v; row.f = ''; }
+  } else if (f === 'fielder') {
+    inn.bat[+t.dataset.k].f = v;
   } else if (f === 'ex') {
     inn.ex[t.dataset.x] = v.replace(/[^\d]/g, '');
   } else if (f === 'ov') {
@@ -1483,6 +1507,8 @@ function onClick(e) {
     case 'inn': goInnings(+v, false); drawModal(); break;
     case 'ed-settings': ed.settings = !ed.settings; drawModal(); break;
     case 'inn-next': ed.advanced[ed.inn] = true; goInnings(ed.inn + 1, true); drawModal(); break;
+    case 'how-edit': ed.howEdit = v; drawModal(); break;
+    case 'how-done': ed.howEdit = null; drawModal(); break;
     case 'bowl-auto': delete edInn().bm[b.dataset.p]; ed.dirty = true; drawModal(); break;
     case 'bowl-remove': {
       const inn = edInn();
@@ -1672,6 +1698,10 @@ body.ck-modal-open { overflow:hidden; }
 .sc-wrow > span:last-child input.sc-box { font-weight:800; }
 .sc-mini { background:none; border:0; color:#6f6f96; cursor:pointer; font-size:12px; padding:0 4px; margin-left:4px; }
 .sc-mini:hover { color:#fff; }
+.sc-bdet { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; padding:8px 6px 10px; border-bottom:1px solid #1f2747; background:#11173a; font-size:13px; color:var(--ck-dim); }
+.sc-bdet label { display:flex; align-items:center; gap:6px; }
+.sc-bdet select { background:#0b1030; color:#fff; border:1px solid #2a3462; border-radius:6px; padding:4px 6px; font:inherit; }
+.sc-bdet .sc-text { margin-left:auto; }
 .sc-mini.x { opacity:0; }
 .sc-wrow:hover .sc-mini.x { opacity:1; }
 .sc-exin { display:flex; gap:10px; flex-wrap:wrap; font-size:12px; }

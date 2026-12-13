@@ -1332,7 +1332,7 @@ function defaultPage(season, t) {
   return ROUNDS;
 }
 function oppOf(g, c) { return c === g.home ? g.away : g.home; }
-function scoreTxt(s) { return s ? `${s.runs}${s.allOut ? '' : '/' + s.wkts}` : ''; }
+function scoreTxt(s) { return s ? `${s.allOut ? '' : s.wkts + '/'}${s.runs}` : ''; }
 
 // One line on where a game is.
 function statusOf(g, st, x) {
@@ -1500,7 +1500,7 @@ function inningsBody(s, inn, batName, bowlName, live, upto, stillToBat) {
         <span class="cku-x">${b.f4}</span><span class="cku-x">${b.f6}</span><span class="cku-x">${b.b ? (b.r * 100 / b.b).toFixed(1) : '–'}</span></div>`;
     }).join('');
     const yet = s.bat.filter(b => !b.in).map(b => esc(b.p));
-    const fow = s.fow.map(f => `${f.runs}-${f.w} (${esc(f.p)}, ${ov(f.over)})`).join(', ');
+    const fow = s.fow.map(f => `${f.w}-${f.runs} (${esc(f.p)}, ${ov(f.over)})`).join(', ');
     const bowl = s.bowl.map(b => `<div class="sc-wrow cku-wrow${live && b.p === s.bowler ? ' crease' : ''}"><span class="sc-name">${esc(b.p)}${live && b.p === s.bowler ? ' <i class="cku-strike">●</i>' : ''}</span>
       <span>${ov(b.balls)}</span><span>${b.m}</span><span>${b.r}</span><span class="w"><b>${b.w}</b></span><span class="cku-x">${b.balls ? (b.r * 6 / b.balls).toFixed(2) : '–'}</span></div>`).join('');
     const thisOver = live ? overSoFar(inn, upto) : [];
@@ -1602,7 +1602,7 @@ function testInfo(c, x) {
 // "445 & 120/2d"
 function testScores(g, st, c) {
   if (!g || g.slim || !st.inn) return '';
-  return st.inn.map((s, j) => (s && g.inn[j].team === c ? `${s.runs}${s.allOut ? '' : '/' + s.wkts}${g.inn[j].dec && s.done ? 'd' : ''}` : null)).filter(Boolean).join(' & ');
+  return st.inn.map((s, j) => (s && g.inn[j].team === c ? `${s.allOut ? '' : s.wkts + '/'}${s.runs}${g.inn[j].dec && s.done ? 'd' : ''}` : null)).filter(Boolean).join(' & ');
 }
 function testLead(g, st) {
   const k = st.cur;
@@ -1612,7 +1612,7 @@ function testLead(g, st) {
   const nm = c => nation(c).name;
   if (k === 3) { const need = tot(other) - tot(bat) + 1; return `${nm(bat)} need ${need} to win`; }
   const d = tot(bat) - tot(other);
-  if (k === 0) return `${nm(bat)} ${st.inn[0].runs}/${st.inn[0].wkts}`;
+  if (k === 0) return `${nm(bat)} ${st.inn[0].wkts}/${st.inn[0].runs}`;
   return d > 0 ? `${nm(bat)} lead by ${d}` : d < 0 ? `${nm(bat)} trail by ${-d}` : 'Scores level';
 }
 function testStatus(i) {

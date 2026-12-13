@@ -71,6 +71,25 @@ const UNIVERSE_CONFIG = {
     // off-season a side has consistencyShift chance of moving one step.
     consistencyWeights: { volatile: 1, streaky: 2, balanced: 4, steady: 2, ruthless: 1 },
     consistencyShift: 0.2,
+    // Form inside a season (see formSeeds): every side starts on its seeded
+    // strength, then drifts. `arc` is the spread of a season-long trend (a
+    // side that builds into the year, or fades out of it), in rating points
+    // by the last round; on top of that a round-to-round wobble of `step`
+    // that keeps `keep` of itself each round (injuries, a hot patch). So the
+    // ladder keeps moving as the year goes on instead of settling by Round 6.
+    form: { arc: 10, step: 3, keep: 0.85 },
+  },
+  // How a game unfolds on the worm (see steadyTimeline). Momentum is tamed to
+  // `flowScale` of the predictor's, and a game where the winner built a big
+  // lead (`peak`) and then bled `drop` or more of it back is re-dealt, bar
+  // `keep` of them: 30-0 turning into 30-18 is a once-in-a-while story, not
+  // a weekly one. Only games kicking off from `from` on, so a game already
+  // watched never plays out differently.
+  flow: {
+    from: Date.UTC(2026, 11, 13, 5, 0),
+    afl:   { flowScale: 0.7, peak: 36, drop: 24, keep: 0.15 },
+    nrl:   { flowScale: 0.7, peak: 18, drop: 12, keep: 0.15 },
+    rugby: { flowScale: 0.7, peak: 18, drop: 12, keep: 0.15 },
   },
   afl: {
     rounds: 24,
@@ -106,7 +125,11 @@ const UNIVERSE_CONFIG = {
     // eight Real world seasons: a side's average 84 -> 80, average margin
     // 26 -> 29, games within two goals 30% -> 26%, both sides 100+ 4.8% ->
     // 1.4%, the higher-rated side winning 75% -> 79%.
-    sim: { W: 0.80, SWING: 10, AVG: 76, TEMPO: 12 },
+    // December 2026, again (top sides beating bottom ones by too little:
+    // 4th v 17th by 20): W 0.95 with SWING 8.5. Top four v bottom three now
+    // averages about 52 (was 42), and one in six of those games is inside
+    // four goals (was one in four). A side's average score doesn't move.
+    sim: { W: 0.95, SWING: 8.5, AVG: 76, TEMPO: 12 },
     maxGameMins: 4 * 35 + 18,  // the longest a game can run, breaks included
     // Four points a win, two a draw; level on points goes to percentage.
     ladder: { win: 4, draw: 2, bye: 0, sortBy: 'pct' },
@@ -174,7 +197,10 @@ const UNIVERSE_CONFIG = {
     // against a real minor premier's 10-15) and SWING 5 against the
     // predictor's 6.5: closely rated sides average an 8-point game.
     // AVG 19.5 against the predictor's 21: about 21 a side, 42 a game.
-    sim: { W: 0.32, SWING: 5, AVG: 19.5 },
+    // December 2026 retune, as the AFL's: W 0.36 with SWING 4.5. Top four v
+    // bottom three averages about 21 (was 16), one in eight inside a
+    // converted try (was one in five).
+    sim: { W: 0.36, SWING: 4.5, AVG: 19.5 },
     maxGameMins: 40 + 5 + 40 + 10,
     // Two points a win, one a draw, two for the bye; then points differential.
     ladder: { win: 2, draw: 1, bye: 2, sortBy: 'diff' },
@@ -221,6 +247,9 @@ const UNIVERSE_CONFIG = {
     // time (win or lose; nobody gets it when it's level at the break); then
     // points difference.
     ladder: { win: 4, draw: 2, bye: 0, sortBy: 'diff', bonus: { halfTimeLead: 1 } },
+    // As the AFL's and NRL's: the gap between top and bottom shows more
+    // (predictor: W 0.34, SWING 7.5).
+    sim: { W: 0.40, SWING: 6.5 },
     wildcard: false,
     // Straight knockout for the top eight: quarter-finals 1v8, 2v7, 3v6, 4v5;
     // semi-finals W-QF1 v W-QF4 and W-QF2 v W-QF3; then the third-place
@@ -1392,14 +1421,62 @@ function asEngineSeason(universe, season) {
   };
 }
 
+// The config a game's worm is dealt with: the predictor's, with momentum
+// toned down (see UNIVERSE_CONFIG.flow). Cached per sport.
+const flowConfigs = {};
+function flowConfig(universe) {
+  const fc = universe.config.flow && universe.config.flow[universe.sport];
+  if (!fc) return LS.SIM_CONFIG;
+  if (!flowConfigs[universe.sport]) {
+    const base = LS.SIM_CONFIG.progression[universe.sport];
+    flowConfigs[universe.sport] = Object.assign({}, LS.SIM_CONFIG, {
+      progression: Object.assign({}, LS.SIM_CONFIG.progression, {
+        [universe.sport]: Object.assign({}, base, { flowSD: base.flowSD * fc.flowScale, phaseSD: base.phaseSD * fc.flowScale }),
+      }),
+    });
+  }
+  return flowConfigs[universe.sport];
+}
+// How much of a big lead the winner gave back: their biggest lead less the
+// final margin (for a draw, the biggest lead either side had).
+function leadFade(tl) {
+  const last = tl.steps[tl.steps.length - 1];
+  const fm = last ? last.home - last.away : 0;
+  let hi = 0, lo = 0;
+  tl.steps.forEach(st => { const m = st.home - st.away; if (m > hi) hi = m; if (m < lo) lo = m; });
+  if (fm > 0) return { peak: hi, drop: hi - fm };
+  if (fm < 0) return { peak: -lo, drop: fm - lo };
+  return { peak: Math.max(hi, -lo), drop: Math.max(hi, -lo) };
+}
+// Build a game's worm. Games from UNIVERSE_CONFIG.flow.from on are dealt with
+// calmer momentum, and a big lead thrown away is dealt again (a few tries,
+// keeping the calmest) unless the game's own roll lets it stand. Older games
+// keep the worm they were first shown with.
+function steadyTimeline(universe, opts, kickoff) {
+  const flow = universe.config.flow;
+  const fc = flow && flow[universe.sport];
+  if (!fc || !(kickoff >= flow.from)) return LS.buildMatchTimeline(Object.assign({ config: LS.SIM_CONFIG }, opts));
+  const config = flowConfig(universe);
+  const key = opts.seasonKey + LS.scoreKey(opts.roundIdx, opts.gameIdx);
+  if (LS.makeRng(LS.hashKey(key + '|fade'))() < fc.keep) return LS.buildMatchTimeline(Object.assign({}, opts, { config }));
+  let best = null, bestDrop = Infinity;
+  for (let k = 0; k < 8; k++) {
+    const tl = LS.buildMatchTimeline(Object.assign({}, opts, { config, seasonKey: opts.seasonKey + (k ? '~' + k : '') }));
+    const f = leadFade(tl);
+    if (!(f.peak >= fc.peak && f.drop >= fc.drop)) return tl;
+    if (f.drop < bestDrop) { best = tl; bestDrop = f.drop; }
+  }
+  return best;
+}
+
 function timelineFor(universe, season, roundIdx, gameIdx) {
   const g = season.rounds[roundIdx][gameIdx];
   const s = season.scores[LS.scoreKey(roundIdx, gameIdx)];
   if (!s) return null;
-  return LS.buildMatchTimeline({
+  return steadyTimeline(universe, {
     sport: universe.sport, seasonKey: seasonKeyOf(universe, season.n),
-    roundIdx, gameIdx, game: g, score: s, config: LS.SIM_CONFIG,
-  });
+    roundIdx, gameIdx, game: g, score: s,
+  }, g.kickoff);
 }
 function finalTimeline(universe, season, id) {
   const f = season.finals[id];
@@ -1407,10 +1484,10 @@ function finalTimeline(universe, season, id) {
   // Finals sit after the last round in the score keyspace so their seeds
   // never collide with a home-and-away game's.
   const idx = universe.config[universe.sport].finals.flatMap(s => s.games.map(g => g[0])).indexOf(id);
-  return LS.buildMatchTimeline({
+  return steadyTimeline(universe, {
     sport: universe.sport, seasonKey: seasonKeyOf(universe, season.n) + ':F',
-    roundIdx: 900, gameIdx: idx, game: f, score: f.score, config: LS.SIM_CONFIG,
-  });
+    roundIdx: 900, gameIdx: idx, game: f, score: f.score,
+  }, f.kickoff);
 }
 
 // Simulate any home-and-away round that has reached its first kick-off and
@@ -1426,6 +1503,32 @@ function decideRounds(universe, season, nowMs) {
   }
   return changed;
 }
+// Each side's form at round r: how far it has drifted from its seeded
+// strength (see UNIVERSE_CONFIG.talent.form), in rating points. Its own rng
+// stream, keyed on the season and the club, so it comes out the same however
+// often it's worked out.
+function formAt(universe, season, team, r) {
+  const fc = talentCfg(universe.config).form;
+  if (!fc) return 0;
+  const rng = LS.makeRng(LS.hashKey(seasonKeyOf(universe, season.n) + '|form|' + team));
+  const arc = LS.gaussian(rng, 0, fc.arc);
+  const len = Math.max(1, season.rounds.length - 1);
+  let walk = 0;
+  for (let i = 1; i <= r; i++) walk = fc.keep * walk + LS.gaussian(rng, 0, fc.step);
+  return arc * Math.min(1, r / len) + walk;
+}
+// The season's seeds with every side's form at round r laid on top. Round r
+// past the last round is finals form.
+function formSeeds(universe, season, r) {
+  const out = {};
+  const seeds = season.seeds || {};
+  teamsIn(universe, season).forEach(t => {
+    const base = LS.normRating(seeds[t], LS.SIM_CONFIG.common);
+    const f = formAt(universe, season, t, r);
+    out[t] = { att: clampTalent(base.att + f), def: clampTalent(base.def + f) };
+  });
+  return out;
+}
 // One round's results. A club's strength is set for the season and its own
 // rng stream is keyed on the round, so these come out the same whenever
 // they're worked out: at the round's kick-off (decideRounds) or ahead of it
@@ -1434,7 +1537,7 @@ function roundResults(universe, season, r) {
   const eng = asEngineSeason(universe, season);
   return LS.simulateRound({
     sport: universe.sport, teams: eng.teams, rounds: eng.rounds, scores: eng.scores,
-    seeds: season.seeds || {}, config: simConfig(universe), roundIdx: r, volatility: volatilityOf(season),
+    seeds: formSeeds(universe, season, r), config: simConfig(universe), roundIdx: r, volatility: volatilityOf(season),
     rng: LS.makeRng(LS.hashKey(seasonKeyOf(universe, season.n) + '|round' + r)),
   });
 }
@@ -1686,7 +1789,7 @@ function decideFinals(universe, season, nowMs) {
   if (!season.finalLadder) { season.finalLadder = ladder; changed = true; }
   const ratings = LS.computeRatings({
     teams: teamsIn(universe, season), rounds: asEngineSeason(universe, season).rounds,
-    scores: season.scores, seeds: season.seeds || {}, config: simConfig(universe), sport: universe.sport,
+    scores: season.scores, seeds: formSeeds(universe, season, season.rounds.length), config: simConfig(universe), sport: universe.sport,
   }).current;
 
   scfg.finals.forEach((stage, si) => {
