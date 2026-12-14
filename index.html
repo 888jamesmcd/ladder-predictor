@@ -13297,6 +13297,70 @@ function uniFinalLabel(id, sport) {
   return (sp === 'rugby' && NORSK_FINAL_LABELS[id]) || UNI_FINAL_LABELS[id];
 }
 
+// A final's headline, from what was at stake: the stage, the margin, where
+// the sides finished, and whether the loser's season is over.
+//   "Collingwood thrash Gold Coast to end their title hopes"
+//   "From 6th to premiers: Fremantle stun Brisbane"
+// Seeded by the game, so it reads the same every time. '' for a draw.
+function uniFinalStory(season, id, home, away, hs, as, sport, u) {
+  if (!home || !away || hs === as) return '';
+  sport = sport || (uniState && uniState.sport);
+  u = u || uniState;
+  const LS = window.LadderSim;
+  const rng = LS.makeRng(LS.hashKey('final|' + sport + '|' + season.n + '|' + id + '|' + hs + '-' + as));
+  const pick = arr => arr[Math.floor(rng() * arr.length)];
+  const [w, l, ws, ls] = hs > as ? [home, away, hs, as] : [away, home, as, hs];
+  const m = ws - ls;
+  const rugby = sport === 'rugby', afl = sport === 'afl';
+  const [nail, close, big, huge] = afl ? [6, 12, 40, 60] : rugby ? [3, 7, 20, 35] : [2, 6, 18, 30];
+  const size = m >= huge ? 'huge' : m >= big ? 'big' : m <= nail ? 'nail' : m <= close ? 'close' : 'normal';
+  const lad = season.finalLadder || [];
+  const pw = lad.indexOf(w) + 1, pl = lad.indexOf(l) + 1;
+  const upset = pw && pl && pw - pl >= 3;
+  const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  const pts = `${m}-point`;
+  const thrash = pick(['thrash', 'crush', 'demolish', 'hammer', 'flatten']);
+  const edge = pick(['edge', 'hold off', 'scrape past', 'see off']);
+  if (id === 'GF') {
+    const n = season.n;
+    if (upset) return pick([`From ${ord(pw)} to premiers: ${w} stun ${l}`, `${w} complete the fairytale from ${ord(pw)}, beating ${l} for the Season ${n} flag`]);
+    if (size === 'huge') return pick([`${w} ${thrash} ${l} to claim the Season ${n} premiership`, `${w} premiers in a ${pts} Grand Final rout`, `No contest: ${w} ${thrash} ${l} in the Grand Final`]);
+    if (size === 'nail') return pick([`${w} hold their nerve to win an epic Grand Final`, `${w} pip ${l} in a Grand Final classic`, `Heartbreak for ${l} as ${w} win the flag by ${m}`]);
+    if (size === 'close') return pick([`${w} ${edge} ${l} to win the Season ${n} premiership`, `${w} premiers after a Grand Final arm-wrestle with ${l}`]);
+    if (pw === 1) return pick([`${w} complete the double, beating ${l} for the Season ${n} flag`, `Minor premiers ${w} finish the job against ${l}`]);
+    return pick([`${w} are Season ${n} premiers, beating ${l} by ${m}`, `${w} win the Season ${n} premiership`, `${w} too good for ${l} on Grand Final day`]);
+  }
+  if (id === '3RD') return size === 'huge' ? `${w} ${thrash} ${l} to finish third` : `${w} beat ${l} to take third place`;
+  // Into the Grand Final: preliminary finals, and Norsk Rugby's semis.
+  if (id === 'PF1' || id === 'PF2' || (rugby && (id === 'SF1' || id === 'SF2'))) {
+    if (upset) return pick([`${w} stun ${l} to reach the Grand Final`, `Grand Final bound: ${ord(pw)}-placed ${w} upset ${l}`]);
+    if (size === 'huge') return pick([`${w} ${thrash} ${l} to storm into the Grand Final`, `${w} into the Grand Final after a ${pts} hiding of ${l}`]);
+    if (size === 'nail' || size === 'close') return pick([`${w} ${edge} ${l} to reach the Grand Final`, `One game short: heartbreak for ${l} as ${w} reach the Grand Final`]);
+    return pick([`${w} book a Grand Final spot, ending ${l}'s season`, `${w} beat ${l} to reach the Grand Final`, `${l}'s season ends a game short of the Grand Final`]);
+  }
+  // Qualifying finals in the top eight: the loser lives on.
+  if (!rugby && (id === 'QF1' || id === 'QF2')) {
+    if (size === 'huge') return pick([`${w} ${thrash} ${l} to earn a week off`, `${w} send a message with a ${pts} win over ${l}`]);
+    if (size === 'nail' || size === 'close') return pick([`${w} ${edge} ${l} and go straight through to a preliminary final`, `${l} need a second chance after narrow loss to ${w}`]);
+    if (upset) return `${w} upset ${l} to grab a week off`;
+    return pick([`${w} beat ${l} and earn a week off`, `${w} straight through to a preliminary final`, `${l} need a second chance after ${w} loss`]);
+  }
+  // Knockouts: the wildcards, elimination finals, semis, Norsk quarters.
+  const wc = id === 'WC1' || id === 'WC2';
+  if (wc) {
+    if (size === 'huge') return `${w} ${thrash} ${l} to win their wildcard and reach the finals`;
+    if (size === 'nail' || size === 'close') return pick([`${w} ${edge} ${l} to sneak into the finals`, `Wildcard heartbreak for ${l} as ${w} survive`]);
+    return pick([`${w} beat ${l} to book a finals spot`, `${w} through to the finals, ${l} out`]);
+  }
+  if (upset) return pick([`${w} stun ${l} to end their season`, `Boilover: ${ord(pw)}-placed ${w} knock out ${l}`]);
+  if (size === 'huge') return pick([`${w} ${thrash} ${l} to end their title hopes`, `${l}'s season over after a ${pts} hiding from ${w}`, `${w} ${thrash} ${l} and send them packing`]);
+  if (size === 'nail') return pick([`${w} ${edge} ${l} to keep their season alive`, `Heartbreak for ${l} as ${w} win by ${m}`, `${w} survive a thriller to knock out ${l}`]);
+  const alive = rugby ? 'reach the semi-finals' : 'stay alive';
+  if (size === 'close') return pick([`${w} ${edge} ${l} to ${alive}`, `${w} hold on to end ${l}'s season`]);
+  if (size === 'big') return pick([`${w} too good for ${l}, ending their season`, `${w} cruise past ${l} to ${alive}`]);
+  return pick([`${w} knock ${l} out of the finals`, `${w} end ${l}'s season`, `${w} march on as ${l} bow out`]);
+}
+
 let uniState = null;          // the loaded universe, or null if none started
 let uniView = 'games';        // 'games' | 'ladder' | 'records'
 let uniLadderFull = false;    // ladder: the short version, or every column
@@ -13362,7 +13426,7 @@ function uniKickoffItems(universe) {
   scfg.finals.forEach(stage => stage.games.forEach(([id]) => {
     const f = pred.finals[id];
     if (f) games.push({ t: f.kickoff, home: f.home, away: f.away, score: f.score, venue: f.venue, key: id,
-      label: UNI_FINALS_NAMES[stage.stage], tag: uniFinalLabel(id, sport), gf: id === 'GF', tl: () => U.finalTimeline(universe, pred, id) });
+      label: UNI_FINALS_NAMES[stage.stage], tag: uniFinalLabel(id, sport), gf: id === 'GF', season: pred, tl: () => U.finalTimeline(universe, pred, id) });
   }));
   const days = new Map();
   games.forEach(g => {
@@ -13392,11 +13456,11 @@ function uniKickoffItems(universe) {
         const [w, l, ws, ls] = hw ? [g.home, g.away, g.score.home, g.score.away] : [g.away, g.home, g.score.away, g.score.home];
         return g.score.home === g.score.away ? `${g.home} ${ws}–${ls} ${g.away} (draw)` : `${w} ${ws}–${ls} ${l}`;
       };
-      let body;
-      if (list.length === 1 && first.gf) {
-        const w = first.score.home > first.score.away ? first.home : first.away;
-        body = `${w} are premiers! ${line(first)}`;
-      } else body = list.map(line).join(', ');
+      // Finals days lead with each final's headline.
+      const story = g => g.tag && uniFinalStory(pred, g.key, g.home, g.away, g.score.home, g.score.away, sport, universe);
+      const body = list.every(story)
+        ? list.map(g => `${story(g)} (${line(g)})`).join('. ')
+        : list.map(line).join(', ');
       items.push({ t: end, title: title(label + ' results'), body, tag: `${sport}-end-${first.t}` });
     }
   });
@@ -13532,7 +13596,8 @@ function uniGameAlertItems(universe, games, from, live) {
     }
     const h = g.score.home, a = g.score.away;
     const winner = h > a ? g.home : a > h ? g.away : null;
-    const endBody = g.gf && winner ? `Full time · ${winner} are premiers!`
+    const fst = g.season && winner ? uniFinalStory(g.season, g.key, g.home, g.away, h, a, sport, universe) : '';
+    const endBody = fst ? `Full time · ${fst}` : g.gf && winner ? `Full time · ${winner} are premiers!`
       : `Full time · ${winner ? winner + ' win' : 'Draw'} · ${what}`;
     push(g.t + U.realDurationMs(tl, scfg) + 30000, scoreLine(h, a), endBody);
   });
@@ -14398,7 +14463,7 @@ function uniRenderBracket(root, season, now) {
       <span class="ub-pts">${pts != null ? pts : ''}</span></div>`;
   };
   const cols = pages.map(({ st, page, games }) => {
-    const cards = games.map(g => {
+    const cards = uniBracketOrder(games, g => g.finalId).map(g => {
       const slots = U.finalSlots(scfg, g.finalId);
       const when = g.status === 'final' ? 'Full time'
         : g.status === 'live' || g.status === 'break' ? '<span class="ub-live">LIVE</span>'
@@ -15303,13 +15368,17 @@ function uniRecResultsHTML(season, now) {
   </table></div></div>`;
 }
 
-// Norsk Rugby's knockout is played in kick-off order (QF4 first, GF last) but
-// reads as a bracket in feeder order: QF1 and QF4 into SF1, QF2 and QF3 into
-// SF2, the grand final above the playoff.
+// Finals are played in kick-off order but read as a bracket in feeder
+// order, as on the manual Finals page. AFL and NRL: QF1, EF1, EF2, QF2 in
+// week one (QF1's loser meets EF1's winner, QF2's loser EF2's), then SF1,
+// SF2, PF1, PF2. Norsk Rugby: QF1 and QF4 into SF1, QF2 and QF3 into SF2,
+// the grand final above the playoff.
+const UNI_BRACKET_ORDER = ['WC1', 'WC2', 'QF1', 'EF1', 'EF2', 'QF2', 'SF1', 'SF2', 'PF1', 'PF2', 'GF'];
 const NORSK_BRACKET_ORDER = ['QF1', 'QF4', 'QF2', 'QF3', 'SF1', 'SF2', 'GF', '3RD'];
-function uniBracketOrder(games) {
-  if (uniState.sport !== 'rugby') return games;
-  return games.slice().sort((a, b) => NORSK_BRACKET_ORDER.indexOf(a[0]) - NORSK_BRACKET_ORDER.indexOf(b[0]));
+function uniBracketOrder(games, idOf) {
+  const order = uniState.sport === 'rugby' ? NORSK_BRACKET_ORDER : UNI_BRACKET_ORDER;
+  const id = idOf || (g => g[0]);
+  return games.slice().sort((a, b) => order.indexOf(id(a)) - order.indexOf(id(b)));
 }
 
 // The finals as a bracket: one column per finals week, winners through.
@@ -15863,10 +15932,7 @@ function uniOpenMatchCentre(key) {
       const s = g.tl.steps[g.tl.steps.length - 1] || { home: 0, away: 0 };
       if (g.finalId) {
         if (s.home === s.away) return '';
-        const [w, l] = s.home > s.away ? [g.home, g.away] : [g.away, g.home];
-        return g.finalId === 'GF'
-          ? `${w} win the Season ${season.n} premiership, beating ${l} ${Math.max(s.home, s.away)}–${Math.min(s.home, s.away)}`
-          : `${w} beat ${l} in the ${uniFinalLabel(g.finalId).toLowerCase()}`;
+        return uniFinalStory(season, g.finalId, g.home, g.away, s.home, s.away);
       }
       const eng = {
         teams: U.teamsIn(uniState, season),

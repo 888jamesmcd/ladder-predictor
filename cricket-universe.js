@@ -119,6 +119,157 @@ function driftPlayers(players, seed) {
 }
 
 // ============================================================
+// PERSONALITIES
+// ============================================================
+// How a player goes about it, on top of how good he is. Batting: tempo
+// (-1 a blocker, +1 all-out attack), solid (hard to shift once in; below
+// 0, loose all innings), nerves (shaky for his first few balls), big
+// (lifts in finals, semis and the big series), finish/pp (T20: the last
+// five overs / the powerplay). Bowling: strike (takes wickets, goes for
+// a few), econ (dries it up), newBall, death (T20: the last five overs),
+// golden (a part-timer who breaks partnerships). t20 and test hold
+// changes for one format; tag is how the player's page describes him.
+const TRAITS = {
+  // Tests, and the BBL where they play it
+  'Steve Smith': { tempo: -0.15, solid: 1, big: 1, tag: 'Run machine', t20: { tempo: 0.25, solid: 0.5 } },
+  'Joe Root': { tempo: 0.05, solid: 1, tag: 'Run machine' },
+  'Rishabh Pant': { tempo: 1, solid: -0.35, big: 0.5, tag: 'Daredevil' },
+  'Travis Head': { tempo: 0.8, big: 1, golden: 1, tag: 'Big-game hitter' },
+  'Harry Brook': { tempo: 0.65, solid: 0.3, tag: 'Aggressor' },
+  'Ben Duckett': { tempo: 0.7, tag: 'Aggressor' },
+  'Jamie Smith': { tempo: 0.6, tag: 'Aggressor' },
+  'Yashasvi Jaiswal': { tempo: 0.5, solid: 0.4, big: 0.4, tag: 'Aggressor' },
+  'Shubman Gill': { tempo: 0.1, solid: 0.6, tag: 'Run machine' },
+  'KL Rahul': { tempo: -0.25, solid: 0.5, tag: 'Anchor' },
+  'Sai Sudharsan': { tempo: -0.2, solid: 0.3 },
+  'Tom Latham': { tempo: -0.4, solid: 0.5, tag: 'Anchor' },
+  'Devon Conway': { tempo: -0.15, solid: 0.4, tag: 'Anchor' },
+  'Daryl Mitchell': { tempo: 0.1, solid: 0.5, tag: 'Run machine' },
+  'Rachin Ravindra': { tempo: 0.25, big: 0.6, tag: 'Big-game player' },
+  'Glenn Phillips': { tempo: 0.6, golden: 0.8, tag: 'Livewire' },
+  'Temba Bavuma': { tempo: -0.3, solid: 0.7, big: 0.6, tag: 'Anchor' },
+  'Aiden Markram': { tempo: 0.25, big: 1, tag: 'Big-game player' },
+  'Tony de Zorzi': { tempo: -0.2, solid: 0.3 },
+  'David Bedingham': { tempo: 0.3 },
+  'Kamindu Mendis': { tempo: 0.1, solid: 0.8, tag: 'Run machine' },
+  'Pathum Nissanka': { tempo: 0.2, solid: 0.3 },
+  'Dinesh Chandimal': { tempo: -0.2, solid: 0.4, tag: 'Anchor' },
+  'Babar Azam': { tempo: 0.1, solid: 0.3, nerves: 0.6, tag: 'Classy but jittery' },
+  'Saud Shakeel': { tempo: -0.45, solid: 0.6, tag: 'Anchor' },
+  'Abdullah Shafique': { tempo: -0.1, nerves: 0.6 },
+  'Shan Masood': { tempo: 0.2, nerves: 0.4 },
+  'Mohammad Rizwan': { tempo: -0.1, solid: 0.5, tag: 'Fighter' },
+  'Mushfiqur Rahim': { tempo: -0.2, solid: 0.5, tag: 'Anchor' },
+  'Mominul Haque': { tempo: -0.2, solid: 0.3 },
+  'Litton Das': { tempo: 0.3, nerves: 0.4 },
+  'Kavem Hodge': { tempo: -0.2, solid: 0.3 },
+  'John Campbell': { tempo: 0.3, nerves: 0.4 },
+  'Shai Hope': { tempo: -0.1, solid: 0.4, tag: 'Anchor', t20: { tempo: 0 } },
+  'Alex Carey': { tempo: 0.3, solid: 0.4, tag: 'Rescue act' },
+  'Cameron Green': { tempo: 0.15, solid: 0.2 },
+  'Matt Renshaw': { tempo: -0.35, solid: 0.3, tag: 'Anchor' },
+  'Matthew Renshaw': { tempo: -0.2, solid: 0.3 },
+  'Jake Weatherald': { tempo: 0.2, nerves: 0.3 },
+  'Ravindra Jadeja': { tempo: 0.2, solid: 0.5, econ: 1, tag: 'All-round gun' },
+  'Washington Sundar': { solid: 0.3, econ: 0.6 },
+  'Nitish Kumar Reddy': { tempo: 0.4 },
+  // Bowlers
+  'Jasprit Bumrah': { strike: 1, econ: 0.8, big: 0.6, tag: 'Unplayable' },
+  'Pat Cummins': { strike: 0.6, econ: 0.4, big: 1, tag: 'Big-game captain' },
+  'Josh Hazlewood': { econ: 1, newBall: 0.4, tag: 'Metronome' },
+  'Scott Boland': { econ: 0.9, tag: 'Metronome' },
+  'Mitchell Starc': { strike: 1, econ: -0.6, newBall: 1, tag: 'New-ball menace' },
+  'Michael Neser': { econ: 0.6, newBall: 0.5, tag: 'Swing merchant' },
+  'Kagiso Rabada': { strike: 0.9, econ: -0.2, tag: 'Strike bowler' },
+  'Marco Jansen': { strike: 0.4, newBall: 0.6, tag: 'Tall left-armer' },
+  'Lungi Ngidi': { strike: 0.4, econ: -0.3 },
+  'Keshav Maharaj': { econ: 0.7, tag: 'Holds an end' },
+  'Simon Harmer': { strike: 0.5 },
+  'Jofra Archer': { strike: 0.8, econ: 0.2, tag: 'Express pace' },
+  'Gus Atkinson': { strike: 0.6, newBall: 0.4 },
+  'Ollie Robinson': { econ: 0.8, tag: 'Metronome' },
+  'Matt Henry': { econ: 0.5, newBall: 0.7, tag: 'Swing merchant' },
+  'Kyle Jamieson': { strike: 0.4, newBall: 0.5 },
+  "Will O'Rourke": { strike: 0.7, econ: -0.5, tag: 'Tearaway' },
+  'Shaheen Shah Afridi': { strike: 0.6, econ: -0.4, newBall: 1, tag: 'New-ball menace' },
+  'Abrar Ahmed': { strike: 0.6, econ: -0.4, tag: 'Mystery spinner' },
+  'Noman Ali': { econ: 0.5 },
+  'Mohammed Siraj': { strike: 0.6, econ: -0.3, tag: 'Wholehearted' },
+  'Kuldeep Yadav': { strike: 0.7, econ: -0.3, tag: 'Wrist-spin wizard' },
+  'Prabath Jayasuriya': { strike: 0.5 },
+  'Jayden Seales': { strike: 0.4, newBall: 0.5 },
+  'Shamar Joseph': { strike: 0.8, econ: -0.5, big: 0.6, tag: 'Tearaway' },
+  'Taijul Islam': { econ: 0.4 },
+  'Mehidy Hasan Miraz': { econ: 0.5 },
+  'Taskin Ahmed': { strike: 0.4 },
+  // BBL
+  'Glenn Maxwell': { tempo: 1, solid: -0.5, finish: 0.6, golden: 0.6, tag: 'The Big Show' },
+  'Tim David': { tempo: 0.8, finish: 1, tag: 'Finisher' },
+  'Marcus Stoinis': { tempo: 0.6, finish: 0.8, tag: 'Finisher' },
+  'Mitch Marsh': { tempo: 0.6, pp: 0.6, tag: 'Powerplay bully' },
+  'Finn Allen': { tempo: 0.9, pp: 1, nerves: 0.4, tag: 'Powerplay bully' },
+  'Jake Fraser-McGurk': { tempo: 1, pp: 0.8, nerves: 1, tag: 'Daredevil' },
+  'Chris Lynn': { tempo: 0.8, tag: 'Six machine' },
+  'Matt Short': { tempo: 0.5, pp: 0.6, golden: 0.5, tag: 'Powerplay bully' },
+  'Mitch Owen': { tempo: 0.8, pp: 0.6, tag: 'Six machine' },
+  'Josh Brown': { tempo: 0.7, pp: 0.5, nerves: 0.5, tag: 'Six machine' },
+  'Sam Konstas': { tempo: 0.7, nerves: 0.8, tag: 'Daredevil' },
+  'David Warner': { tempo: 0.5, pp: 0.7, big: 0.6, tag: 'Powerplay bully' },
+  'Jonny Bairstow': { tempo: 0.5, pp: 0.5 },
+  'Ben Stokes': { tempo: 0.3, big: 1, finish: 0.5, tag: 'Big-game player' },
+  'Usman Khawaja': { tempo: -0.3, solid: 0.5, tag: 'Anchor' },
+  'Marnus Labuschagne': { tempo: -0.3, solid: 0.6, tag: 'Anchor' },
+  'Cameron Bancroft': { tempo: -0.3, solid: 0.4, tag: 'Anchor' },
+  'Ben McDermott': { tempo: 0.4 },
+  'Josh Philippe': { tempo: 0.4, pp: 0.4 },
+  'Cooper Connolly': { tempo: 0.4, finish: 0.4 },
+  'Ashton Turner': { tempo: 0.4, finish: 0.6, tag: 'Finisher' },
+  'Daniel Sams': { tempo: 0.6, finish: 0.5, death: 0.4 },
+  'Haris Rauf': { strike: 0.7, econ: -0.4, death: 1, tag: 'Death specialist' },
+  'Adam Zampa': { strike: 0.6, econ: 0.6, tag: 'Wrist-spin wizard' },
+  'Spencer Johnson': { strike: 0.5, newBall: 0.8, tag: 'Left-arm thunder' },
+  'Lockie Ferguson': { strike: 0.8, econ: -0.2, tag: 'Express pace' },
+  'Trent Boult': { newBall: 1, strike: 0.4, tag: 'New-ball menace' },
+  'Nathan Ellis': { death: 1, econ: 0.4, tag: 'Death specialist' },
+  'Mustafizur Rahman': { death: 0.8, econ: 0.6, tag: 'Slower-ball king' },
+  'Jason Behrendorff': { newBall: 1, econ: 0.4, tag: 'New-ball menace' },
+  'Ben Dwarshuis': { newBall: 0.6, death: 0.3 },
+  'Sean Abbott': { strike: 0.5, death: 0.4 },
+  'Chris Jordan': { death: 0.7, tag: 'Death specialist' },
+  'Xavier Bartlett': { newBall: 0.8, strike: 0.4, tag: 'Swing merchant' },
+  'Jhye Richardson': { strike: 0.5, death: 0.4 },
+  'Tanveer Sangha': { strike: 0.6, econ: -0.3 },
+  'Lloyd Pope': { strike: 0.7, econ: -0.6, tag: 'Mystery spinner' },
+  'Riley Meredith': { strike: 0.5, econ: -0.5 },
+  'Lance Morris': { strike: 0.6, econ: -0.4, tag: 'Express pace' },
+};
+// Everyone else gets a little character of his own, the same in every
+// universe (it comes from his name).
+const traitCache = new Map();
+function traitsOf(name, fmt) {
+  const key = name + '|' + fmt;
+  if (traitCache.has(key)) return traitCache.get(key);
+  const rng = rngOf('traits|' + name);
+  const base = { tempo: clamp(gauss(rng) * 0.22, -0.5, 0.5), solid: clamp(gauss(rng) * 0.2, -0.4, 0.4), nerves: Math.max(0, gauss(rng) * 0.25),
+    strike: clamp(gauss(rng) * 0.25, -0.5, 0.5), econ: clamp(gauss(rng) * 0.25, -0.5, 0.5), big: 0, finish: 0, pp: 0, newBall: 0, death: 0, golden: 0 };
+  const known = TRAITS[name] || {};
+  const t = Object.assign(base, known, known[fmt] || {});
+  delete t.t20; delete t.test;
+  if (!t.tag) {
+    t.tag = t.tempo > 0.4 ? 'Aggressor' : t.tempo < -0.35 ? 'Anchor' : t.solid > 0.35 ? 'Hard to shift' : t.strike > 0.4 ? 'Wicket-taker' : t.econ > 0.4 ? 'Holds an end' : '';
+    t.auto = true;
+  }
+  traitCache.set(key, t);
+  return t;
+}
+// A prize wicket: the best batters, the known stars, and the ones built to bat long.
+function bigWicket(p, pl, fmt) {
+  if (!pl) return false;
+  const tr = traitsOf(p, fmt), star = (fmt === 'test' ? T_BAT_STAR : BAT_STAR)[p] || 0;
+  return pl.bat >= 80 || star >= 4 || (pl.bat >= 76 && (tr.solid >= 0.5 || tr.big >= 0.5));
+}
+
+// ============================================================
 // CALENDAR (Brisbane)
 // ============================================================
 function bneMidnight(ms) { const off = BNE * MIN; return Math.floor((ms + off) / DAY) * DAY - off; }
@@ -169,7 +320,7 @@ function planSeason(u, n, startMs) {
   const last = Math.max(...fixtures.map(f => f.ko));
   const finals = {};
   FINALS.forEach((f, i) => {
-    finals[f.id] = { id: f.id, ko: test ? last + (i + 1) * gap : at(bneMidnight(last), f.day, slotsOf(u)[1]) };
+    finals[f.id] = { id: f.id, ko: test ? last + (i + 1) * gap : at(bneMidnight(last), f.day, u.finalsTime || slotsOf(u)[1]) };
   });
   const end = finals.F.ko + GAME_MINS * MIN;
   const next = test ? end + 5 * MIN : at(bneMidnight(end), BREAK_DAYS, '00:00');
@@ -180,9 +331,10 @@ function planSeason(u, n, startMs) {
 function slotsOf(u) { return (u && u.slots) || SLOTS; }
 // New start times from the next game not yet under way: each keeps its day.
 // Returns how many games moved.
-function setBBLTimes(u, slots, now) {
+function setBBLTimes(u, slots, now, finalsTime) {
   slots = slots.slice().sort();
   u.slots = slots;
+  if (finalsTime) u.finalsTime = finalsTime;
   const season = seasonOf(u);
   let moved = 0;
   const move = (f, slot) => {
@@ -192,9 +344,20 @@ function setBBLTimes(u, slots, now) {
     f.ko = ko; moved++;
   };
   season.fixtures.forEach(f => move(f, slots[(Number(f.id.split('g')[1]) - 1) % 2]));
-  FINALS.forEach(fd => move(season.finals[fd.id], slots[1]));
+  FINALS.forEach(fd => move(season.finals[fd.id], u.finalsTime || slots[1]));
   if (!season.champion) season.next = at(bneMidnight(season.finals.F.ko + GAME_MINS * MIN), BREAK_DAYS, '00:00');
   return moved;
+}
+// One game to a new time of day (same day). Returns an error, or null.
+function setGameTime(u, id, hhmm, now) {
+  const season = seasonOf(u);
+  const f = season.fixtures.find(x => x.id === id) || season.finals[id];
+  if (!f || season.games[id] || f.ko <= now) return 'That game has already started.';
+  const ko = at(bneMidnight(f.ko), 0, hhmm);
+  if (ko <= now + MIN) return 'That time has already gone.';
+  f.ko = ko;
+  if (id === 'F' && !season.champion) season.next = at(bneMidnight(ko + GAME_MINS * MIN), BREAK_DAYS, '00:00');
+  return null;
 }
 // Pause: nothing new starts (games under way finish). Resume: everything
 // not yet started moves back by whole days, keeping its start time, so the
@@ -246,7 +409,7 @@ function createUniverse(opts) {
 // Wickets and who bowled each over are stored alongside.
 const BASE = { 0: 0.345, 1: 0.372, 2: 0.074, 3: 0.006, 4: 0.110, 6: 0.050, W: 0.052 };
 
-function ballProbs(bat, bowl, over, aggro, ground) {
+function ballProbs(bat, bowl, over, aggro, ground, bt, wt, bf) {
   const d = (bat - bowl) / 20;
   const p = Object.assign({}, BASE);
   if (over < 6) { p[4] *= 1.2; p[6] *= 0.8; p.W *= 0.92; }
@@ -256,9 +419,24 @@ function ballProbs(bat, bowl, over, aggro, ground) {
   p[4] *= sk; p[6] *= sk * sk; p[2] *= Math.sqrt(sk); p.W *= wk;
   p[4] *= 1 + 0.35 * aggro; p[6] *= 1 + 0.55 * aggro; p.W *= 1 + 0.5 * aggro; p[0] *= 1 - 0.12 * aggro;
   p[4] *= ground; p[6] *= ground;
+  if (bt) styleT20(p, bt, wt, bf);
   let tot = 0; for (const k in p) tot += p[k];
   for (const k in p) p[k] /= tot;
   return p;
+}
+// How the batter and bowler go about it (see PERSONALITIES). bf: balls the batter has faced.
+function styleT20(p, bt, wt, bf) {
+  const t = bt.tempo;
+  p[4] *= 1 + 0.3 * t; p[6] *= Math.max(0.25, 1 + 0.6 * t); p[0] *= 1 - 0.1 * t; p[1] *= 1 - 0.05 * t; p.W *= 1 + 0.2 * t;
+  p.W *= bf < 6 ? 1.12 + 0.25 * bt.nerves - 0.08 * bt.solid : bf > 25 ? 0.95 - 0.08 * bt.solid : 1 - 0.05 * bt.solid;
+  p.W *= 1 + 0.12 * wt.strike;
+  p[4] *= 1 + 0.05 * wt.strike - 0.08 * wt.econ; p[6] *= 1 + 0.05 * wt.strike - 0.08 * wt.econ; p[0] *= 1 + 0.05 * wt.econ;
+}
+// A player's rating for this ball: the phase of the innings and the occasion.
+function t20Rating(pl, tr, k, over, big) {
+  const phase = k === 'bat' ? (over < 6 ? tr.pp : over >= 15 ? tr.finish : 0) * 5
+    : (over >= 15 ? tr.death * 6 : over < 4 && !pl.spin ? tr.newBall * 4 : 0) + (pl.bowl < 50 ? tr.golden * 6 : 0);
+  return pl[k] + phase + (big ? 3 * tr.big : 0);
 }
 function pick(p, rng) {
   let x = rng();
@@ -314,12 +492,16 @@ function dismissal(rng, bowler, xi, keeper, players, striker, nonStriker) {
 
 // An innings: batting XI in order, the bowling side's XI, and the target
 // (null batting first). Returns the stored innings.
-function simInnings(rng, batXI, bowlXI, bowlKeeper, players, target, ground) {
+function simInnings(rng, batXI, bowlXI, bowlKeeper, players, target, ground, big) {
   const bowlers = bowlXI.filter(p => p !== bowlKeeper).sort((a, b) => players[b].bowl - players[a].bowl).slice(0, 6);
   const plan = bowlingPlan(bowlers, players, rng);
   let balls = '', runs = 0, wkts = 0, legal = 0;
   let s = 0, ns = 1, next = 2;
-  const wk = [];
+  const wk = [], bf = batXI.map(() => 0);
+  const probs = (o, aggro) => {
+    const b = batXI[s], w = plan[o], bt = traitsOf(b, 't20'), wt = traitsOf(w, 't20');
+    return ballProbs(t20Rating(players[b], bt, 'bat', o, big), t20Rating(players[w], wt, 'bowl', o, big), o, aggro + 0.4 * bt.tempo, ground, bt, wt, bf[s]);
+  };
   for (let o = 0; o < OVERS && wkts < 10; o++) {
     const bowler = plan[o];
     let inOver = 0;
@@ -335,15 +517,15 @@ function simInnings(rng, batXI, bowlXI, bowlKeeper, players, target, ground) {
       const x = rng();
       if (x < 0.032) { balls += 'w'; runs += 1; continue; }
       if (x < 0.037) {
-        const r = pick(ballProbs(players[batXI[s]].bat, players[bowler].bowl, o, aggro, ground), rng);
+        const r = pick(probs(o, aggro), rng);
         const off = r === 'W' ? 0 : +r;
-        balls += 'abcdefg'[off]; runs += 1 + off;
+        balls += 'abcdefg'[off]; runs += 1 + off; bf[s]++;
         if (off % 2) [s, ns] = [ns, s];
         continue;
       }
-      if (x < 0.052) { balls += 'l'; runs += 1; legal++; inOver++; [s, ns] = [ns, s]; continue; }
-      const r = pick(ballProbs(players[batXI[s]].bat, players[bowler].bowl, o, aggro, ground), rng);
-      legal++; inOver++;
+      if (x < 0.052) { balls += 'l'; runs += 1; legal++; inOver++; bf[s]++; [s, ns] = [ns, s]; continue; }
+      const r = pick(probs(o, aggro), rng);
+      legal++; inOver++; bf[s]++;
       if (r === 'W') {
         const d = dismissal(rng, bowler, bowlXI, bowlKeeper, players, s, ns);
         balls += 'W'; wkts++;
@@ -388,9 +570,10 @@ function simGame(u, season, id, home, away) {
   const ground = GROUND[home] || 1;
   const K = D().BBL_KEEPERS;
   const xiA = xiFor(batFirst, P), xiB = xiFor(bowlFirst, P);
-  const i1 = simInnings(rng, xiA, xiB, K[bowlFirst], P, null, ground);
+  const big = FINALS.some(f => f.id === id);
+  const i1 = simInnings(rng, xiA, xiB, K[bowlFirst], P, null, ground, big);
   const r1 = replay(i1).runs;
-  const i2 = simInnings(rng, xiB, xiA, K[batFirst], P, r1 + 1, ground);
+  const i2 = simInnings(rng, xiB, xiA, K[batFirst], P, r1 + 1, ground, big);
   const g = { id, home, away, toss: tossWin, batFirst, inn: [i1, i2] };
   const r2 = replay(i2).runs;
   if (r1 === r2) {
@@ -407,7 +590,12 @@ function simGame(u, season, id, home, away) {
 // ============================================================
 // REPLAY: an innings as far as delivery k
 // ============================================================
-function replay(inn, upto) {
+// With ev (an array), also lists what happened and on which delivery k:
+// { kind: 'bat' (a batter reaches m: 50, 100, ...), 'out', 'stand' (a
+// partnership reaches m), 'haul' (a bowler reaches m wickets), 'hat' (a
+// hat-trick), 'end' (the innings is over) }.
+const MS = [50, 100, 150, 200, 250, 300], HAUL = [3, 4, 5, 6, 7, 8, 9, 10], STAND = [100, 150, 200, 250, 300];
+function replay(inn, upto, ev) {
   const balls = inn.balls != null ? inn.balls : unpackBalls(inn.z);
   const n = upto == null ? balls.length : Math.min(upto, balls.length);
   const bat = inn.bat.map(p => ({ p, r: 0, b: 0, f4: 0, f6: 0, out: null, in: false }));
@@ -418,9 +606,33 @@ function replay(inn, upto) {
   let overRuns = 0, overLegal = 0;
   bat[0].in = bat[1].in = true;
   const bowlerOf = () => inn.bw[+inn.plan[Math.min(inn.plan.length - 1, Math.floor(legal / 6))]];
+  let cur = null, partFrom = 0, partSeen = 0, wSeen = 0;
+  const rSeen = ev ? bat.map(() => 0) : null, hSeen = {}, seq = {};
+  const check = k => {
+    const { c, bowler, cred } = cur;
+    if (wkts > wSeen) {
+      const fw = fow[fow.length - 1], b = bat.find(x => x.p === fw.p);
+      ev.push({ k, kind: 'out', p: b.p, r: b.r, b: b.b, how: b.out.how, bw: b.out.bw, f: b.out.f, w: wkts, runs });
+      wSeen = wkts; partFrom = runs; partSeen = 0;
+    }
+    bat.forEach((b, i) => {
+      if (b.r <= rSeen[i]) return;
+      MS.forEach(m => { if (rSeen[i] < m && b.r >= m) ev.push({ k, kind: 'bat', m, p: b.p, r: b.r, b: b.b }); });
+      rSeen[i] = b.r;
+    });
+    const part = runs - partFrom;
+    STAND.forEach(m => { if (partSeen < m && part >= m) ev.push({ k, kind: 'stand', m, r: part, ps: [bat[s].p, bat[ns].p] }); });
+    partSeen = Math.max(partSeen, part);
+    const f = bw[bowler];
+    if (f) { const was = hSeen[bowler] || 0; HAUL.forEach(m => { if (was < m && f.w >= m) ev.push({ k, kind: 'haul', m, p: bowler, w: f.w, r: f.r }); }); hSeen[bowler] = f.w; }
+    if (c === 'W' && cred) { seq[bowler] = (seq[bowler] || 0) + 1; if (seq[bowler] === 3) ev.push({ k, kind: 'hat', p: bowler }); }
+    else if (c !== 'w' && 'abcdefg'.indexOf(c) < 0) seq[bowler] = 0;
+  };
   for (let k = 0; k < n; k++) {
     const c = balls[k];
+    if (ev && k > 0) check(k - 1);
     const bowler = bowlerOf();
+    if (ev) cur = { c, bowler, cred: false };
     const f = bw[bowler] || (bw[bowler] = { p: bowler, balls: 0, m: 0, r: 0, w: 0 });
     if (c === 'w') { ex.w++; runs++; f.r++; overRuns++; continue; }
     const nb = 'abcdefg'.indexOf(c);
@@ -437,6 +649,7 @@ function replay(inn, upto) {
       bat[s].b++;
       const outIdx = out === s || out === ns ? out : s;
       const credit = how !== 'ro';
+      if (ev) cur.cred = credit;
       bat[outIdx].out = { how, bw: credit ? bowler : '', f: fld };
       wkts++;
       if (credit) f.w++;
@@ -458,6 +671,7 @@ function replay(inn, upto) {
     }
   }
   const done = n >= balls.length;
+  if (ev && n > 0) { check(n - 1); if (done) ev.push({ k: n - 1, kind: 'end', runs, wkts, dec: !!inn.dec }); }
   return { runs, wkts, legal, bat, bowl: Object.values(bw), ex, extras: ex.w + ex.nb + ex.b + ex.lb, fow, striker: s, nonStriker: ns,
     done, allOut: wkts >= 10, bowler: bowlerOf() };
 }
@@ -553,7 +767,7 @@ function advance(u, now) {
     if (season.champion && now >= season.next) {
       driftPlayers(u.players, u.seed + '|drift' + season.n);
       // A finished season keeps its scores, scorecard stats and ladder, not every delivery.
-      u.seasons.forEach(s => { if (!s.slim) slimSeason(s); });
+      u.seasons.forEach(s => { if (!s.slim) { bankSeason(u, s); slimSeason(s); } });
       u.seasons.push(planSeason(Object.assign({}, u, { startNow: false }), season.n + 1, season.next));
       changed = true;
       continue;
@@ -657,6 +871,19 @@ const T_START = '10:00';
 const T_DAY_MINS = T_DAY_OVERS * T_OVER_MINS + 2 * T_BREAK_MINS;   // 60
 const T_DAY_STEP = T_DAY_MINS + 15;                                 // 75: day 2 starts 11:15
 const T_TEST_UNIT = (6 * T_DAY_STEP + 10) * MIN;   // test mode: Tests back to back
+// WTC 2 onwards (c.fmt 2): a Test over three real days, two Test days a
+// day: day 1 from 8am, day 2 from 12:20pm, days 3 and 4 the next day,
+// day 5 (if it gets there) the morning after. An over takes two minutes,
+// with lunch and tea, so a Test day is three hours forty. Pace changes that.
+const T2_START = '08:00', T2_SECOND = '12:20';
+const T2_PACE = {
+  quick: { om: 1.2, lunch: 15, tea: 10, name: 'Quick', blurb: 'about 2h15 a Test day' },
+  standard: { om: 2, lunch: 25, tea: 15, name: 'Standard', blurb: '3h40 a Test day' },
+  long: { om: 2.8, lunch: 35, tea: 20, name: 'Long', blurb: 'about 5h a Test day' },
+};
+const T2_TESTMODE = { om: 0.1, lunch: 1, tea: 1 };
+const paceMins = pc => T_DAY_OVERS * pc.om + pc.lunch + pc.tea;
+const T2_ROUNDS = 10, T2_ROUND_DAYS = 7;   // a two-Test series a round: Tests start on days 0 and 3
 const T_CODES = ['AUS', 'ENG', 'IND', 'NZ', 'SA', 'SL', 'PAK', 'WI', 'BAN'];
 const T_GROUNDS = {
   AUS: ['Perth Stadium', 'The Gabba', 'Adelaide Oval', 'MCG', 'SCG'],
@@ -685,7 +912,7 @@ const T_SPIN = new Set(['Ravindra Jadeja', 'Washington Sundar', 'Kuldeep Yadav',
   'Mominul Haque', 'Shan Masood']);
 const T_BAT_STAR = { 'Joe Root': 4, 'Harry Brook': 4, 'Steve Smith': 4, 'Shubman Gill': 4, 'Yashasvi Jaiswal': 4, 'Travis Head': 3,
   'Kamindu Mendis': 5, 'Rachin Ravindra': 4, 'Daryl Mitchell': 4, 'Temba Bavuma': 4, 'Aiden Markram': 3, 'Babar Azam': 3,
-  'Saud Shakeel': 3, 'Rishabh Pant': 4, 'KL Rahul': 3, 'Ben Duckett': 3, 'Tom Latham': 2, 'Pathum Nissanka': 3, 'Devon Conway': 2,
+  'Saud Shakeel': 3, 'Rishabh Pant': 1, 'KL Rahul': 3, 'Ben Duckett': 3, 'Tom Latham': 2, 'Pathum Nissanka': 3, 'Devon Conway': 2,
   'Mushfiqur Rahim': 2, 'Ravindra Jadeja': 4, 'Cameron Green': 2, 'Alex Carey': 3, 'Jamie Smith': 3, 'Dhananjaya de Silva': 2 };
 const T_BOWL_STAR = { 'Jasprit Bumrah': 8, 'Pat Cummins': 6, 'Josh Hazlewood': 5, 'Kagiso Rabada': 6, 'Mitchell Starc': 5,
   'Scott Boland': 5, 'Matt Henry': 6, 'Marco Jansen': 5, 'Jofra Archer': 5, 'Gus Atkinson': 5, 'Ravindra Jadeja': 5,
@@ -758,6 +985,14 @@ function unpackBalls(z) {
 
 // --- one ball in a Test
 const T_BASE = { 0: 0.745, 1: 0.138, 2: 0.034, 3: 0.007, 4: 0.071, 6: 0.0045, W: 0.0148 };
+let T_EARLY = 1.12, T_SET = 0.95;      // wicket chances for a new batter, and one who's in
+// Sides are closer than their players say (about half the gap goes), and
+// each brings its own form to a Test: no result is a given.
+let T_PULL = 0.55, T_FORM = 1, T_HOME = 1.8;
+// Rain: a washed-out day, a day that loses some overs. Chasing: give up and
+// bat for the draw above this rate (or the second, five down). Fight: a
+// side well behind digs in (and the pitch is flatter by then).
+let T_RAIN = [0.03, 0.2], T_BLOCK = [4, 2.8], T_FIGHT = 5, T_SURFACE = 0.3;
 function testBallProbs(bat, bowl, ctx) {
   const d = (bat - bowl) / 20;
   const p = Object.assign({}, T_BASE);
@@ -767,6 +1002,16 @@ function testBallProbs(bat, bowl, ctx) {
   const a = ctx.aggro;
   if (a >= 0) { p[4] *= 1 + 0.6 * a; p[6] *= 1 + 1.4 * a; p[1] *= 1 + 0.35 * a; p[2] *= 1 + 0.3 * a; p.W *= 1 + 0.5 * a; p[0] *= 1 - 0.15 * a; }
   else { p[4] *= 1 + 0.6 * a; p[6] *= 1 + 0.9 * a; p[1] *= 1 + 0.3 * a; p.W *= 1 + 0.62 * a; }
+  if (ctx.bt) {
+    const bt = ctx.bt, wt = ctx.wt, bf = ctx.bf;
+    // Batting for a draw, even the dashers mostly dig in.
+    const t = bt.tempo * (a < -0.5 ? 0.35 : 1);
+    p[4] *= 1 + 0.55 * t; p[6] *= Math.max(0.2, 1 + 1.6 * t); p[1] *= 1 + 0.12 * t; p[2] *= 1 + 0.12 * t; p[0] *= 1 - 0.1 * t; p.W *= 1 + 0.35 * t;
+    // Getting in is the hard part; batting all day wears anyone down.
+    p.W *= bf < 10 ? T_EARLY + 0.3 * bt.nerves - 0.1 * bt.solid : bf < 30 ? 1.05 : bf < 220 ? T_SET - 0.12 * bt.solid : 1.25 - 0.1 * bt.solid;
+    p.W *= 1 + 0.14 * wt.strike + 0.03 * wt.econ;
+    p[4] *= 1 + 0.06 * wt.strike - 0.1 * wt.econ; p[1] *= 1 - 0.08 * wt.econ; p[2] *= 1 - 0.08 * wt.econ;
+  }
   let tot = 0; for (const k in p) tot += p[k];
   for (const k in p) p[k] /= tot;
   return p;
@@ -785,18 +1030,25 @@ function simTest(players, seed, home, away, opts) {
   const rng = rngOf(seed);
   const d = TD();
   // Rain and bad light: most days are full, some lose a session or more, a few are washed out.
-  const lost = [0, 1, 2, 3, 4].map(() => { const x = rng(); return x < 0.01 ? 90 : x < 0.12 ? Math.round(15 + rng() * 45) : 0; });
+  const lost = [0, 1, 2, 3, 4].map(() => { const x = rng(); return x < T_RAIN[0] ? 90 : x < T_RAIN[1] ? Math.round(15 + rng() * 45) : 0; });
   if (opts && opts.final) lost.push(0);   // the Final has a reserve day: only used for overs lost
   const caps = dayCaps(lost);
   if (opts && opts.final) caps[5] = Math.min(T_DAY_OVERS, lost.reduce((s, l) => s + l, 0));
   const total = caps.reduce((s, c) => s + c, 0);
   const neutral = opts && opts.neutral;
   const [pace, spin] = neutral ? [1.1, 0.92] : T_PITCH[home] || [1, 1];
+  // This pitch: a road, a minefield or in between, for both sides.
+  const surface = Math.exp(gauss(rng) * T_SURFACE);
   const toss = rng() < 0.5 ? home : away;
   const batFirst = rng() < 0.75 ? toss : (toss === home ? away : home);
   const other = c => (c === home ? away : home);
   const xi = c => d.TEST_SQUADS[c].slice(0, 11).filter(p => players[p]);
-  const rating = (p, k, c) => players[p][k] + (c === home && !neutral ? 2.5 : 0);
+  const mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+  const strength = c => { const x = xi(c); return mean(x.slice(0, 7).map(p => players[p].bat)) + mean(x.map(p => players[p].bowl).sort((a, b) => b - a).slice(0, 5)); };
+  const pull = (strength(home) - strength(away)) * T_PULL / 4;
+  const adj = { [home]: { bat: -pull + gauss(rng) * T_FORM, bowl: -pull + gauss(rng) * T_FORM }, [away]: { bat: pull + gauss(rng) * T_FORM, bowl: pull + gauss(rng) * T_FORM } };
+  const big = !!(opts && opts.big);
+  const rating = (p, k, c) => players[p][k] + adj[c][k] + (c === home && !neutral ? T_HOME : 0) + (big ? 3 * traitsOf(p, 'test').big : 0);
   let slot = 0;
   const inns = [];
   const totals = [];
@@ -808,7 +1060,7 @@ function simTest(players, seed, home, away, opts) {
     const bowlers = bowlXI.filter(p => p !== keeper).sort((a, b) => players[b].bowl - players[a].bowl).slice(0, 6);
     const start = slot;
     let balls = '', runs = 0, wkts = 0, legal = 0, s = 0, ns = 1, next = 2;
-    const wk = [], plan = [];
+    const wk = [], plan = [], bf = batXI.map(() => 0);
     // Two ends, each with a bowler in a spell.
     const ends = [null, null], spell = [0, 0], spellLen = [0, 0], today = {}, lastOff = {}, match = opts.bowled || (opts.bowled = {});
     let dec = false;
@@ -850,26 +1102,30 @@ function simTest(players, seed, home, away, opts) {
         const need = target - runs;
         const rpo = need / Math.max(1, remaining);
         // Out of reach: bat for the draw.
-        aggro = rpo > 5 || (wkts >= 6 && rpo > 3.5) ? -0.9 : rpo > 4.2 ? 0.8 : rpo > 3.2 ? 0.5 : rpo > 2.4 ? 0.15 : 0;
+        aggro = rpo > T_BLOCK[0] || (wkts >= 5 && rpo > T_BLOCK[1]) ? -0.9 : rpo > 4.2 ? 0.8 : rpo > 3.2 ? 0.5 : rpo > 2.4 ? 0.15 : 0;
       } else if (k === 2 && lead() > 120) aggro = 0.6;
       else if (k === 0 && runs > 380) aggro = 0.35;
-      const wf = (players[bowler].spin ? spin * 0.92 * (1 + 0.05 * day) : pace) * (newBall ? 1.3 : ballAge > 50 && !players[bowler].spin ? 0.85 : 0.95);
+      const wt = traitsOf(bowler, 'test');
+      const fightNow = lead() < -150;
+      const wf = (players[bowler].spin ? spin * 0.92 * (1 + 0.05 * day) : pace) * (newBall ? 1.3 * (1 + 0.15 * wt.newBall) : ballAge > 50 && !players[bowler].spin ? 0.85 : 0.95)
+        * (players[bowler].bowl < 50 ? 1 + 0.35 * wt.golden : 1) * surface;
       let inOver = 0;
       while (inOver < 6 && wkts < 10) {
         if (target != null && runs >= target) break;
         const x = rng();
-        const ctx = { aggro, wf };
+        const ctx = { aggro, wf, bt: traitsOf(batXI[s], 'test'), wt, bf: bf[s] };
+        const lift = k > 0 && fightNow ? T_FIGHT : 0;
         if (x < 0.006) { balls += 'w'; runs += 1; continue; }
         if (x < 0.011) {
-          const r = pick(testBallProbs(rating(batXI[s], 'bat', bat), rating(bowler, 'bowl', bowl), ctx), rng);
+          const r = pick(testBallProbs(rating(batXI[s], 'bat', bat) + lift, rating(bowler, 'bowl', bowl), ctx), rng);
           const off = r === 'W' ? 0 : +r;
-          balls += 'abcdefg'[off]; runs += 1 + off;
+          balls += 'abcdefg'[off]; runs += 1 + off; bf[s]++;
           if (off % 2) [s, ns] = [ns, s];
           continue;
         }
-        if (x < 0.024) { balls += 'l'; runs += 1; legal++; inOver++; [s, ns] = [ns, s]; continue; }
-        const r = pick(testBallProbs(rating(batXI[s], 'bat', bat), rating(bowler, 'bowl', bowl), ctx), rng);
-        legal++; inOver++;
+        if (x < 0.024) { balls += 'l'; runs += 1; legal++; inOver++; bf[s]++; [s, ns] = [ns, s]; continue; }
+        const r = pick(testBallProbs(rating(batXI[s], 'bat', bat) + lift, rating(bowler, 'bowl', bowl), ctx), rng);
+        legal++; inOver++; bf[s]++;
         if (r === 'W') {
           const dm = dismissal(rng, bowler, bowlXI, keeper, players, s, ns);
           if (dm.how === 'ro' && rng() < 0.55) dm.how = 'c';   // fewer run-outs in Tests
@@ -947,11 +1203,15 @@ function testResult(g, states) {
 }
 
 // When each delivery of a Test is bowled. Day d starts at dayStart(d).
+// dayStart(d) is when Test day d starts; dayStart.om / .lunch / .tea its pace.
+const omOf = ds => ds.om || T_OVER_MINS;
+const breaksTo = (ds, s) => (s >= T_SESSION ? (ds.lunch != null ? ds.lunch : T_BREAK_MINS) : 0) + (s >= 2 * T_SESSION ? (ds.tea != null ? ds.tea : T_BREAK_MINS) : 0);
+const dayMinsOf = ds => T_DAY_OVERS * omOf(ds) + breaksTo(ds, T_DAY_OVERS);
 function testTimes(g, dayStart) {
-  const caps = g.caps;
+  const caps = g.caps, om = omOf(dayStart);
   const overTime = slot => {
     const [d, s] = slotDay(slot, caps);
-    return dayStart(d) + (s * T_OVER_MINS + Math.floor(s / T_SESSION) * T_BREAK_MINS) * MIN;
+    return dayStart(d) + (s * om + breaksTo(dayStart, s)) * MIN;
   };
   return g.inn.map(inn => {
     const balls = ballsOf(inn);
@@ -961,12 +1221,14 @@ function testTimes(g, dayStart) {
       let j = k, l = 0;
       while (j < balls.length && l < 6) { if ('wabcdefg'.indexOf(balls[j]) < 0) l++; j++; }
       const len = j - k, t0 = overTime(inn.s0 + o);
-      for (let q = 0; q < len; q++) t.push(t0 + (q + 1) * T_OVER_MINS / (len + 0.5) * MIN);
+      for (let q = 0; q < len; q++) t.push(t0 + (q + 1) * om / (len + 0.5) * MIN);
       legal += l; k = j; o++;
     }
-    return { t, end: t.length ? t[t.length - 1] + 0.5 * MIN : overTime(inn.s0) };
+    return { t, end: t.length ? t[t.length - 1] + Math.min(0.5, om / 2) * MIN : overTime(inn.s0) };
   });
 }
+// When Test day d stops (rain included).
+function dayClose(g, ds, d) { return ds(d) + (g.caps[d] ? (g.caps[d] * omOf(ds) + breaksTo(ds, g.caps[d] - 1)) * MIN : 0); }
 function testEnd(g, dayStart) {
   const tt = testTimes(g, dayStart);
   const last = tt[tt.length - 1];
@@ -974,7 +1236,7 @@ function testEnd(g, dayStart) {
   // A draw runs to the close of the last day with play.
   let d = g.caps.length - 1;
   while (d > 0 && !g.caps[d]) d--;
-  const close = dayStart(d) + (g.caps[d] * T_OVER_MINS + Math.floor(Math.max(0, g.caps[d] - 1) / T_SESSION) * T_BREAK_MINS) * MIN;
+  const close = dayStart(d) + (g.caps[d] * omOf(dayStart) + breaksTo(dayStart, Math.max(0, g.caps[d] - 1))) * MIN;
   return Math.max(last.end, close);
 }
 
@@ -993,7 +1255,8 @@ function testAt(g, dayStart, now) {
   let day = 0;
   while (day < g.caps.length - 1 && now >= dayStart(day + 1)) day++;
   if (done) return { phase: 'done', inn, cur, day, result: g.result };
-  const dayClose = dayStart(day) + T_DAY_MINS * MIN;
+  const dayClose = dayStart(day) + dayMinsOf(dayStart) * MIN;
+  const om = omOf(dayStart), lb = breaksTo(dayStart, T_SESSION), tb = breaksTo(dayStart, 2 * T_SESSION) - lb;
   const s = cur >= 0 ? inn[cur] : null;
   let phase = 'live', note = '';
   if (!g.caps[day]) { phase = 'stumps'; note = `Day ${day + 1}: no play, rain`; }
@@ -1001,11 +1264,11 @@ function testAt(g, dayStart, now) {
   else if (s && !s.done) {
     // Between sessions?
     const mins = (now - dayStart(day)) / MIN;
-    const lunch = T_SESSION * T_OVER_MINS, tea = 2 * T_SESSION * T_OVER_MINS + T_BREAK_MINS;
-    if (mins >= lunch && mins < lunch + T_BREAK_MINS) { phase = 'break'; note = 'Lunch'; }
-    else if (mins >= tea && mins < tea + T_BREAK_MINS) { phase = 'break'; note = 'Tea'; }
+    const lunch = T_SESSION * om, tea = 2 * T_SESSION * om + lb;
+    if (mins >= lunch && mins < lunch + lb) { phase = 'break'; note = 'Lunch'; }
+    else if (mins >= tea && mins < tea + tb) { phase = 'break'; note = 'Tea'; }
   } else if (s && s.done && cur < g.inn.length - 1) { phase = 'break'; note = 'Innings break'; }
-  if (phase === 'live' && g.lost[day] && now >= dayStart(day) + ((T_DAY_OVERS - g.lost[day]) * T_OVER_MINS + 2 * T_BREAK_MINS) * MIN - 1) {
+  if (phase === 'live' && g.lost[day] && now >= dayStart(day) + ((T_DAY_OVERS - g.lost[day]) * om + lb + tb) * MIN - 1) {
     phase = 'stumps'; note = `Rain: stumps, day ${day + 1}`;
   }
   return { phase, note, inn, cur, day };
@@ -1083,10 +1346,173 @@ function planCycle(T, n, startMs) {
     final: { id: `c${n}final`, day: finalDay, venue: n % 2 ? "Lord's" : 'The Oval' },
     games: {}, nextDay: finalDay + 7, champion: null };
 }
+// WTC 2 on: ten rounds of two-Test series. Rounds 1 to 9 are a round
+// robin (everyone plays everyone once, one nation sits each round out).
+// Round 10 is the decider round: the table pairs off, 1st v 2nd, 3rd v
+// 4th, 5th v 6th, 7th v 8th, the higher side at home. Then semi-finals
+// (1st v 4th, 2nd v 3rd) and the Final, each three days.
+function roundRobin(rng) {
+  const home = hostOrder(rng);
+  const t = shuffle(T_CODES, rng).concat([null]);
+  const n = t.length, rounds = [];
+  for (let r = 0; r < n - 1; r++) {
+    const ring = [t[0]].concat(t.slice(1).slice(r).concat(t.slice(1).slice(0, r)));
+    const pairs = [];
+    for (let i = 0; i < n / 2; i++) {
+      const a = ring[i], b = ring[n - 1 - i];
+      if (a && b) pairs.push(home.has(a + '>' + b) ? [a, b] : [b, a]);
+    }
+    rounds.push(pairs);
+  }
+  return shuffle(rounds, rng);
+}
+// Who hosts whom: an Euler circuit round every pair, so each nation has
+// four home series and four away.
+function hostOrder(rng) {
+  const left = {};
+  T_CODES.forEach(c => (left[c] = shuffle(T_CODES.filter(x => x !== c), rng)));
+  const used = new Set(), home = new Set(), stack = [T_CODES[0]];
+  while (stack.length) {
+    const v = stack[stack.length - 1];
+    while (left[v].length && used.has(pairKey(v, left[v][left[v].length - 1]))) left[v].pop();
+    if (left[v].length) { const w = left[v].pop(); used.add(pairKey(v, w)); home.add(v + '>' + w); stack.push(w); }
+    else stack.pop();
+  }
+  return home;
+}
+const T_MARQUEE = new Set(['AUS-ENG', 'AUS-IND', 'ENG-IND']);
+const pairKey = (a, b) => [a, b].sort().join('-');
+function seriesOf(n, r, i, home, away, rng) {
+  const id = `c${n}r${r + 1}s${i + 1}`;
+  const grounds = home ? shuffle(T_GROUNDS[home], rng) : [];
+  return { id, round: r, home, away, trophy: home ? T_TROPHY[pairKey(home, away)] || '' : '',
+    tests: [0, 1].map(k => ({ id: `${id}t${k + 1}`, day: r * T2_ROUND_DAYS + 3 * k, venue: grounds[k % grounds.length] || '' })) };
+}
+const toMins = hhmm => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+function timesOf(T) { return Object.assign({ a: T2_START, b: T2_SECOND, pace: 'standard' }, T.times || {}); }
+function planCycle2(T, n, startMs) {
+  const rng = rngOf(T.seed + '|cycle' + n);
+  const series = [];
+  roundRobin(rng).forEach((pairs, r) => shuffle(pairs, rng).forEach(([h, a], i) => series.push(seriesOf(n, r, i, h, a, rng))));
+  for (let i = 0; i < 4; i++) series.push(seriesOf(n, T2_ROUNDS - 1, i, null, null, rng));
+  const tm = timesOf(T);
+  const test = T.mode === 'test';
+  const pace = test ? T2_TESTMODE : T2_PACE[tm.pace] || T2_PACE.standard;
+  const dm = paceMins(pace);
+  const gap = test ? dm + 1 : (toMins(tm.b) - toMins(tm.a) + 1440) % 1440;
+  const semiDay = T2_ROUNDS * T2_ROUND_DAYS, finalDay = semiDay + 4;
+  return { fmt: 2, n, start: startMs, unit: test ? (2 * dm + 3) * MIN : DAY, gap: gap * MIN, pace: { om: pace.om, lunch: pace.lunch, tea: pace.tea },
+    series,
+    semis: [{ id: `c${n}sf1`, day: semiDay, seeds: [0, 3] }, { id: `c${n}sf2`, day: semiDay, seeds: [1, 2] }],
+    final: { id: `c${n}final`, day: finalDay, venue: n % 2 ? "Lord's" : 'The Oval' },
+    games: {}, nextDay: finalDay + 6, champion: null };
+}
+// Round 10's pairs, once rounds 1 to 9 are all over.
+const endCache = new WeakMap();
+function testDone(c, t, now) {
+  const g = c.games[t.id];
+  if (!g) return false;
+  if (g.slim) return true;
+  if (!endCache.has(g)) endCache.set(g, testEnd(g, testDayStart(c, t.day, g)));
+  return now >= endCache.get(g);
+}
+function fillDecider(c, now) {
+  if (c.fmt !== 2 || c.decided) return false;
+  const early = c.series.filter(s => s.round < T2_ROUNDS - 1);
+  if (early.some(s => s.tests.some(t => !c.games[t.id]))) return false;
+  if (!early.every(s => s.tests.every(t => testDone(c, t, now)))) return false;
+  const tab = wtcTable(c, now);
+  c.series.filter(s => s.round === T2_ROUNDS - 1).forEach((s, i) => {
+    const home = tab[2 * i].team, away = tab[2 * i + 1].team;
+    s.home = home; s.away = away; s.decider = [2 * i, 2 * i + 1];
+    s.trophy = T_TROPHY[pairKey(home, away)] || '';
+    const grounds = shuffle(T_GROUNDS[home], rngOf(c.n + '|' + s.id));
+    s.tests.forEach((t, k) => (t.venue = grounds[k % grounds.length]));
+  });
+  c.decided = true;
+  return true;
+}
+// The round under way (or next): T2_ROUNDS once only the knockouts are left.
+function roundOfNow(c, t) {
+  for (let r = 0; r < T2_ROUNDS; r++) if (c.series.some(s => s.round === r && s.tests.some(x => !testDone(c, x, t)))) return r;
+  return T2_ROUNDS;
+}
+// Who's in a series: round 10's are on track from the table until set.
+function seriesSides(c, s, t) {
+  if (s.home) return { home: s.home, away: s.away, proj: false };
+  const i = c.series.filter(x => x.round === s.round).indexOf(s);
+  const tab = wtcTable(c, t);
+  return { home: tab[2 * i].team, away: tab[2 * i + 1].team, proj: true, seeds: [2 * i, 2 * i + 1] };
+}
+// Every Test, simulated the same way whether it's being played or looked
+// ahead to for the alerts.
+function simFor(T, c, x, h, a) {
+  const seed = `${T.seed}|${c.n}|${x.id}`;
+  if (x.final) return simTest(T.players, seed, h, a, { final: true, neutral: true, big: true });
+  return simTest(T.players, seed, h, a, { big: !!x.semi || T_MARQUEE.has(pairKey(h, a)) });
+}
+// New times for a WTC 2 cycle: when the first and second Test day of each
+// real day start, and the pace. Moves the Tests not yet under way. Returns
+// an error, or null.
+function setTestTimes(T, a, b, pace, now) {
+  const c = cycleOf(T);
+  const pc = T2_PACE[pace] || T2_PACE.standard;
+  const dm = paceMins(pc);
+  const gap = (toMins(b) - toMins(a) + 1440) % 1440;
+  if (gap < dm + 5 || gap > 1440 - dm - 5) return `The second day has to start after the first one finishes (a ${pc.name.toLowerCase()} Test day takes ${Math.floor(dm / 60)}h${String(Math.round(dm % 60)).padStart(2, '0')}), and end before the next morning's.`;
+  if (c.fmt !== 2) {
+    if (!setTestStart(T, a, now)) return 'That time has already gone for the next Test. Pick a later one.';
+    T.times = { a, b, pace };
+    return null;
+  }
+  const d0 = firstOpenDay(c, now);
+  const was = cycleDay(c, d0);
+  const to = at(bneMidnight(was), 0, a);
+  if (to <= now + MIN) return 'That time has already gone for the next Test. Pick a later one.';
+  T.times = { a, b, pace };
+  if (to !== was) (c.shifts = c.shifts || []).push({ from: d0, ms: to - was });
+  if (T.mode !== 'test') { c.gap = gap * MIN; c.pace = { om: pc.om, lunch: pc.lunch, tea: pc.tea }; }
+  return null;
+}
+// An old one-Test-a-day cycle, ended where it stands for the new format:
+// finished Tests go into the table and the records, ones under way are
+// dropped, and WTC n+1 starts at the next first-day time.
+function switchFormat(T, now) {
+  const c = cycleOf(T);
+  if (c.fmt === 2) return false;
+  allTests(c).forEach(x => { if (c.games[x.id] && !testDone(c, x, now)) delete c.games[x.id]; });
+  const tab = wtcTable(c, now);
+  bankCycle(T, c);
+  T.history.push({ n: c.n, champion: null, joint: null, runnerUp: null, margin: '', top: tab[0].team, unfinished: true });
+  c.champion = 'none';
+  slimCycle(c);
+  c.table = tab;
+  const start = T.mode === 'test' ? now + MIN : testsFirstStart(now, timesOf(T).a);
+  T.cycles.push(planCycle2(T, c.n + 1, start));
+  return true;
+}
 // Kick-off times and pauses move a cycle's later days: c.shifts holds
 // { from: day, ms } and every day from `from` on moves by ms.
 function cycleDay(c, d) { return c.start + d * c.unit + (c.shifts || []).reduce((a, x) => a + (d >= x.from ? x.ms : 0), 0); }
-function testDayStart(c, startDay) { const t0 = cycleDay(c, startDay); return k => t0 + k * T_DAY_STEP * MIN; }
+// When each day of a Test starts. A Test under way keeps the times it
+// started with (g.ds), whatever happens to the calendar after.
+function testDayStart(c, startDay, g) {
+  let f;
+  if (g && g.ds) { f = k => g.ds[Math.min(k, g.ds.length - 1)]; Object.assign(f, g.pace); return f; }
+  const t0 = cycleDay(c, startDay);
+  if (c.fmt === 2) {
+    f = k => t0 + Math.floor(k / 2) * c.unit + (k % 2 ? c.gap : 0);
+    Object.assign(f, c.pace);
+    return f;
+  }
+  return k => t0 + k * T_DAY_STEP * MIN;
+}
+function freezeDays(c, x, g) {
+  if (c.fmt !== 2) return;
+  const f = testDayStart(c, x.day);
+  g.ds = [0, 1, 2, 3, 4, 5].map(f);
+  g.pace = Object.assign({}, c.pace);
+}
 // The first day of a cycle with nothing started yet (its next Tests, or the
 // next cycle's start).
 function firstOpenDay(c, after) {
@@ -1124,12 +1550,13 @@ function testsFirstStart(now, hhmm) {
 }
 function createTests(opts) {
   const now = opts.now;
-  const T = { v: 1, kind: 'tests', seed: opts.seed || String(Math.floor(Math.random() * 1e9)), mode: opts.mode || 'normal',
+  const T = { v: 2, kind: 'tests', seed: opts.seed || String(Math.floor(Math.random() * 1e9)), mode: opts.mode || 'normal',
     created: now, cycles: [], players: null, history: [] };
   T.ratings = opts.ratings || null;
+  T.times = { a: T2_START, b: T2_SECOND, pace: 'standard' };
   T.players = seedTestPlayers(T.seed, T.ratings);
-  const start = T.mode === 'test' || opts.startNow ? now + MIN : testsFirstStart(now);
-  T.cycles.push(planCycle(T, 1, start));
+  const start = T.mode === 'test' || opts.startNow ? now + MIN : testsFirstStart(now, T2_START);
+  T.cycles.push(planCycle2(T, 1, start));
   return T;
 }
 function cycleOf(T) { return T.cycles[T.cycles.length - 1]; }
@@ -1148,7 +1575,7 @@ function wtcTable(c, now, upto) {
     const g = c.games[x.id];
     if (!g) return;
     if (upto != null && x.day > upto) return;
-    const st = g.slim ? { phase: 'done', result: g.result } : testAt(g, testDayStart(c, x.day), now);
+    const st = g.slim ? { phase: 'done', result: g.result } : testAt(g, testDayStart(c, x.day, g), now);
     if (st.phase !== 'done') return;
     const r = st.result;
     [x.home, x.away].forEach(t => T[t].m++);
@@ -1165,7 +1592,7 @@ function seriesScore(c, s, now) {
   s.tests.forEach(t => {
     const g = c.games[t.id];
     if (!g) return;
-    const st = g.slim ? { phase: 'done', result: g.result } : testAt(g, testDayStart(c, t.day), now);
+    const st = g.slim ? { phase: 'done', result: g.result } : testAt(g, testDayStart(c, t.day, g), now);
     if (st.phase !== 'done') { if (st.phase !== 'pre') sc.live = true; return; }
     sc.played++;
     if (st.result.winner) sc[st.result.winner]++; else sc.d++;
@@ -1178,7 +1605,7 @@ function seriesScore(c, s, now) {
 function semiWinner(c, sf, now) {
   const g = c.games[sf.id];
   if (!g) return null;
-  const r = g.slim ? g.result : (testAt(g, testDayStart(c, sf.day), now).phase === 'done' ? g.result : null);
+  const r = g.slim ? g.result : (testAt(g, testDayStart(c, sf.day, g), now).phase === 'done' ? g.result : null);
   return r ? (r.winner || g.home) : null;
 }
 function knockoutSides(c, x, now) {
@@ -1196,26 +1623,30 @@ function advanceTests(T, now) {
   let changed = false;
   for (;;) {
     const c = cycleOf(T);
+    if (fillDecider(c, now)) changed = true;
     allTests(c).forEach(x => {
       if (c.games[x.id] || now < cycleDay(c, x.day)) return;
+      let g;
       if (x.semi) {
         const [h, a] = knockoutSides(c, x, Infinity);
-        const g = simTest(T.players, `${T.seed}|${c.n}|${x.id}`, h, a);
+        g = simFor(T, c, x, h, a);
         g.venue = T_GROUNDS[h][hash(x.id) % T_GROUNDS[h].length];
-        c.games[x.id] = g;
       } else if (x.final) {
         const [h, a] = knockoutSides(c, x, Infinity);
         if (!h || !a) return;
-        const g = simTest(T.players, `${T.seed}|${c.n}|${x.id}`, h, a, { final: true, neutral: true });
+        g = simFor(T, c, x, h, a);
         g.neutral = true;
-        c.games[x.id] = g;
       } else {
-        c.games[x.id] = simTest(T.players, `${T.seed}|${c.n}|${x.id}`, x.home, x.away);
+        if (!x.home) return;
+        g = simFor(T, c, x, x.home, x.away);
       }
+      freezeDays(c, x, g);
+      c.games[x.id] = g;
       changed = true;
     });
+    if (fillDecider(c, now)) { changed = true; continue; }
     const fin = c.games[c.final.id];
-    if (fin && !c.champion && now >= testEnd(fin, testDayStart(c, c.final.day))) {
+    if (fin && !c.champion && now >= testEnd(fin, testDayStart(c, c.final.day, fin))) {
       const r = fin.result;
       const tab = wtcTable(c, Infinity);
       c.champion = r.winner || 'joint';
@@ -1226,8 +1657,10 @@ function advanceTests(T, now) {
     }
     if (c.champion && now >= cycleDay(c, c.nextDay)) {
       driftPlayers(T.players, T.seed + '|tdrift' + c.n);
+      bankCycle(T, c);
       slimCycle(c);
-      T.cycles.push(planCycle(T, c.n + 1, cycleDay(c, c.nextDay)));
+      const next = cycleDay(c, c.nextDay);
+      T.cycles.push(planCycle2(T, c.n + 1, T.mode === 'test' ? next : at(bneMidnight(next), 0, timesOf(T).a)));
       changed = true;
       continue;
     }
@@ -1241,7 +1674,7 @@ function testStats(c, now) {
   allTests(c).forEach(x => {
     const g = c.games[x.id];
     if (!g || g.slim) return;
-    const st = testAt(g, testDayStart(c, x.day), now);
+    const st = testAt(g, testDayStart(c, x.day, g), now);
     if (st.phase === 'pre') return;
     st.inn.forEach((s, j) => {
       if (!s) return;
@@ -1274,7 +1707,247 @@ function slimCycle(c) {
   c.slim = true;
 }
 
-const engine = { testRatings, setBBLTimes, pauseBBL, resumeBBL, setTestStart, pauseTests, resumeTests, slotsOf, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
+// ============================================================
+// STORIES: player of the match, a headline, the talking points
+// ============================================================
+function sideOf(g, j) {
+  const inn = g.inn[j];
+  if (inn.team) return inn.team;
+  return j === 0 ? g.batFirst : (g.batFirst === g.home ? g.away : g.home);
+}
+const oppSide = (g, c) => (c === g.home ? g.away : g.home);
+// The best all-round match: runs, wickets, and a bit extra on the winning side.
+function potmOf(kind, g, states, result) {
+  const t20 = kind === 't20', sc = {};
+  states.forEach((s, j) => {
+    if (!s) return;
+    const bat = sideOf(g, j), bowl = oppSide(g, bat);
+    s.bat.forEach(b => {
+      if (!b.in) return;
+      const x = sc[b.p] || (sc[b.p] = { p: b.p, team: bat, bat: [], bowl: [], v: 0 });
+      x.bat.push(b);
+      x.v += t20 ? b.r + clamp((b.r - b.b * 1.3) * 0.6, -15, 25) : b.r + (b.r >= 100 ? 15 : 0);
+    });
+    s.bowl.forEach(b => {
+      const x = sc[b.p] || (sc[b.p] = { p: b.p, team: bowl, bat: [], bowl: [], v: 0 });
+      x.bowl.push(b);
+      x.v += t20 ? b.w * 22 + clamp((b.balls * 1.4 - b.r) * 0.6, -15, 20) : b.w * 20 + (b.w >= 5 ? 15 : 0);
+    });
+  });
+  const list = Object.values(sc);
+  list.forEach(x => { if (result && result.winner === x.team) x.v *= 1.25; });
+  const best = list.sort((a, b) => b.v - a.v)[0];
+  if (!best) return null;
+  const bat = best.bat.map(b => `${b.r}${b.out ? '' : '*'}${t20 ? ` (${b.b})` : ''}`).join(' & ');
+  const bowl = best.bowl.filter(b => b.w).map(b => `${b.w}/${b.r}`).join(' & ');
+  const showBat = best.bat.length && (best.bat.some(b => b.r >= 15) || !bowl);
+  return { p: best.p, team: best.team, line: [showBat ? bat : '', bowl].filter(Boolean).join(', ') };
+}
+// The most wickets lost for the fewest runs in an innings: [wickets, runs].
+function worstCollapse(s, maxRuns) {
+  const pts = [{ w: 0, runs: 0 }].concat(s.fow);
+  let best = [0, 0];
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+    const w = pts[j].w - pts[i].w, r = pts[j].runs - pts[i].runs;
+    if (r <= maxRuns && w > best[0]) best = [w, r];
+  }
+  return best;
+}
+const storyCache = new WeakMap();
+// A finished game's story: { head, notes: [..], potm }. states: every
+// innings in full; result as testResult / result give it.
+function matchStory(kind, g, states, result, venue) {
+  if (storyCache.has(g)) return storyCache.get(g);
+  const t20 = kind === 't20';
+  const nm = c => (t20 ? D().BBL_TEAMS[c].short : TD().TEST_TEAMS[c].name);
+  const cands = [];
+  const add = (w, text, tag) => cands.push({ w, text, tag });
+  const num = m => +(String(m).match(/\d+/) || [0])[0];
+  const W = result.winner, L = result.loser, n = states.length;
+  const margin = String(result.margin || '').replace(/^by /, '');
+  // How it finished.
+  if (t20) {
+    if (result.tie) add(100, `${nm(W)} win a Super Over thriller against ${nm(L)}`, 'finish');
+    else if (/wicket/.test(result.margin)) {
+      if (result.ballsLeft === 0) add(96, `Off the last ball! ${nm(W)} chase down ${states[0].runs + 1}`, 'finish');
+      else if (result.ballsLeft <= 3) add(88, `${nm(W)} get home with ${result.ballsLeft} ball${result.ballsLeft === 1 ? '' : 's'} to spare`, 'finish');
+      if (states[0].runs >= 200) add(84, `${nm(W)} chase down ${states[0].runs + 1} to beat ${nm(L)}`, 'finish');
+    } else if (num(result.margin) <= 4) add(92, `${nm(W)} hold their nerve to win by ${margin}`, 'finish');
+  } else if (result.tie) add(100, `A tied Test! ${nm(g.home)} and ${nm(g.away)} can't be split`, 'finish');
+  else if (result.draw) {
+    const last = states[n - 1];
+    const lost = (g.lost || []).reduce((a, x) => a + x, 0);
+    if (n === 4 && last.wkts >= 8) add(92, `${nm(sideOf(g, 3))} hang on for a draw, ${last.wkts} down`, 'finish');
+    else if (n === 4 && last.wkts >= 6) add(70, `${nm(sideOf(g, 3))} bat out the last day to save the Test`, 'finish');
+    if (lost >= 120) add(40, `Rain has the last word: ${nm(g.home)} and ${nm(g.away)} draw`, 'finish');
+    add(20, `${nm(g.home)} and ${nm(g.away)} draw${venue ? ' at ' + venue : ''}`, 'finish');
+  } else {
+    if (/wicket/.test(result.margin) && num(result.margin) <= 2) add(94, `${nm(W)} scrape home by ${margin} against ${nm(L)}`, 'finish');
+    if (/runs/.test(result.margin) && !/innings/.test(result.margin) && num(result.margin) <= 30) add(92, `${nm(W)} hold off ${nm(L)} to win by ${margin}`, 'finish');
+    if (n === 4 && W === sideOf(g, 3) && states[3].runs >= 300) add(86, `${nm(W)} chase ${states[3].runs} to beat ${nm(L)}`, 'finish');
+    const first = c => states.slice(0, 2).reduce((a, s, j) => a + (sideOf(g, j) === c ? s.runs : 0), 0);
+    const deficit = first(L) - first(W);
+    if (g.followOn && n > 2 && W === sideOf(g, 2)) add(99, `${nm(W)} follow on and still beat ${nm(L)}!`, 'finish');
+    else if (deficit >= 100) add(83, `${nm(W)} come from ${deficit} behind to beat ${nm(L)}`, 'finish');
+    if (/innings/.test(result.margin)) add(48, `${nm(W)} thrash ${nm(L)} by an innings`, 'finish');
+  }
+  // Who did what.
+  const outcome = c => (W === c ? `as ${nm(c)} win` : W ? `but ${nm(W)} win` : 'in a draw');
+  states.forEach((s, j) => {
+    const team = sideOf(g, j), opp = oppSide(g, team);
+    s.bat.forEach(b => {
+      if (!b.in) return;
+      const sc = `${b.r}${b.out ? '' : '*'}`;
+      if (b.r >= 300) add(97, `${b.p} makes a triple century, ${sc}`, b.p);
+      else if (b.r >= 200) add(t20 ? 99 : 80, `${b.p} hits a double hundred, ${sc}`, b.p);
+      else if (b.r >= 100) add(t20 ? 86 : 45 + (b.r - 100) / 4, `${b.p} ${sc}${t20 ? ` off ${b.b}` : ''} ${W === team ? `leads ${nm(team)} to victory` : outcome(team)}`, b.p);
+      else if (t20 && b.r >= 50 && b.b <= 22) add(55, `${b.p} blasts ${sc} off ${b.b}`, b.p);
+    });
+    s.bowl.forEach(b => {
+      if (t20 ? b.w >= 4 : b.w >= 5) add(t20 ? 60 + 10 * (b.w - 4) : 40 + 6 * (b.w - 5), `${b.p} takes ${b.w}/${b.r} ${outcome(opp)}`, b.p);
+    });
+    const [cw, cr] = worstCollapse(s, t20 ? 20 : 30);
+    if (cw >= (t20 ? 5 : 6)) add(62, `${nm(team)} lose ${cw} wickets for ${cr}`, 'collapse');
+    if (t20 && s.runs >= 220) add(58, `${nm(team)} pile on ${s.runs}`, 'big' + j);
+    if (s.allOut && s.runs < (t20 ? 100 : 120)) add(64 - s.runs / 50, `${nm(team)} bowled out for ${s.runs}`, 'low');
+  });
+  const hats = [];
+  g.inn.forEach(inn => { const e = []; replay(inn, null, e); e.forEach(x => { if (x.kind === 'hat') hats.push(x.p); }); });
+  hats.forEach(p => add(91, `Hat-trick for ${p}!`, p + 'hat'));
+  if (W) add(10, `${nm(W)} beat ${nm(L)} by ${margin}`, 'finish');
+  cands.sort((a, b) => b.w - a.w);
+  const head = cands[0];
+  const seen = new Set([head.tag]);
+  const notes = [];
+  cands.slice(1).forEach(c => { if (notes.length < 3 && c.w >= 40 && !seen.has(c.tag)) { seen.add(c.tag); notes.push(c.text); } });
+  const out = { head: head.text, plain: head.w <= 20, notes, potm: potmOf(kind, g, states, result) };
+  storyCache.set(g, out);
+  return out;
+}
+
+// ============================================================
+// RECORDS: careers and the record book, kept across seasons
+// ============================================================
+// A finished game boiled down: who made what, the totals, the chase.
+const factsCache = new WeakMap();
+function factsOf(kind, g, states, result, meta) {
+  if (factsCache.has(g)) return factsCache.get(g);
+  const t20 = kind === 't20';
+  const f = { id: meta.id, n: meta.n, home: g.home, away: g.away, winner: result.winner || null, xi: {}, bat: [], bowl: [], totals: [], fifties: [], hats: [] };
+  g.inn.forEach((inn, j) => { const c = sideOf(g, j); inn.bat.forEach(p => (f.xi[p] = c)); });
+  states.forEach((s, j) => {
+    const team = sideOf(g, j), opp = oppSide(g, team);
+    s.bat.forEach(b => { if (b.in) f.bat.push({ p: b.p, team, opp, r: b.r, b: b.b, f4: b.f4, f6: b.f6, out: !!b.out }); });
+    s.bowl.forEach(b => f.bowl.push({ p: b.p, team: opp, opp: team, balls: b.balls, r: b.r, w: b.w }));
+    f.totals.push({ team, opp, runs: s.runs, wkts: s.wkts, allOut: s.allOut, dec: !!g.inn[j].dec && s.done, won: result.winner === team, last: j === states.length - 1, j });
+    const ev = [];
+    replay(g.inn[j], null, ev);
+    ev.forEach(e => {
+      if (e.kind === 'hat') f.hats.push({ p: e.p, team: opp, opp: team });
+      if (t20 && e.kind === 'bat' && (e.m === 50 || e.m === 100)) f.fifties.push({ p: e.p, team, opp, m: e.m, b: e.b });
+    });
+  });
+  const last = f.totals[f.totals.length - 1];
+  if (last && last.won && f.totals.length > 1) f.chase = { team: last.team, opp: last.opp, runs: last.runs };
+  const pm = potmOf(kind, g, states, result);
+  f.potm = pm ? pm.p : null;
+  factsCache.set(g, f);
+  return f;
+}
+function newRecords(from) { return { from, games: 0, car: {}, hs: [], bb: [], hi: [], lo: [], chase: [], fast50: [], fast100: [], hats: [] }; }
+// Keep the best n of a list.
+function keep(list, item, better, n) {
+  list.push(item);
+  list.sort(better);
+  if (list.length > (n || 10)) list.length = n || 10;
+}
+function addFacts(R, f) {
+  R.games++;
+  const tag = { id: f.id, n: f.n };
+  const car = (p, team) => {
+    const c = R.car[p] || (R.car[p] = { team, m: 0, inn: 0, no: 0, r: 0, b: 0, hs: 0, hsNo: false, f50: 0, f100: 0, f200: 0, ducks: 0, f4: 0, f6: 0, balls: 0, rc: 0, w: 0, f4w: 0, f5: 0, best: [0, 0], potm: 0 });
+    c.team = team;
+    return c;
+  };
+  Object.keys(f.xi).forEach(p => car(p, f.xi[p]).m++);
+  f.bat.forEach(b => {
+    const c = car(b.p, b.team);
+    c.inn++; c.r += b.r; c.b += b.b; c.f4 += b.f4; c.f6 += b.f6;
+    if (!b.out) c.no++;
+    if (b.out && !b.r) c.ducks++;
+    if (b.r > c.hs || (b.r === c.hs && !b.out)) { c.hs = b.r; c.hsNo = !b.out; }
+    if (b.r >= 200) c.f200++;
+    if (b.r >= 100) c.f100++; else if (b.r >= 50) c.f50++;
+    if (b.r >= 50) keep(R.hs, Object.assign({ p: b.p, team: b.team, opp: b.opp, r: b.r, b: b.b, no: !b.out }, tag), (x, y) => y.r - x.r || x.b - y.b);
+  });
+  f.bowl.forEach(b => {
+    const c = car(b.p, b.team);
+    c.balls += b.balls; c.rc += b.r; c.w += b.w;
+    if (b.w >= 5) c.f5++; else if (b.w >= 4) c.f4w++;
+    if (b.w > c.best[0] || (b.w === c.best[0] && b.r < c.best[1])) c.best = [b.w, b.r];
+    if (b.w >= 3) keep(R.bb, Object.assign({ p: b.p, team: b.team, opp: b.opp, w: b.w, r: b.r }, tag), (x, y) => y.w - x.w || x.r - y.r);
+  });
+  f.totals.forEach(t => {
+    keep(R.hi, Object.assign({ team: t.team, opp: t.opp, runs: t.runs, wkts: t.wkts, allOut: t.allOut, dec: t.dec }, tag), (x, y) => y.runs - x.runs);
+    if (t.allOut) keep(R.lo, Object.assign({ team: t.team, opp: t.opp, runs: t.runs }, tag), (x, y) => x.runs - y.runs);
+  });
+  if (f.chase) keep(R.chase, Object.assign({}, f.chase, tag), (x, y) => y.runs - x.runs);
+  f.fifties.forEach(x => keep(x.m === 50 ? R.fast50 : R.fast100, Object.assign({ p: x.p, team: x.team, opp: x.opp, b: x.b }, tag), (a, b) => a.b - b.b));
+  f.hats.forEach(h => R.hats.push(Object.assign({ p: h.p, team: h.team, opp: h.opp }, tag)));
+  if (f.potm) car(f.potm, f.xi[f.potm] || '').potm++;
+  return R;
+}
+const cloneRec = R => JSON.parse(JSON.stringify(R));
+// A finished BBL game's facts (null until it's over at now).
+function bblFacts(season, x, now) {
+  const g = season.games[x.id];
+  if (!g || g.slim) return null;
+  const st = gameAt(g, x.ko, now);
+  if (st.phase !== 'done') return null;
+  return factsOf('t20', g, st.inn, st.result, { id: x.id, n: season.n });
+}
+function testFacts(c, x, now) {
+  const g = c.games[x.id];
+  if (!g || g.slim || !testDone(c, x, now)) return null;
+  return factsOf('test', g, g.inn.map(i => replay(i)), g.result, { id: x.id, n: c.n });
+}
+// The record book as it stands: the stored seasons plus this one so far.
+const recCache = new Map();
+function recordsBBL(u, now) {
+  const season = seasonOf(u);
+  const facts = season.slim ? [] : allGames(season).map(x => bblFacts(season, x, now)).filter(Boolean);
+  const key = `bbl|${u.seed}|${season.n}|${facts.length}|${u.records ? u.records.games : 0}`;
+  if (recCache.has(key)) return recCache.get(key);
+  const R = u.records ? cloneRec(u.records) : newRecords(season.n);
+  facts.forEach(f => addFacts(R, f));
+  recCache.set(key, R);
+  return R;
+}
+function recordsTests(T, now) {
+  const c = cycleOf(T);
+  const facts = c.slim ? [] : allTests(c).map(x => testFacts(c, x, now)).filter(Boolean);
+  const key = `tests|${T.seed}|${c.n}|${facts.length}|${T.records ? T.records.games : 0}`;
+  if (recCache.has(key)) return recCache.get(key);
+  const R = T.records ? cloneRec(T.records) : newRecords(c.n);
+  facts.forEach(f => addFacts(R, f));
+  recCache.set(key, R);
+  return R;
+}
+// Into the book for good, just before a season's deliveries are let go.
+function bankSeason(u, s) {
+  if (s.slim) return;
+  u.records = u.records || newRecords(s.n);
+  allGames(s).forEach(x => { const f = bblFacts(s, x, Infinity); if (f) addFacts(u.records, f); });
+}
+function bankCycle(T, c) {
+  if (c.slim) return;
+  T.records = T.records || newRecords(c.n);
+  allTests(c).forEach(x => { const f = testFacts(c, x, Infinity); if (f) addFacts(T.records, f); });
+}
+
+
+function _tune(o) { if ('early' in o) T_EARLY = o.early; if ('set' in o) T_SET = o.set; if ('pull' in o) T_PULL = o.pull; if ('form' in o) T_FORM = o.form; if ('home' in o) T_HOME = o.home; if ('rain' in o) T_RAIN = o.rain; if ('block' in o) T_BLOCK = o.block; if ('fight' in o) T_FIGHT = o.fight; if ('surface' in o) T_SURFACE = o.surface; }
+const engine = { switchFormat, setGameTime, dayClose, dayMinsOf, roundOfNow, seriesSides, factsOf, addFacts, newRecords, cloneRec, bblFacts, testFacts, recordsBBL, recordsTests, matchStory, potmOf, sideOf, planCycle2, setTestTimes, timesOf, fillDecider, simFor, traitsOf, T2_PACE, T2_ROUNDS, testDone, _tune, testRatings, setBBLTimes, pauseBBL, resumeBBL, setTestStart, pauseTests, resumeTests, slotsOf, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
   createUniverse, advance, gameAt, gameClock, replay, ladder, seasonStats, simGame, seedPlayers, planSeason,
   FINALS, OVERS, GAME_MINS, seasonOf, finalsTeams, scoreOf, allGames };
 if (typeof module === 'object' && module.exports) { module.exports = engine; return; }
@@ -1371,9 +2044,12 @@ function cardHTML(x, season, t) {
   const meta = `${live ? '<span class="cku-live">LIVE</span>' : ''}<b>${esc(x.tag)}</b> · ${dy(x.ko)} · ${tm(x.ko)}${x.venue ? ' · ' + esc(x.venue) : ''}`;
   const status = g ? statusOf(g, st, x) : (x.final ? x.note : statusOf({}, st, x));
   const open = g ? ` data-cact="open" data-id="${x.id}" role="button" tabindex="0"` : '';
-  return `<div class="ck-card${g ? ' go' : ''}${live ? ' cku-on' : ''}"${open}>
-    <div class="ck-meta">${meta}</div>
+  const fav = isFav(U, home) || isFav(U, away);
+  const story = st.phase === 'done' && g && !g.slim ? storyLine(matchStory('t20', g, st.inn, st.result)) : '';
+  return `<div class="ck-card${g ? ' go' : ''}${live ? ' cku-on' : ''}${fav ? ' cku-fav' : ''}"${open}>
+    <div class="ck-meta">${fav ? '<span class="cku-star">★</span>' : ''}${meta}</div>
     ${side(home)}${side(away)}
+    ${story}
     <div class="ck-foot"><span class="ck-status${st.phase === 'done' ? '' : ' todo'}">${esc(status)}</span>${g ? '<span class="ck-link">Scorecard ›</span>' : ''}</div>
   </div>`;
 }
@@ -1408,7 +2084,7 @@ function statsHTML(season, t) {
   const st = seasonStats(season, t);
   const tabs = [['runs', 'Most runs'], ['wkts', 'Most wickets'], ['sixes', 'Most sixes']].map(([k, l]) =>
     `<button class="${V.stat === k ? 'on' : ''}" data-cact="stat" data-v="${k}">${l}</button>`).join('');
-  const nm = x => `<span class="cku-tn">${tile(x.team, 22)} ${esc(x.p)}</span>`;
+  const nm = x => `<button class="cku-pl" data-cact="player" data-v="${esc(x.p)}">${tile(x.team, 22)} ${esc(x.p)}</button>`;
   let body;
   if (V.stat === 'wkts') {
     const rows = st.bowl.filter(x => x.balls).sort((a, b) => b.w - a.w || a.r - b.r).slice(0, 20);
@@ -1442,7 +2118,7 @@ function screenHTML() {
   const t = now();
   const season = seasonOf(U);
   if (V.page == null || !V.manual) V.page = defaultPage(season, t);
-  const subs = [['games', 'Games'], ['ladder', 'Ladder'], ['stats', 'Stats'], ['history', 'History']].map(([k, l]) =>
+  const subs = [['games', 'Games'], ['ladder', 'Ladder'], ['stats', 'Stats'], ['records', 'Records'], ['history', 'History']].map(([k, l]) =>
     `<button class="${V.tab === k ? 'on' : ''}" data-cact="tab" data-v="${k}">${l}</button>`).join('');
   let body = '';
   if (V.tab === 'games') {
@@ -1457,6 +2133,7 @@ function screenHTML() {
       <div class="cku-games">${games.map(x => cardHTML(x, season, t)).join('')}</div>`;
   } else if (V.tab === 'ladder') body = ladderHTML(season, t);
   else if (V.tab === 'stats') body = statsHTML(season, t);
+  else if (V.tab === 'records') body = recordsHTML(false);
   else body = historyHTML();
   let banner = '';
   if (season.champion) banner = `<div class="cku-banner">${tile(season.champion, 30)}<div><b>${team(season.champion).name} are ${label(season.n)} champions</b><small>${label(season.n + 1)} starts ${dy(season.next)}</small></div></div>`;
@@ -1495,13 +2172,13 @@ function inningsBody(s, inn, batName, bowlName, live, upto, stillToBat) {
     const rows = s.bat.filter(b => b.in).map((b, i) => {
       const atCrease = live && !b.out && (s.bat.indexOf(b) === s.striker || s.bat.indexOf(b) === s.nonStriker);
       const onStrike = live && s.bat.indexOf(b) === s.striker;
-      return `<div class="sc-brow cku-brow${atCrease ? ' crease' : ''}"><span class="sc-name">${esc(b.p)}${onStrike ? ' <i class="cku-strike">●</i>' : ''}</span>
+      return `<div class="sc-brow cku-brow${atCrease ? ' crease' : ''}"><span class="sc-name"><button class="cku-pl" data-cact="player" data-v="${esc(b.p)}">${esc(b.p)}</button>${onStrike ? ' <i class="cku-strike">●</i>' : ''}</span>
         <span class="sc-how"><span>${esc(howText(b.out, live))}</span></span><span class="sc-runs"><b>${b.r}${b.out ? '' : '*'}</b></span><span class="sc-balls">${b.b}</span>
         <span class="cku-x">${b.f4}</span><span class="cku-x">${b.f6}</span><span class="cku-x">${b.b ? (b.r * 100 / b.b).toFixed(1) : '–'}</span></div>`;
     }).join('');
     const yet = s.bat.filter(b => !b.in).map(b => esc(b.p));
     const fow = s.fow.map(f => `${f.w}-${f.runs} (${esc(f.p)}, ${ov(f.over)})`).join(', ');
-    const bowl = s.bowl.map(b => `<div class="sc-wrow cku-wrow${live && b.p === s.bowler ? ' crease' : ''}"><span class="sc-name">${esc(b.p)}${live && b.p === s.bowler ? ' <i class="cku-strike">●</i>' : ''}</span>
+    const bowl = s.bowl.map(b => `<div class="sc-wrow cku-wrow${live && b.p === s.bowler ? ' crease' : ''}"><span class="sc-name"><button class="cku-pl" data-cact="player" data-v="${esc(b.p)}">${esc(b.p)}</button>${live && b.p === s.bowler ? ' <i class="cku-strike">●</i>' : ''}</span>
       <span>${ov(b.balls)}</span><span>${b.m}</span><span>${b.r}</span><span class="w"><b>${b.w}</b></span><span class="cku-x">${b.balls ? (b.r * 6 / b.balls).toFixed(2) : '–'}</span></div>`).join('');
     const thisOver = live ? overSoFar(inn, upto) : [];
     return `${live && thisOver.length ? `<div class="cku-over"><span>This over</span>${thisOver.map(c => `<i class="${c === 'W' ? 'w' : c === '4' || c === '6' ? 'b' : ''}">${c}</i>`).join('')}</div>` : ''}
@@ -1515,6 +2192,7 @@ function inningsBody(s, inn, batName, bowlName, live, upto, stillToBat) {
       ${bowl}`;
 }
 function modalHTML() {
+  if (V.open && V.open[0] === '@') return playerHTML(V.open.slice(1));
   if (V.comp === 'tests') return testModalHTML();
   const season = seasonOf(U);
   const x = allGames(season).find(a => a.id === V.open);
@@ -1540,6 +2218,7 @@ function modalHTML() {
   else {
     body = inningsBody(s, g.inn[shown], team(sides[shown]).name, team(oppOf(g, sides[shown])).name, live, live ? countUpto(st, shown) : 0, live || st.phase === 'pre');
   }
+  if (st.phase === 'done') body = storyBox(matchStory('t20', g, st.inn, st.result)) + body;
   let status = st.phase === 'pre' ? `Starts ${dy(x.ko)}, ${tm(x.ko)}` : statusOf(g, st, x);
   if (st.phase === 'done' && g.so) status += ` (Super Over ${g.so[1]} v ${g.so[0]})`;
   const toss = `${team(g.toss).short} won the toss and ${g.toss === A ? 'batted' : 'bowled'}`;
@@ -1590,14 +2269,19 @@ function saveTests() { try { if (store() && TS) store().setItem(TKEY, JSON.strin
 const nation = c => TD().TEST_TEAMS[c];
 const flag = (c, s) => window.Cricket.ui.ttile(c, s);
 const cycleName = n => `WTC ${String(n).padStart(2, '0')}`;
-const ORDN = ['1st', '2nd', '3rd', '4th', '5th'];
+const ORDN = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
 function testInfo(c, x) {
   const g = c.games[x.id];
-  const ds = testDayStart(c, x.day);
+  const ds = testDayStart(c, x.day, g && !g.slim ? g : null);
   const st = g && !g.slim ? testAt(g, ds, now()) : g ? { phase: 'done', result: g.result } : { phase: 'pre' };
   const home = g ? g.home : x.home, away = g ? g.away : x.away;
   return { g, st, ds, home, away, ko: ds(0), semi: !!x.semi };
+}
+// A finished game's headline and player of the match, for a card.
+function storyLine(sty) {
+  if (!sty) return '';
+  return `<div class="cku-sline2">${sty.plain ? '' : `<b>${esc(sty.head)}</b>`}${sty.potm ? `<small>Player of the Match: ${esc(sty.potm.p)}${sty.potm.line ? ' · ' + esc(sty.potm.line) : ''}</small>` : ''}</div>`;
 }
 // "445 & 120/2d"
 function testScores(g, st, c) {
@@ -1624,7 +2308,10 @@ function testStatus(i) {
     return r.winner ? `${nation(r.winner).name} won ${r.margin}` : r.margin;
   }
   const lead = testLead(g, st);
-  if (st.phase === 'stumps') return `${st.note}: ${lead}`;
+  if (st.phase === 'stumps') {
+    const nx = i.ds && st.day + 1 < g.caps.length ? i.ds(st.day + 1) : null;
+    return `${st.note}: ${lead}${nx && nx > now() && nx - now() < 20 * 3600000 ? ` · Day ${st.day + 2} from ${tm(nx)}` : ''}`;
+  }
   if (st.phase === 'break') return `${st.note} · Day ${st.day + 1}: ${lead}`;
   return `Day ${st.day + 1}: ${lead}`;
 }
@@ -1642,9 +2329,12 @@ function testCardHTML(c, x) {
   const what = koLabel(c, x, true);
   const badge = st.phase === 'live' ? '<span class="cku-live">LIVE</span>' : st.phase === 'break' || st.phase === 'stumps' ? `<span class="cku-day">DAY ${st.day + 1}</span>` : '';
   const open = g && !g.slim ? ` data-cact="topen" data-id="${x.id}" role="button" tabindex="0"` : '';
-  return `<div class="ck-card${open ? ' go' : ''}${st.phase === 'live' ? ' cku-on' : ''}"${open}>
-    <div class="ck-meta">${badge}${what} · ${esc(x.venue)}</div>
+  const fav = isFav(TS, i.home) || isFav(TS, i.away);
+  const story = st.phase === 'done' && g && !g.slim ? storyLine(matchStory('test', g, g.inn.map(z => replay(z)), g.result, x.venue)) : '';
+  return `<div class="ck-card${open ? ' go' : ''}${st.phase === 'live' ? ' cku-on' : ''}${fav ? ' cku-fav' : ''}"${open}>
+    <div class="ck-meta">${badge}${fav ? '<span class="cku-star">★</span>' : ''}${what}${x.venue ? ' · ' + esc(x.venue) : ''}</div>
     ${side(i.home)}${side(i.away)}
+    ${story}
     <div class="ck-foot"><span class="ck-status${st.phase === 'done' ? '' : ' todo'}">${esc(testStatus(i))}</span>${open ? '<span class="ck-link">Scorecard ›</span>' : ''}</div>
   </div>`;
 }
@@ -1655,18 +2345,22 @@ function koLabel(c, x, html) {
   const e = t => (html ? esc(t) : t);
   if (x.final) return `${b('WTC Final')} · ${cycleName(c.n)}`;
   if (x.semi) return `${b('WTC Semi-final')} · ${x.semi === 1 ? '1st v 4th' : '2nd v 3rd'}`;
-  return `${b(`${ORDN[x.k] || (x.k + 1) + 'th'} Test`)}${x.series.trophy ? ' · ' + e(x.series.trophy) : ''}`;
+  const rd = c.fmt === 2 ? ` · Round ${x.series.round + 1}` : '';
+  const seeds = c.fmt === 2 && x.series.round === T2_ROUNDS - 1 ? x.series.decider || seriesSides(c, x.series, now()).seeds : null;
+  const trophy = x.series.trophy ? ' · ' + e(x.series.trophy) : '';
+  return `${b(`${ORDN[x.k] || (x.k + 1) + 'th'} Test`)}${rd}${seeds ? ` · ${ORDN[seeds[0]]} v ${ORDN[seeds[1]]}` : ''}${trophy}`;
 }
 function testsIntroHTML() {
-  const first = testsFirstStart(now());
+  const first = testsFirstStart(now(), T2_START);
   return `<div class="uni-wrap cku">
     ${typeof window.uniSportTabsHTML === 'function' ? window.uniSportTabsHTML() : ''}
     <div class="cku-top"><div><div class="uni-eyebrow">Cricket Universe</div><h1 class="uni-title">Test cricket that plays itself</h1></div>${compSwitch()}</div>
-    <p class="uni-copy">The nine World Test Championship nations each play six series, three at home and three away, of two to
-      five Tests: the Ashes, the Border–Gavaskar and the rest. A whole Test is played in a day, 10am to 4pm (Brisbane):
-      five Test days of 90 overs, an hour each, ball by ball. Some days lose overs to rain. 12 points a win, 4 a draw, ranked on
-      percentage. The top four play semi-finals (1st v 4th, 2nd v 3rd) and the winners meet in the WTC Final. Then a new cycle.</p>
-    <div class="uni-intro-sched"><div><span>Days</span>10:00 · 11:15 · 12:30 · 1:45 · 3:00, done by 4pm</div><div><span>Cycle</span>About 80 Tests over ten weeks, then semis and the Final</div></div>
+    <p class="uni-copy">The nine World Test Championship nations play ten rounds of two-Test series. Rounds 1 to 9 are a round
+      robin: everyone plays everyone once (and sits one round out). In round 10 the table pairs off, 1st v 2nd, 3rd v 4th and so on,
+      for the last say. Every Test is played ball by ball over three real days: Test days 1 and 2 from 8am and 12:20pm (Brisbane),
+      days 3 and 4 the next day, day 5 the morning after, if it gets there. Some days lose overs to rain. 12 points a win, 4 a draw,
+      ranked on percentage. The top four play semi-finals (1st v 4th, 2nd v 3rd), then the WTC Final. Then a new cycle.</p>
+    <div class="uni-intro-sched"><div><span>Each day</span>Two Test days: 8:00–11:40am and 12:20–4:00pm</div><div><span>Cycle</span>Ten rounds, a week each, then semis and the Final</div></div>
     ${tpickHTML()}
     <button type="button" class="uni-start" data-cact="tstart">Start the cycle</button>
     <button type="button" class="uni-start uni-start-now" data-cact="tstart-now">Start now: first ball in a minute</button>
@@ -1722,6 +2416,7 @@ function testsTodayHTML(c) {
   const done = info.filter(a => a.i.st.phase === 'done').sort((a, b) => b.x.day - a.x.day).slice(0, 4);
   // Semis and the Final: who's on track until they start.
   const card = a => {
+    if (!a.i.g && a.x.series && !a.x.home) { const sd = seriesSides(c, a.x.series, t); return testCardHTML(c, Object.assign({}, a.x, { home: sd.home, away: sd.away })); }
     if (!(a.x.final || a.x.semi) || a.i.g) return testCardHTML(c, a.x);
     const [home, away] = knockoutSides(c, a.x, t);
     const venue = a.x.semi && home ? T_GROUNDS[home][hash(a.x.id) % T_GROUNDS[home].length] : a.x.venue;
@@ -1758,18 +2453,63 @@ function testsSeriesHTML(c) {
   const sect = (h, list) => list.length ? `<h3 class="cku-h">${h}</h3>${list.map(r => r.html).join('')}` : '';
   return sect('In progress', live) + sect('Coming up', upcoming) + sect('Finished', done);
 }
+// WTC 2 on: a round at a time, each series with its two Tests.
+function seriesState(c, s, t) {
+  const sc = seriesScore(c, s, t), n = s.tests.length, nm = x => nation(x).name;
+  const lead = sc[s.home] - sc[s.away], hi = Math.max(sc[s.home], sc[s.away]), lo = Math.min(sc[s.home], sc[s.away]);
+  if (!sc.played && !sc.live) return { sc, text: `Starts ${dy(cycleDay(c, s.tests[0].day))}` };
+  if (sc.played === n) return { sc, over: true, text: lead ? `${nm(lead > 0 ? s.home : s.away)} win ${hi}–${lo}` : `Drawn ${hi}–${lo}` };
+  return { sc, text: lead ? `${nm(lead > 0 ? s.home : s.away)} lead ${hi}–${lo}` : `Level ${hi}–${lo}` };
+}
+function testsRoundsHTML(c) {
+  const t = now();
+  if (V.tround == null || !V.tmanual) V.tround = roundOfNow(c, t);
+  const r = V.tround;
+  const name = r < T2_ROUNDS ? `Round ${r + 1}${r === T2_ROUNDS - 1 ? ': the decider' : ''}` : 'Semi-finals and Final';
+  const first = r < T2_ROUNDS ? cycleDay(c, r * T2_ROUND_DAYS) : cycleDay(c, c.semis[0].day);
+  const pager = `<div class="cku-pager">
+      <button data-cact="tround" data-v="${r - 1}" ${r <= 0 ? 'disabled' : ''} aria-label="Previous">‹</button>
+      <div><b>${name}</b><small>${dy(first)}</small></div>
+      <button data-cact="tround" data-v="${r + 1}" ${r >= T2_ROUNDS ? 'disabled' : ''} aria-label="Next">›</button>
+    </div>`;
+  if (r >= T2_ROUNDS) {
+    const ko = allTests(c).filter(x => x.semi || x.final).map(x => {
+      if (c.games[x.id]) return testCardHTML(c, x);
+      const [home, away] = knockoutSides(c, x, t);
+      const venue = x.semi && home ? T_GROUNDS[home][hash(x.id) % T_GROUNDS[home].length] : x.venue;
+      return testCardHTML(c, Object.assign({}, x, { home, away, venue }));
+    });
+    return pager + `<div class="cku-games">${ko.join('')}</div>`;
+  }
+  const list = c.series.filter(s => s.round === r);
+  const bye = r < T2_ROUNDS - 1 ? T_CODES.filter(x => !list.some(s => s.home === x || s.away === x)) : [];
+  const note = r === T2_ROUNDS - 1 && !c.decided ? '<p class="uni-muted">Round 10 pairs off the table once round 9 is over: 1st v 2nd, 3rd v 4th, 5th v 6th, 7th v 8th, the higher side at home. These are the pairs if it finished now.</p>' : '';
+  return pager + note + list.map(s => {
+    const sd = seriesSides(c, s, t);
+    const st = s.home ? seriesState(c, s, t) : { sc: {}, text: `${ORDN[sd.seeds[0]]} v ${ORDN[sd.seeds[1]]} · starts ${dy(cycleDay(c, s.tests[0].day))}` };
+    const fav = isFav(TS, sd.home) || isFav(TS, sd.away);
+    return `<div class="cku-series open${fav ? ' cku-fav' : ''}">
+      <div class="cku-sline">
+        <span class="cku-sflags">${flag(sd.home, 26)}${flag(sd.away, 26)}</span>
+        <span class="cku-sname"><b>${nation(sd.home).name} v ${nation(sd.away).name}</b><small>${s.trophy ? esc(s.trophy) + ' · ' : ''}${sd.proj ? 'on track' : 'two Tests'}</small></span>
+        <span class="cku-sstate${st.sc.live ? ' live' : ''}">${st.sc.live ? '<span class="cku-live">LIVE</span> ' : ''}${esc(st.text)}</span>
+      </div>
+      <div class="cku-games">${s.tests.map((tt, k) => testCardHTML(c, { id: tt.id, day: tt.day, venue: tt.venue, home: sd.home, away: sd.away, series: s, k })).join('')}</div>
+    </div>`;
+  }).join('') + (bye.length ? `<p class="uni-muted">Sitting this round out: ${bye.map(x => nation(x).name).join(', ')}.</p>` : '');
+}
 function testsTableHTML(c) {
   const rows = c.table || wtcTable(c, now());
   return `<div class="cku-table"><table>
     <thead><tr><th></th><th class="l">Team</th><th>M</th><th>W</th><th>L</th><th>D</th><th>Pts</th><th>PCT</th></tr></thead>
     <tbody>${rows.map((r, k) => `<tr class="${k === 3 ? 'cut' : ''}"><td>${k + 1}</td><td class="l"><span class="cku-tn">${flag(r.team, 24)} ${nation(r.team).name}</span></td>
       <td>${r.m}</td><td>${r.w}</td><td>${r.l}</td><td>${r.d}</td><td>${r.pts}</td><td class="b">${r.m ? r.pct.toFixed(1) : '–'}</td></tr>`).join('')}</tbody>
-  </table><p class="uni-muted">Win 12, draw 4, tie 6. Ranked on the percentage of points played for. The top four play semi-finals (1st v 4th, 2nd v 3rd) at the higher seed's home from ${dy(cycleDay(c, c.semis ? c.semis[0].day : c.final.day))}; a drawn semi sends the higher seed through. The winners meet in the WTC Final at ${esc(c.final.venue)}, ${dy(cycleDay(c, c.final.day))}.</p></div>`;
+  </table><p class="uni-muted">Win 12, draw 4, tie 6. Ranked on the percentage of points played for.${c.fmt === 2 ? ' After round 9 the table pairs off for round 10 (1st v 2nd, 3rd v 4th and so on).' : ''} The top four play semi-finals (1st v 4th, 2nd v 3rd) at the higher seed's home from ${dy(cycleDay(c, c.semis ? c.semis[0].day : c.final.day))}; a drawn semi sends the higher seed through. The winners meet in the WTC Final at ${esc(c.final.venue)}, ${dy(cycleDay(c, c.final.day))}.</p></div>`;
 }
 function testsStatsHTML(c) {
   const st = testStats(c, now());
   const tabs = [['runs', 'Most runs'], ['wkts', 'Most wickets']].map(([k, l]) => `<button class="${V.tstat === k ? 'on' : ''}" data-cact="tstat" data-v="${k}">${l}</button>`).join('');
-  const nm = x => `<span class="cku-tn">${flag(x.team, 22)} ${esc(x.p)}</span>`;
+  const nm = x => `<button class="cku-pl" data-cact="player" data-v="${esc(x.p)}">${flag(x.team, 22)} ${esc(x.p)}</button>`;
   let body;
   if (V.tstat === 'wkts') {
     const rows = st.bowl.filter(x => x.balls).sort((a, b) => b.w - a.w || a.r - b.r).slice(0, 20);
@@ -1790,22 +2530,24 @@ function testsHistoryHTML() {
   return `<div class="cku-table"><table><thead><tr><th class="l">Cycle</th><th class="l">Champion</th><th class="l">Final</th><th class="l">Top of the table</th><th class="l">Most runs</th><th class="l">Most wickets</th></tr></thead>
     <tbody>${TS.history.slice().reverse().map(h => { const c = TS.cycles.find(x => x.n === h.n); const st = c && (c.stats || testStats(c, Infinity));
       const tb = st && st.bat.slice().sort((a, b) => b.r - a.r)[0], tw = st && st.bowl.slice().sort((a, b) => b.w - a.w)[0];
-      return `<tr><td class="l">${cycleName(h.n)}</td><td class="l">${h.champion ? `<span class="cku-tn">${flag(h.champion, 22)} <b>${nm(h.champion)}</b></span>` : `Joint: ${h.joint.map(nm).join(' & ')}`}</td>
-        <td class="l">${h.champion ? `beat ${nm(h.runnerUp)} ${esc(h.margin)}` : 'Drawn'}</td><td class="l">${nm(h.top)}</td><td class="l">${tb ? esc(tb.p) + ' ' + tb.r : ''}</td><td class="l">${tw ? esc(tw.p) + ' ' + tw.w : ''}</td></tr>`; }).join('')}</tbody></table></div>
+      return `<tr><td class="l">${cycleName(h.n)}</td><td class="l">${h.champion ? `<span class="cku-tn">${flag(h.champion, 22)} <b>${nm(h.champion)}</b></span>` : h.unfinished ? 'Not finished' : `Joint: ${h.joint.map(nm).join(' & ')}`}</td>
+        <td class="l">${h.champion ? `beat ${nm(h.runnerUp)} ${esc(h.margin)}` : h.unfinished ? 'Ended early for the new format' : 'Drawn'}</td><td class="l">${nm(h.top)}</td><td class="l">${tb ? esc(tb.p) + ' ' + tb.r : ''}</td><td class="l">${tw ? esc(tw.p) + ' ' + tw.w : ''}</td></tr>`; }).join('')}</tbody></table></div>
     <h3 class="cku-h">WTC titles</h3><div class="cku-titles">${Object.entries(titles).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<span>${flag(c, 22)} ${nm(c)} <b>${n}</b></span>`).join('')}</div>`;
 }
 function testsScreenHTML() {
   const c = cycleOf(TS);
-  const subs = [['today', 'Today'], ['series', 'Series'], ['table', 'Table'], ['stats', 'Stats'], ['history', 'History']].map(([k, l]) =>
+  const subs = [['today', 'Today'], ['series', c.fmt === 2 ? 'Rounds' : 'Series'], ['table', 'Table'], ['stats', 'Stats'], ['records', 'Records'], ['history', 'History']].map(([k, l]) =>
     `<button class="${V.ttab === k ? 'on' : ''}" data-cact="ttab" data-v="${k}">${l}</button>`).join('');
   let body;
-  if (V.ttab === 'series') body = testsSeriesHTML(c);
+  if (V.ttab === 'series') body = c.fmt === 2 ? testsRoundsHTML(c) : testsSeriesHTML(c);
+  else if (V.ttab === 'records') body = recordsHTML(true);
   else if (V.ttab === 'table') body = testsTableHTML(c);
   else if (V.ttab === 'stats') body = testsStatsHTML(c);
   else if (V.ttab === 'history') body = testsHistoryHTML();
   else body = testsTodayHTML(c);
   let banner = '';
-  if (c.champion) {
+  if (c.fmt !== 2 && !c.champion) banner = `<div class="cku-banner cku-new"><div><b>New: ten rounds, and Tests over three days</b><small>${cycleName(c.n)} is in the old format (a whole Test in a day). Switch now and it ends where it stands (finished Tests go into the records), and ${cycleName(c.n + 1)} starts ${dy(testsFirstStart(now(), timesOf(TS).a))} at ${hhmm12(timesOf(TS).a)} in the new format. Or let ${cycleName(c.n)} finish and the new format starts after it.</small></div><button type="button" class="uni-ctl uni-ctl-go" data-cact="tswitch">Switch now</button></div>`;
+  if (c.champion && c.champion !== 'none') {
     const h = TS.history[TS.history.length - 1];
     banner = `<div class="cku-banner">${c.champion !== 'joint' ? flag(c.champion, 30) : ''}<div><b>${c.champion !== 'joint' ? nation(c.champion).name + ' are World Test Champions' : 'Joint World Test Champions: ' + h.joint.map(x => nation(x).name).join(' & ')}</b><small>${cycleName(c.n + 1)} starts ${dy(cycleDay(c, c.nextDay))}</small></div></div>`;
   }
@@ -1843,9 +2585,11 @@ function testModalHTML() {
   let upto = 0;
   if (live) { const tt = testTimes(g, i.ds)[shown].t; const t = now(); while (upto < tt.length && tt[upto] <= t) upto++; }
   const inn = g.inn[shown];
-  const body = s ? inningsBody(s, inn, nm(inn.team), nm(inn.team === g.home ? g.away : g.home), live, upto, st.phase !== 'done' && !s.done)
+  const story = st.phase === 'done' ? storyBox(matchStory('test', g, g.inn.map(z => replay(z)), g.result, x.venue)) : '';
+  const days = dayByDay(c, x, g, i.ds, st);
+  const body = story + (days ? `<div class="cku-days"><b>Day by day</b>${days}</div>` : '') + (s ? inningsBody(s, inn, nm(inn.team), nm(inn.team === g.home ? g.away : g.home), live, upto, st.phase !== 'done' && !s.done)
     + (inn.dec && s.done ? '<p class="cku-small"><b>Declared.</b></p>' : '')
-    : '<p class="uni-muted" style="padding:16px 2px">Play hasn\'t started.</p>';
+    : '<p class="uni-muted" style="padding:16px 2px">Play hasn\'t started.</p>');
   const what = koLabel(c, x, false);
   const toss = `${nm(g.toss)} won the toss and ${g.toss === g.batFirst ? 'batted' : 'bowled'}${g.followOn && started[2] ? ` · ${nm(g.inn[2].team)} followed on` : ''}`;
   const rain = g.lost.map((l, d) => (l && (st.phase === 'done' || d < st.day || (d === st.day && st.phase === 'stumps')) ? `day ${d + 1}: ${l === 90 ? 'washed out' : l + ' overs lost'}` : null)).filter(Boolean);
@@ -1860,6 +2604,34 @@ function testModalHTML() {
   </div>`;
 }
 
+function storyBox(sty) {
+  if (!sty) return '';
+  return `<div class="cku-story"><b>${esc(sty.head)}</b>${sty.notes.map(n => `<span>${esc(n)}</span>`).join('')}${sty.potm ? `<small>Player of the Match: <b>${esc(sty.potm.p)}</b>${sty.potm.line ? ' · ' + esc(sty.potm.line) : ''}</small>` : ''}</div>`;
+}
+// "Smith 112*, Head 40*"
+function notOuts(s) { return s && !s.done ? s.bat.filter(b => b.in && !b.out).map(b => `${b.p.split(' ').slice(-1)[0]} ${b.r}*`).join(', ') : ''; }
+// One line on where a Test is: "Australia 3/245 (Smith 112*, Head 40*) · lead by 45"
+function testLine(g, s) {
+  if (s.cur < 0) return '';
+  const k = s.cur, inn = s.inn[k], team = g.inn[k].team;
+  const no = notOuts(inn);
+  const lead = k === 0 ? '' : testLead(g, s).replace(nation(team).name + ' ', '');
+  return `${nation(team).name} ${inn.allOut ? '' : inn.wkts + '/'}${inn.runs}${g.inn[k].dec && inn.done ? 'd' : ''}${no ? ` (${no})` : ''}${lead ? ' · ' + lead : ''}`;
+}
+// Each day's close of play, as far as it's got.
+function dayByDay(c, x, g, ds, st) {
+  const t = now(), rows = [], end = testEnd(g, ds);
+  for (let d = 0; d < g.caps.length; d++) {
+    if (d === 5 && !g.caps[5]) break;
+    const close = dayClose(g, ds, d);
+    if (ds(d) > t) break;
+    if (!g.caps[d]) { rows.push(`<li><span>Day ${d + 1}</span>Washed out</li>`); continue; }
+    if (end <= close || (close > t && end <= t)) { rows.push(`<li><span>Day ${d + 1}</span>${esc(testStatus({ g, st: { phase: 'done', result: g.result }, ds, semi: !!x.semi }))}</li>`); break; }
+    if (close > t) { rows.push(`<li class="now"><span>Day ${d + 1}</span>Play under way</li>`); break; }
+    rows.push(`<li><span>Day ${d + 1}</span>${g.lost[d] ? '<i>rain</i> ' : ''}Stumps: ${esc(testLine(g, testAt(g, ds, close - 1)))}</li>`);
+  }
+  return rows.length ? `<ul>${rows.join('')}</ul>` : '';
+}
 function startTests(mode) {
   const p = tpick();
   TS = createTests({ now: now(), mode: mode === 'test' ? 'test' : 'normal', startNow: mode !== 'normal', ratings: p.r, preset: p.preset });
@@ -1868,6 +2640,151 @@ function startTests(mode) {
   advanceTests(TS, now());
   saveTests();
   V.ttab = 'today';
+}
+
+// ---------- following: your teams and players ----------
+// X.follow = { teams, players, level } on the BBL and Tests universes.
+// level: 'quiet' (only what you follow), 'mine' (everything on what you
+// follow, the headlines elsewhere), 'all' (everything everywhere).
+function followOf(X) { const f = (X && X.follow) || {}; return { teams: f.teams || [], players: f.players || [], level: f.level || 'mine' }; }
+function isFav(X, c) { return !!c && followOf(X).teams.includes(c); }
+function toggleFollow(X, kind, v) {
+  const f = followOf(X);
+  const list = f[kind];
+  const i = list.indexOf(v);
+  if (i >= 0) list.splice(i, 1); else list.push(v);
+  X.follow = f;
+}
+const LEVELS = [
+  { id: 'quiet', name: 'Just mine', blurb: 'Only games with your teams or players: first ball, their big moments, the result.' },
+  { id: 'mine', name: 'Mine + headlines', blurb: 'Everything on your teams and players. Every other game: first ball, the result and anything special (a hat-trick, a double hundred), plus the stumps round-up in the Tests.' },
+  { id: 'all', name: 'Everything', blurb: 'Every game in full: innings breaks, milestones, big wickets, lunch, tea and stumps. A lot of alerts.' },
+];
+function followHTML(tests) {
+  const X = tests ? TS : U, f = followOf(X);
+  const codes = tests ? T_CODES : D().BBL_CODES;
+  const tl = tests ? flag : tile, tn = tests ? c => nation(c).name : c => team(c).short;
+  const names = Object.keys(X.players).sort((a, b) => a.localeCompare(b));
+  return `<div class="cku-times cku-follow">
+    <div class="uni-eyebrow">Your ${tests ? 'nations' : 'teams'}</div>
+    <div class="cku-chips">${codes.map(c => `<button class="cku-chip${f.teams.includes(c) ? ' on' : ''}" data-cact="follow-team" data-v="${c}">${tl(c, 20)} ${tn(c)}</button>`).join('')}</div>
+    <div class="uni-eyebrow">Your players</div>
+    <div class="cku-chips">${f.players.map(p => `<button class="cku-chip on" data-cact="follow-player" data-v="${esc(p)}" title="Stop following">${esc(p)} ✕</button>`).join('') || '<span class="uni-muted">None yet: add one here, or tap a name in the stats or records.</span>'}</div>
+    <div class="cku-times-row"><input class="cku-pinput" list="cku-plist" placeholder="Add a player" data-follow-input aria-label="Player to follow">
+      <datalist id="cku-plist">${names.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
+      <button type="button" class="uni-ctl" data-cact="follow-add">Follow</button></div>
+    <div class="uni-eyebrow">Alerts</div>
+    <div class="cku-pills">${LEVELS.map(l => `<button class="${f.level === l.id ? 'on' : ''}" data-cact="follow-level" data-v="${l.id}">${l.name}</button>`).join('')}</div>
+    <p class="uni-muted">${LEVELS.find(l => l.id === f.level).blurb}${alertsApi() && !alertsApi().on ? ' Turn on Kick-off alerts to get them on this device.' : ''}</p>
+    <div class="cku-times-row"><button type="button" class="uni-ctl" data-cact="follow">Done</button></div>
+  </div>`;
+}
+function followAdd() {
+  const X = V.comp === 'tests' ? TS : U;
+  const inp = document.querySelector('.cku [data-follow-input]');
+  if (!inp || !X) return;
+  const q = inp.value.trim().toLowerCase();
+  const p = Object.keys(X.players).find(n => n.toLowerCase() === q) || Object.keys(X.players).find(n => n.toLowerCase().includes(q) && q.length >= 3);
+  if (!p) { alert('No player by that name in this Universe.'); return; }
+  const f = followOf(X);
+  if (!f.players.includes(p)) f.players.push(p);
+  X.follow = f;
+  saveAny();
+}
+function saveAny() { if (V.comp === 'tests') saveTests(); else save(); saveKickoffs(true); }
+
+// ---------- records ----------
+function recordsHTML(tests) {
+  const R = tests ? recordsTests(TS, now()) : recordsBBL(U, now());
+  const tl = tests ? flag : tile, tn = tests ? c => nation(c).name : c => team(c).short;
+  const pn = (p, c) => `<button class="cku-pl" data-cact="player" data-v="${esc(p)}">${tl(c, 20)} ${esc(p)}</button>`;
+  const vs = r => `v ${tn(r.opp)} · ${tests ? cycleName(r.n) : label(r.n)}`;
+  const tbl = (title, heads, rows) => `<h3 class="cku-h">${title}</h3><div class="cku-table"><table><thead><tr><th></th>${heads.map((h, i) => `<th class="${i === 0 || i === heads.length - 1 ? 'l' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.length ? rows.map((r, i) => `<tr><td>${i + 1}</td>${r.map((c, j) => `<td class="${j === 0 || j === r.length - 1 ? 'l' : ''}${j === 1 ? ' b' : ''}">${c}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${heads.length + 1}" class="l uni-muted">Nothing yet.</td></tr>`}</tbody></table></div>`;
+  const car = Object.entries(R.car).map(([p, c]) => Object.assign({ p }, c));
+  const top = (key, f, n) => car.filter(f || (x => x[key] > 0)).sort((a, b) => b[key] - a[key] || b.r - a.r).slice(0, n || 10);
+  const avg = c => (c.inn - c.no ? (c.r / (c.inn - c.no)).toFixed(1) : '–');
+  const tab = V.rec || 'bat';
+  const pills = [['bat', 'Batting'], ['bowl', 'Bowling'], ['team', 'Teams'], ['awards', 'Awards']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-cact="rec" data-v="${k}">${l}</button>`).join('');
+  let body = '';
+  if (tab === 'bat') {
+    body = tbl('Most runs', ['Player', 'Runs', 'M', 'Avg', tests ? '100s' : 'SR', 'Best'], top('r').map(c => [pn(c.p, c.team), c.r, c.m, avg(c), tests ? c.f100 : (c.b ? (c.r * 100 / c.b).toFixed(0) : '–'), `${c.hs}${c.hsNo ? '*' : ''}`]))
+      + tbl('Highest scores', ['Player', 'Score', 'Balls', 'Game'], R.hs.map(r => [pn(r.p, r.team), `${r.r}${r.no ? '*' : ''}`, r.b, vs(r)]))
+      + tbl('Most hundreds', ['Player', '100s', tests ? '200s' : '50s', 'Runs'], top('f100').map(c => [pn(c.p, c.team), c.f100, tests ? c.f200 : c.f50, c.r]))
+      + (tests ? '' : tbl('Most sixes', ['Player', '6s', 'Runs', 'M'], top('f6').map(c => [pn(c.p, c.team), c.f6, c.r, c.m]))
+        + tbl('Fastest fifties', ['Player', 'Balls', 'Game'], R.fast50.map(r => [pn(r.p, r.team), r.b, vs(r)]))
+        + tbl('Fastest hundreds', ['Player', 'Balls', 'Game'], R.fast100.map(r => [pn(r.p, r.team), r.b, vs(r)])))
+      + tbl('Most ducks', ['Player', '0s', 'Inn'], top('ducks', null, 5).map(c => [pn(c.p, c.team), c.ducks, c.inn]));
+  } else if (tab === 'bowl') {
+    body = tbl('Most wickets', ['Player', 'Wkts', 'M', 'Avg', tests ? '5w' : 'Econ', 'Best'], top('w').map(c => [pn(c.p, c.team), c.w, c.m, c.w ? (c.rc / c.w).toFixed(1) : '–', tests ? c.f5 : (c.balls ? (c.rc * 6 / c.balls).toFixed(2) : '–'), `${c.best[0]}/${c.best[1]}`]))
+      + tbl('Best bowling', ['Player', 'Figures', 'Game'], R.bb.map(r => [pn(r.p, r.team), `${r.w}/${r.r}`, vs(r)]))
+      + tbl(tests ? 'Most five-fors' : 'Most four-fors (or better)', ['Player', tests ? '5w' : '4w+', 'Wkts'], top(tests ? 'f5' : 'f4w', tests ? null : x => x.f4w + x.f5 > 0).map(c => [pn(c.p, c.team), tests ? c.f5 : c.f4w + c.f5, c.w]))
+      + `<h3 class="cku-h">Hat-tricks</h3>${R.hats.length ? `<ul class="cku-list">${R.hats.map(h => `<li>${pn(h.p, h.team)} <span class="uni-muted">${vs(h)}</span></li>`).join('')}</ul>` : '<p class="uni-muted">None yet.</p>'}`;
+  } else if (tab === 'team') {
+    const tot = r => `${r.allOut || r.wkts >= 10 ? '' : r.wkts + '/'}${r.runs}${r.dec ? 'd' : ''}`;
+    body = tbl('Highest totals', ['Team', 'Total', 'Game'], R.hi.map(r => [`<span class="cku-tn">${tl(r.team, 20)} ${tn(r.team)}</span>`, tot(r), vs(r)]))
+      + tbl('Lowest totals', ['Team', 'Total', 'Game'], R.lo.map(r => [`<span class="cku-tn">${tl(r.team, 20)} ${tn(r.team)}</span>`, r.runs, vs(r)]))
+      + tbl('Highest chases', ['Team', 'Runs', 'Game'], R.chase.map(r => [`<span class="cku-tn">${tl(r.team, 20)} ${tn(r.team)}</span>`, r.runs, vs(r)]));
+  } else {
+    body = tbl('Most Player of the Match awards', ['Player', 'Awards', 'M'], top('potm', null, 10).map(c => [pn(c.p, c.team), c.potm, c.m]));
+  }
+  return `<div class="cku-pills">${pills}</div><p class="uni-muted">Every game since ${tests ? cycleName(R.from) : label(R.from)} (${R.games} so far). Tap a name for the player's page.</p>${body}`;
+}
+
+// ---------- a player's page ----------
+function styleChips(p, tests) {
+  const tr = traitsOf(p, tests ? 'test' : 't20');
+  const X = tests ? TS : U, pl = X.players[p];
+  const out = [];
+  if (tr.tag && !tr.auto) out.push(tr.tag);
+  if (bigWicket(p, pl, tests ? 'test' : 't20')) out.push('Prize wicket');
+  if (tr.tempo >= 0.45) out.push('Attacking'); else if (tr.tempo <= -0.3) out.push('Patient');
+  if (tr.solid >= 0.45) out.push('Hard to dislodge'); else if (tr.solid <= -0.3) out.push('Loose');
+  if (tr.nerves >= 0.45) out.push('Nervy starter');
+  if (tr.big >= 0.5) out.push('Big-game player');
+  if (!tests && tr.finish >= 0.5) out.push('Finisher');
+  if (!tests && tr.pp >= 0.5) out.push('Powerplay hitter');
+  if (pl && pl.bowl >= 45) {
+    if (tr.strike >= 0.45) out.push('Wicket-taker');
+    if (tr.econ >= 0.45) out.push('Economical'); else if (tr.econ <= -0.4) out.push('Expensive');
+    if (tr.newBall >= 0.5) out.push('New-ball bowler');
+    if (!tests && tr.death >= 0.5) out.push('Death bowler');
+  }
+  if (tr.golden >= 0.5) out.push('Golden arm');
+  if (tr.auto && tr.tag && !out.includes(tr.tag)) out.unshift(tr.tag);
+  return [...new Set(out)];
+}
+function playerHTML(p) {
+  const tests = V.comp === 'tests', X = tests ? TS : U;
+  const pl = X && X.players[p];
+  if (!pl) return '';
+  const R = tests ? recordsTests(TS, now()) : recordsBBL(U, now());
+  const c = R.car[p];
+  const tl = tests ? flag : tile, tn = tests ? x => nation(x).name : x => team(x).name;
+  const fol = followOf(X).players.includes(p);
+  const cur = tests ? testStats(cycleOf(TS), now()) : seasonStats(seasonOf(U), now());
+  const sb = cur.bat.find(x => x.p === p), sw = cur.bowl.find(x => x.p === p);
+  const line = (a, b) => `<div class="cku-kv"><span>${a}</span><b>${b}</b></div>`;
+  let career = '<p class="uni-muted">No games yet.</p>';
+  if (c) {
+    const bat = c.inn ? [line('Matches', c.m), line('Runs', c.r), line('Average', c.inn - c.no ? (c.r / (c.inn - c.no)).toFixed(1) : '–'), line('Strike rate', c.b ? (c.r * 100 / c.b).toFixed(1) : '–'),
+      line('Best', `${c.hs}${c.hsNo ? '*' : ''}`), line('100s / 50s', `${c.f100} / ${c.f50}`), tests ? line('Double hundreds', c.f200) : line('Sixes', c.f6), line('Ducks', c.ducks)].join('') : '';
+    const bowl = c.w || c.balls >= 60 ? [line('Wickets', c.w), line('Average', c.w ? (c.rc / c.w).toFixed(1) : '–'), line('Economy', c.balls ? (c.rc * 6 / c.balls).toFixed(2) : '–'),
+      line('Best', `${c.best[0]}/${c.best[1]}`), line(tests ? 'Five-fors' : 'Four-fors+', tests ? c.f5 : c.f4w + c.f5)].join('') : '';
+    career = `${bat ? `<div class="cku-kvs">${bat}</div>` : ''}${bowl ? `<div class="cku-kvs">${bowl}</div>` : ''}${c.potm ? `<p class="cku-small"><b>Player of the Match</b> ${c.potm} time${c.potm === 1 ? '' : 's'}</p>` : ''}`;
+  }
+  const now1 = [sb ? `${sb.r} runs at ${sb.inn - sb.no ? (sb.r / (sb.inn - sb.no)).toFixed(1) : '–'}${sb.hs ? `, best ${sb.hs}${sb.hsNo ? '*' : ''}` : ''}` : '', sw && sw.w ? `${sw.w} wickets at ${(sw.r / sw.w).toFixed(1)}` : ''].filter(Boolean).join(' · ');
+  const chips = styleChips(p, tests);
+  return `<div class="sc-panel cku-panel cku-player" role="dialog" aria-modal="true" aria-label="${esc(p)}">
+    <div class="sc-head">
+      <div class="sc-bar"><button class="sc-icon" data-cact="${V.back ? 'pback' : 'close'}" aria-label="${V.back ? 'Back' : 'Close'}">${V.back ? '‹' : '✕'}</button><span class="sc-label">${tests ? 'Tests' : 'BBL'} · ${esc(tn(pl.team))}</span><span class="sc-icon"></span></div>
+      <div class="cku-phead">${tl(pl.team, 40)}<div><h2>${esc(p)}</h2><div class="cku-chips">${chips.map(x => `<span class="cku-chip on">${esc(x)}</span>`).join('')}</div></div></div>
+      <div class="cku-rate"><span>Bat <b>${pl.bat}</b></span>${pl.bowl >= 40 ? `<span>Bowl <b>${pl.bowl}</b></span>` : ''}<button class="uni-ctl${fol ? ' uni-ctl-on' : ''}" data-cact="follow-player" data-v="${esc(p)}">${fol ? '★ Following' : '☆ Follow'}</button></div>
+    </div>
+    <div class="sc-body">
+      ${now1 ? `<h3 class="cku-h">${tests ? cycleName(cycleOf(TS).n) : label(seasonOf(U).n)} so far</h3><p class="cku-small">${esc(now1)}</p>` : ''}
+      <h3 class="cku-h">Career in this Universe</h3>${career}
+    </div>
+  </div>`;
 }
 
 // ---------- the control row: next game, alerts, pause, start times, reset ----------
@@ -1916,13 +2833,25 @@ function controlsHTML(tests) {
       ${al ? `<button type="button" class="uni-ctl${on ? ' uni-ctl-on' : ''}" data-cact="alerts" aria-pressed="${!!on}">Kick-off alerts: ${on ? 'On' : 'Off'}</button>` : ''}
       <button type="button" class="uni-ctl${X.pause ? ' uni-ctl-go' : ''}" data-cact="${X.pause ? 'resume' : 'pause'}">${X.pause ? `Resume ${what}` : `Pause ${what}`}</button>
       ${timesBtn}
+      <button type="button" class="uni-ctl${V.follow ? ' uni-ctl-on' : ''}" data-cact="follow">★ Following${(() => { const f = followOf(X), n = f.teams.length + f.players.length; return n ? ` (${n})` : ''; })()}</button>
       <button type="button" class="uni-ctl" data-cact="reset">Reset</button>
     </div>
+    ${V.follow ? followHTML(tests) : ''}
     ${V.times && X.mode !== 'test' ? timesHTML(tests) : ''}`;
 }
 // "16:00" -> "4:00pm"
 const hhmm12 = s => { const [h, m] = s.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; };
 function timesHTML(tests) {
+  if (tests && cycleOf(TS).fmt === 2) {
+    const tmv = timesOf(TS), pc = T2_PACE[tmv.pace] || T2_PACE.standard;
+    const dm = paceMins(pc);
+    return `<div class="cku-times">
+      <div class="cku-times-row"><label>First Test day <input type="time" step="300" value="${tmv.a}" data-time="0"></label><label>Second Test day <input type="time" step="300" value="${tmv.b}" data-time="1"></label>
+        <label>Pace <select data-tpace>${Object.keys(T2_PACE).map(k => `<option value="${k}"${k === tmv.pace ? ' selected' : ''}>${T2_PACE[k].name}: ${T2_PACE[k].blurb}</option>`).join('')}</select></label></div>
+      <p class="uni-muted">Two Test days each real day: now ${hhmm12(tmv.a)} to ${hhmm12(addMins(tmv.a, Math.round(dm)))} and ${hhmm12(tmv.b)} to ${hhmm12(addMins(tmv.b, Math.round(dm)))}. A Test plays days 1–2 on its first day, 3–4 the next, day 5 the morning after. Tests already under way keep their times; the rest move.</p>
+      <div class="cku-times-row"><button type="button" class="uni-ctl uni-ctl-go" data-cact="times-save">Save</button><button type="button" class="uni-ctl" data-cact="times">Cancel</button></div>
+    </div>`;
+  }
   if (tests) {
     const cur = TS.start || T_START;
     return `<div class="cku-times">
@@ -1932,70 +2861,188 @@ function timesHTML(tests) {
     </div>`;
   }
   const [a, b] = slotsOf(U);
+  const season = seasonOf(U), t = now();
+  const soon = allGames(season).filter(x => !season.games[x.id] && x.ko > t).sort((p, q) => p.ko - q.ko).slice(0, 8);
+  const who = x => { const [h, aw] = x.f.final ? finalsTeams(season, x.id, t) : [x.f.home, x.f.away]; return `${h ? team(h).short : 'TBC'} v ${aw ? team(aw).short : 'TBC'}`; };
   return `<div class="cku-times">
-    <div class="cku-times-row"><label>Early game <input type="time" step="300" value="${a}" data-time="0"></label><label>Late game <input type="time" step="300" value="${b}" data-time="1"></label></div>
-    <p class="uni-muted">Two games a day; finals use the late game. A game takes about three hours. Games already under way keep their times, everything after moves.</p>
+    <div class="cku-times-row"><label>Early game <input type="time" step="300" value="${a}" data-time="0"></label><label>Late game <input type="time" step="300" value="${b}" data-time="1"></label><label>Finals <input type="time" step="300" value="${U.finalsTime || b}" data-time="2"></label></div>
+    <p class="uni-muted">Two games a day. A game takes about three hours. Games already under way keep their times, everything after moves.</p>
+    ${soon.length ? `<div class="uni-eyebrow">Or move one game</div><div class="cku-gtimes">${soon.map(x => `<label><span>${esc(who(x))} · ${dy(x.ko)}</span><input type="time" step="300" value="${bneHHMM(x.ko)}" data-gtime="${x.id}" data-was="${bneHHMM(x.ko)}"></label>`).join('')}</div>` : ''}
     <div class="cku-times-row"><button type="button" class="uni-ctl uni-ctl-go" data-cact="times-save">Save</button><button type="button" class="uni-ctl" data-cact="times">Cancel</button></div>
   </div>`;
 }
 const addMins = (s, m) => { const [h, mm] = s.split(':').map(Number); const t = (h * 60 + mm + m) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+const bneHHMM = ms => new Date(ms + BNE * MIN).toISOString().slice(11, 16);
 function saveTimes() {
-  const vals = [...document.querySelectorAll('.cku [data-time]')].map(i => i.value).filter(v => /^\d\d:\d\d$/.test(v));
+  const val = k => { const i = document.querySelector(`.cku [data-time="${k}"]`); return i && /^\d\d:\d\d$/.test(i.value) ? i.value : null; };
   if (V.comp === 'tests') {
-    if (!vals[0]) return;
-    if (!setTestStart(TS, vals[0], now())) { alert('That time has already gone for the next Test. Pick a later one.'); return; }
+    if (!val(0)) return;
+    if (cycleOf(TS).fmt === 2) {
+      const pace = (document.querySelector('.cku [data-tpace]') || {}).value || 'standard';
+      const err = setTestTimes(TS, val(0), val(1) || timesOf(TS).b, pace, now());
+      if (err) { alert(err); return; }
+    } else if (!setTestStart(TS, val(0), now())) { alert('That time has already gone for the next Test. Pick a later one.'); return; }
     saveTests();
   } else {
-    if (vals.length < 2) return;
-    setBBLTimes(U, vals, now());
+    if (!val(0) || !val(1)) return;
+    const moved = [...document.querySelectorAll('.cku [data-gtime]')].filter(i => /^\d\d:\d\d$/.test(i.value) && i.value !== i.dataset.was).map(i => [i.dataset.gtime, i.value]);
+    setBBLTimes(U, [val(0), val(1)], now(), val(2));
+    const errs = moved.map(([id, v]) => setGameTime(U, id, v, now())).filter(Boolean);
     save();
+    if (errs.length) alert(errs[0]);
   }
   V.times = false;
 }
 
-// The alerts list (lp_kickoffs_cricket): first ball and the result of every
-// BBL game and Test in the next while, worked out ahead from the same seeds.
+// The alerts list (lp_kickoffs_cricket), worked out ahead from the same
+// seeds the games will use, so it's ready before anything happens. What
+// goes in depends on who you follow (see LEVELS).
 const KO_KEY = 'lp_kickoffs_cricket';
 const simAhead = new Map();
 let lastKo = '';
+function timedEvents(inn, times) { const ev = []; replay(inn, null, ev); ev.forEach(e => (e.t = times[Math.min(e.k, times.length - 1)])); return ev; }
+const lastName = p => p.split(' ').slice(-1)[0];
+function bblItems(t, items) {
+  const season = seasonOf(U), F = followOf(U);
+  allGames(season).forEach(x => {
+    if (x.ko > t + 14 * DAY || x.ko + GAME_MINS * MIN < t) return;
+    const [h, a] = season.games[x.id] ? [season.games[x.id].home, season.games[x.id].away] : x.f.final ? finalsTeams(season, x.id, Infinity) : [x.f.home, x.f.away];
+    if (!h || !a) return;
+    const key = `${U.seed}|${season.n}|${x.id}|${h}|${a}`;
+    const g = season.games[x.id] || simAhead.get(key) || simAhead.set(key, simGame(U, season, x.id, h, a)).get(key);
+    const mine = F.teams.includes(h) || F.teams.includes(a);
+    const full = mine || F.level === 'all', general = F.level !== 'quiet';
+    const tag = `cricket-bbl-${season.n}-${x.id}-${x.ko}`;
+    const what = x.f.final ? x.f.final.name : `Round ${x.f.r + 1}`;
+    const title = `${team(h).short} v ${team(a).short}`;
+    const push = (when, body, tg) => items.push({ t: when, title, body, tag: tg || tag });
+    const ck = gameClock(g, x.ko), st = gameAt(g, x.ko, Infinity);
+    const A = g.batFirst, B = oppOf(g, A);
+    const anyFollowed = [0, 1].some(j => g.inn[j].bat.some(p => F.players.includes(p)));
+    if (full || general || anyFollowed) push(x.ko, `First ball · ${label(season.n)} ${what} · ${VENUES[h]}`);
+    [0, 1].forEach(j => {
+      const inn = g.inn[j], bt = j ? B : A;
+      timedEvents(inn, j ? ck.b.t : ck.a.t).forEach(e => {
+        const pf = F.players.includes(e.p);
+        const at = () => { const s = replay(inn, e.k + 1); return `${team(bt).short} ${scoreTxt(s)} (${ov(s.legal)})`; };
+        if (e.kind === 'bat' && e.m >= 100 && (full || general || pf)) push(e.t, `Hundred! ${e.p} ${e.r} off ${e.b} · ${at()}`, `${tag}-${e.p}-100`);
+        else if (e.kind === 'bat' && e.m === 50 && (full || pf)) push(e.t, `${e.p} fifty, ${e.b} balls · ${at()}`, `${tag}-${e.p}-50`);
+        else if (e.kind === 'hat' && (full || general || pf)) push(e.t, `Hat-trick for ${e.p}! · ${at()}`, `${tag}-${e.p}-hat`);
+        else if (e.kind === 'haul' && (e.m >= 5 ? full || general || pf : e.m >= 3 && (full || pf))) push(e.t, `${e.p} has ${e.w}/${e.r} · ${at()}`, `${tag}-${e.p}-w${e.m}`);
+        else if (e.kind === 'out' && (pf || (full && bigWicket(e.p, U.players[e.p], 't20') && e.r < 50))) push(e.t, `${pf || isFav(U, bt) ? '' : 'Big wicket: '}${e.p} out for ${e.r} (${e.b}) · ${at()}`, `${tag}-${e.p}-out`);
+      });
+    });
+    if (full) {
+      push(ck.a.end + MIN, `Innings break · ${team(A).short} ${scoreTxt(st.inn[0])} · ${team(B).short} need ${st.inn[0].runs + 1}`);
+      // Down to the last over.
+      const balls = ballsOf(g.inn[1]);
+      let legal = 0;
+      for (let k = 0; k < balls.length; k++) {
+        if (legal === 114) {
+          const s = replay(g.inn[1], k), need = st.inn[0].runs + 1 - s.runs;
+          if (need > 0 && need <= 18 && s.wkts < 10) push(ck.b.t[k] - 20000, `${team(B).short} need ${need} off the last over, ${10 - s.wkts} wicket${s.wkts === 9 ? '' : 's'} left`, `${tag}-last`);
+          break;
+        }
+        if ('wabcdefg'.indexOf(balls[k]) < 0) legal++;
+      }
+    }
+    if (full || general || anyFollowed) {
+      const sty = matchStory('t20', g, st.inn, st.result);
+      const res = `${team(st.result.winner).name} won ${st.result.margin}`;
+      push(ck.end + 30000, `${res}${sty.plain ? '' : ' · ' + sty.head}${sty.potm ? ` · POTM ${sty.potm.p} ${sty.potm.line}` : ''}`);
+    }
+  });
+}
+function testItems(t, items) {
+  const c = cycleOf(TS), F = followOf(TS);
+  const blocks = new Map();    // stumps round-ups, by the time play started
+  const starts = new Map();    // first-ball round-ups
+  allTests(c).forEach(x => {
+    let g = c.games[x.id];
+    const ds = testDayStart(c, x.day, g && !g.slim ? g : null);
+    if (ds(0) > t + 7 * DAY || ds(5) + DAY < t) return;
+    if (!g) {
+      if (x.semi || x.final || !x.home) return;     // who plays isn't settled yet
+      const key = `${TS.seed}|${c.n}|${x.id}|${x.home}|${x.away}`;
+      g = simAhead.get(key) || simAhead.set(key, simFor(TS, c, x, x.home, x.away)).get(key);
+    }
+    if (g.slim) return;
+    const h = g.home, a = g.away;
+    const mine = F.teams.includes(h) || F.teams.includes(a);
+    const anyFollowed = g.inn.some(i => i.bat.some(p => F.players.includes(p)));
+    const full = mine || F.level === 'all', general = F.level !== 'quiet';
+    const tag = `cricket-test-${c.n}-${x.id}-${ds(0)}`;
+    const title = `${nation(h).name} v ${nation(a).name}`;
+    const what = koLabel(c, x, false);
+    const push = (when, body, tg) => items.push({ t: when, title, body, tag: tg || tag });
+    const end = testEnd(g, ds), tt = testTimes(g, ds);
+    const code = `${h} v ${a}`;
+    if (full || general || anyFollowed) {
+      const k = ds(0);
+      if (!starts.has(k)) starts.set(k, []);
+      starts.get(k).push({ code, what, mine: full || anyFollowed });
+    }
+    g.inn.forEach((inn, j) => {
+      const bt = inn.team;
+      timedEvents(inn, tt[j].t).forEach(e => {
+        const pf = F.players.includes(e.p);
+        const at = () => { const s = replay(inn, e.k + 1); return `${nation(bt).name} ${s.wkts}/${s.runs}`; };
+        if (e.kind === 'bat' && e.m >= 200 && (full || general || pf)) push(e.t, `${e.m === 200 ? 'Double hundred' : e.m + ' up'} for ${e.p}! ${e.r}* · ${at()}`, `${tag}-${e.p}-${e.m}`);
+        else if (e.kind === 'bat' && e.m >= 100 && (full || pf)) push(e.t, `${e.m === 100 ? 'Hundred' : e.m} for ${e.p}, ${e.b} balls · ${at()}`, `${tag}-${e.p}-${e.m}`);
+        else if (e.kind === 'bat' && e.m === 50 && pf) push(e.t, `${e.p} fifty · ${at()}`, `${tag}-${e.p}-50`);
+        else if (e.kind === 'hat' && (full || general || pf)) push(e.t, `Hat-trick for ${e.p}! · ${at()}`, `${tag}-${e.p}-hat`);
+        else if (e.kind === 'haul' && (e.m >= 7 ? full || general || pf : e.m === 5 ? full || pf : e.m === 3 && pf)) push(e.t, `${e.p} has ${e.w}/${e.r} · ${at()}`, `${tag}-${e.p}-w${e.m}`);
+        else if (e.kind === 'stand' && e.m >= 150 && full) push(e.t, `${lastName(e.ps[0])} and ${lastName(e.ps[1])}: a ${e.m} stand · ${at()}`, `${tag}-st${j}-${e.m}`);
+        else if (e.kind === 'out' && (pf || (full && bigWicket(e.p, TS.players[e.p], 'test')))) push(e.t, `${pf || isFav(TS, bt) ? '' : 'Big wicket: '}${e.p} out for ${e.r} · ${at()}`, `${tag}-${e.p}-out${j}`);
+      });
+    });
+    // A tight finish: the first time it's within 30 runs and three wickets.
+    if (full && g.inn.length === 4) {
+      const inn = g.inn[3], times = tt[3].t, target = g.inn.slice(0, 3).reduce((s, i, j) => s + (i.team === inn.team ? -1 : 1) * replay(i).runs, 0) + 1;
+      for (let k = 6; k < times.length; k += 6) {
+        const s = replay(inn, k), need = target - s.runs;
+        if (need <= 0) break;
+        if (need <= 30 && s.wkts >= 7) { push(times[k], `${nation(inn.team).name} need ${need} with ${10 - s.wkts} wicket${s.wkts === 9 ? '' : 's'} left`, `${tag}-tight`); break; }
+      }
+    }
+    // Each Test day: lunch and tea for yours; stumps for the round-up.
+    const om = omOf(ds), lb = breaksTo(ds, T_SESSION);
+    for (let d = 0; d < g.caps.length; d++) {
+      if (!g.caps[d] || ds(d) >= end) continue;
+      const close = dayClose(g, ds, d);
+      if (full) [[T_SESSION, 'Lunch', ds(d) + T_SESSION * om * MIN], [2 * T_SESSION, 'Tea', ds(d) + (2 * T_SESSION * om + lb) * MIN]].forEach(([o, nm, when]) => {
+        if (g.caps[d] > o && when < end) push(when + 20000, `${nm}, day ${d + 1} · ${testLine(g, testAt(g, ds, when))}`, `${tag}-${nm}-${d}`);
+      });
+      const k = ds(d);
+      if (!blocks.has(k)) blocks.set(k, []);
+      const done = end <= close;
+      blocks.get(k).push({ when: done ? end : close, code, d, mine: full || anyFollowed, general,
+        text: done ? (g.result.winner ? `${nation(g.result.winner).name} won ${g.result.margin}` : g.result.margin) : testLine(g, testAt(g, ds, close - 1)) });
+    }
+    if (full || general || anyFollowed) {
+      const sty = matchStory('test', g, g.inn.map(z => replay(z)), g.result, x.venue);
+      const r = g.result;
+      const res = r.winner ? `${nation(r.winner).name} won ${r.margin}` : r.margin;
+      push(end + 30000, `${res}${sty.plain ? '' : ' · ' + sty.head}${sty.potm ? ` · POTM ${sty.potm.p} ${sty.potm.line}` : ''} · ${what}`);
+    }
+  });
+  starts.forEach((list, k) => {
+    const show = list.filter(s => s.mine || F.level !== 'quiet');
+    if (!show.length) return;
+    items.push({ t: k, title: show.length > 1 ? 'Play under way' : show[0].code, body: show.map(s => `${s.code}: ${s.what}`).join('\n'), tag: `cricket-tests-start-${c.n}-${k}` });
+  });
+  blocks.forEach((list, k) => {
+    const show = list.filter(s => s.mine || (F.level !== 'quiet' && s.general));
+    if (!show.length) return;
+    const when = Math.max(...show.map(s => s.when));
+    const days = [...new Set(show.map(s => s.d + 1))];
+    items.push({ t: when + MIN, title: `Stumps${days.length === 1 ? `, day ${days[0]}` : ''}`, body: show.map(s => `${s.code}: ${s.text}`).join('\n'), tag: `cricket-tests-stumps-${c.n}-${k}` });
+  });
+}
 function kickoffItems() {
   const t = now(), items = [];
-  if (U && !U.pause) {
-    const season = seasonOf(U);
-    allGames(season).forEach(x => {
-      if (x.ko > t + 14 * DAY || x.ko + GAME_MINS * MIN < t) return;
-      const [h, a] = season.games[x.id] ? [season.games[x.id].home, season.games[x.id].away] : x.f.final ? finalsTeams(season, x.id, Infinity) : [x.f.home, x.f.away];
-      if (!h || !a) return;
-      const key = `${U.seed}|${season.n}|${x.id}|${h}|${a}`;
-      const g = season.games[x.id] || simAhead.get(key) || simAhead.set(key, simGame(U, season, x.id, h, a)).get(key);
-      const tag = `cricket-bbl-${season.n}-${x.id}-${x.ko}`;
-      const what = x.f.final ? x.f.final.name : `Round ${x.f.r + 1}`;
-      const title = `${team(h).short} v ${team(a).short}`;
-      items.push({ t: x.ko, title, body: `First ball · ${label(season.n)} ${what} · ${VENUES[h]}`, tag });
-      const st = gameAt(g, x.ko, Infinity);
-      items.push({ t: gameClock(g, x.ko).end + 30000, title, body: `${team(st.result.winner).name} won ${st.result.margin} · ${what}`, tag });
-    });
-  }
-  if (TS && !TS.pause) {
-    const c = cycleOf(TS);
-    allTests(c).forEach(x => {
-      const ds = testDayStart(c, x.day);
-      if (ds(0) > t + 7 * DAY || ds(5) < t) return;
-      let g = c.games[x.id];
-      if (!g) {
-        if (x.semi || x.final) return;     // who plays isn't settled yet
-        const key = `${TS.seed}|${c.n}|${x.id}`;
-        g = simAhead.get(key) || simAhead.set(key, simTest(TS.players, key, x.home, x.away)).get(key);
-      }
-      if (g.slim) return;
-      const tag = `cricket-test-${c.n}-${x.id}-${ds(0)}`;
-      const title = `${nation(g.home).name} v ${nation(g.away).name}`;
-      const what = koLabel(c, x, false);
-      items.push({ t: ds(0), title, body: `First ball · ${what} · ${x.venue}`, tag });
-      const r = g.result;
-      items.push({ t: testEnd(g, ds) + 30000, title, body: `${r.winner ? `${nation(r.winner).name} won ${r.margin}` : r.margin} · ${what}`, tag });
-    });
-  }
+  if (U && !U.pause) bblItems(t, items);
+  if (TS && !TS.pause) testItems(t, items);
   return items.filter(it => it.t >= t - MIN).sort((p, q) => p.t - q.t);
 }
 function saveKickoffs(force) {
@@ -2047,6 +3094,8 @@ const CSS = `
 .cku-banner { display:flex; align-items:center; gap:12px; background:#1c2a1f; border:1px solid #2f6b4f; border-radius:12px; padding:10px 14px; margin-top:12px; }
 .cku-banner div { display:flex; flex-direction:column; }
 .cku-banner small { color:var(--ck-dim); }
+.cku-banner.cku-new { background:#211d3d; border-color:#7B4FD4; flex-wrap:wrap; }
+.cku-banner.cku-new > div { flex:1; min-width:240px; }
 .cku-h { font-size:14px; margin:18px 0 8px; }
 .cku-titles { display:flex; flex-wrap:wrap; gap:12px; }
 .cku-titles span { display:inline-flex; align-items:center; gap:6px; }
@@ -2090,6 +3139,46 @@ const CSS = `
 .cku-over i { font-style:normal; min-width:26px; height:26px; padding:0 4px; border-radius:13px; background:#232c55; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:12px; }
 .cku-over i.b { background:#2f6b4f; }
 .cku-over i.w { background:#b3323a; }
+.cku .ck-card.cku-fav, .cku-series.cku-fav { border-color:#a88a2c; box-shadow:0 0 0 1px #a88a2c55 inset; }
+.cku-star { color:#f2c94c; font-size:13px; }
+.cku-sline2 { display:flex; flex-direction:column; gap:2px; margin-top:8px; padding:7px 10px; background:#121933; border-radius:8px; font-size:13px; line-height:1.35; }
+.cku-sline2 b { color:#f0e6c8; }
+.cku-sline2 small { color:#9a9ab8; font-size:12px; }
+.cku-story { display:flex; flex-direction:column; gap:4px; margin:12px 0 6px; padding:10px 12px; background:#1b2244; border:1px solid #33407a; border-radius:10px; font-size:13px; line-height:1.4; }
+.cku-story b { color:#f0e6c8; font-size:15px; }
+.cku-story span { color:#c8c8dc; }
+.cku-story span::before { content:'· '; color:#7B4FD4; }
+.cku-story small { color:#9a9ab8; margin-top:2px; }
+.cku-story small b { font-size:13px; color:#dcdcf0; }
+.cku-days { margin:10px 0 6px; font-size:13px; }
+.cku-days ul { list-style:none; padding:0; margin:6px 0 0; display:flex; flex-direction:column; gap:4px; }
+.cku-days li { display:flex; gap:10px; color:#c8c8dc; line-height:1.35; }
+.cku-days li span { color:#9a9ab8; min-width:44px; font-weight:700; }
+.cku-days li.now { color:#bfe8d2; }
+.cku-days li i { color:#7fb0ff; font-style:normal; font-size:11px; }
+.cku-chips { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 10px; }
+.cku-chip { display:inline-flex; align-items:center; gap:6px; background:#14142a; border:1px solid #2a2a4a; color:#c8c8dc; border-radius:999px; padding:5px 11px; font:inherit; font-size:13px; cursor:pointer; }
+span.cku-chip { cursor:default; }
+.cku-chip.on { background:#2a2350; border-color:#7B4FD4; color:#fff; }
+.cku-follow .uni-eyebrow { margin-top:4px; }
+.cku-pinput, .cku-times select { background:#14142a; border:1px solid #2a2a4a; color:#fff; border-radius:8px; padding:7px 10px; font:inherit; font-size:14px; min-width:200px; color-scheme:dark; }
+.cku-pl { background:none; border:0; padding:0; color:inherit; font:inherit; cursor:pointer; display:inline-flex; align-items:center; gap:8px; text-align:left; white-space:nowrap; }
+.cku-pl:hover { color:#c9b6ff; text-decoration:underline; }
+.cku-list { list-style:none; padding:0; display:flex; flex-direction:column; gap:6px; }
+.cku-gtimes { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:10px; margin:8px 0 12px; }
+.cku-gtimes label span { color:#c8c8dc; }
+.cku-phead { display:flex; align-items:center; gap:14px; margin:10px 0 6px; }
+.cku-phead h2 { margin:0 0 4px; font-size:22px; }
+.cku-phead .cku-chips { margin:0; }
+.cku-rate { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:10px; color:#9a9ab8; font-size:13px; }
+.cku-rate b { color:#fff; font-size:16px; margin-left:4px; }
+.cku-rate .uni-ctl { margin-left:auto; }
+.cku-kvs { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:8px; margin:8px 0 12px; }
+.cku-kv { background:#121933; border:1px solid #2a2a4a; border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; gap:2px; }
+.cku-kv span { color:#9a9ab8; font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+.cku-kv b { font-size:17px; }
+.cku-player .cku-h { font-size:14px; margin:14px 0 6px; }
+div.cku-sline { cursor:default; }
 @media (max-width: 600px) {
   .cku-games { grid-template-columns:1fr; }
   .cku-brow { grid-template-columns:1fr 44px 36px; grid-template-areas:"name runs balls" "how runs balls"; row-gap:0; }
@@ -2123,11 +3212,20 @@ function onClick(e) {
   if (!b || b.disabled) return;
   const v = b.dataset.v;
   switch (b.dataset.cact) {
-    case 'comp': V.comp = v; V.open = null; V.times = false; break;
+    case 'comp': V.comp = v; V.open = null; V.times = false; V.follow = false; break;
+    case 'tround': V.tround = +v; V.tmanual = true; break;
+    case 'rec': V.rec = v; break;
+    case 'player': V.back = V.open && V.open[0] !== '@' ? V.open : null; V.open = '@' + v; V.oInnBack = V.oInn; break;
+    case 'pback': V.open = V.back; V.back = null; V.oInn = V.oInnBack; break;
+    case 'follow': V.follow = !V.follow; V.times = false; break;
+    case 'follow-team': toggleFollow(V.comp === 'tests' ? TS : U, 'teams', v); saveAny(); break;
+    case 'follow-player': toggleFollow(V.comp === 'tests' ? TS : U, 'players', v); saveAny(); break;
+    case 'follow-add': followAdd(); break;
+    case 'follow-level': { const X = V.comp === 'tests' ? TS : U; X.follow = Object.assign(followOf(X), { level: v }); saveAny(); break; }
     case 'alerts': { const al = alertsApi(); if (al) { al.toggle(); return; } break; }
     case 'pause': if (V.comp === 'tests') { pauseTests(TS, now()); saveTests(); } else { pauseBBL(U, now()); save(); } break;
     case 'resume': if (V.comp === 'tests') { resumeTests(TS, now()); saveTests(); } else { resumeBBL(U, now()); save(); } break;
-    case 'times': V.times = !V.times; break;
+    case 'times': V.times = !V.times; V.follow = false; break;
     case 'times-save': saveTimes(); break;
     case 'reset':
       if (V.comp === 'tests') {
@@ -2142,6 +3240,10 @@ function onClick(e) {
       saveKickoffs(true);
       break;
     case 'tstart': startTests('normal'); break;
+    case 'tswitch':
+      if (!confirm(`End ${cycleName(cycleOf(TS).n)} now and start the new format? Tests under way are dropped; finished ones stay in the records.`)) return;
+      switchFormat(TS, now()); saveTests(); saveKickoffs(true); V.ttab = 'today'; V.tmanual = false;
+      break;
     case 'tstart-now': startTests('now'); break;
     case 'tstart-test': startTests('test'); break;
     case 'ttab': V.ttab = v; break;
@@ -2163,7 +3265,7 @@ function onClick(e) {
     case 'page': V.page = +v; V.manual = true; break;
     case 'stat': V.stat = v; break;
     case 'open': V.open = b.dataset.id; V.oInn = null; break;
-    case 'close': V.open = null; break;
+    case 'close': V.open = null; V.back = null; break;
     case 'inn': V.oInn = +v; break;
     case 'delete':
       if (!confirm('Delete the Cricket Universe? Every season so far goes with it.')) return;
@@ -2174,7 +3276,8 @@ function onClick(e) {
   api.render();
 }
 function onKey(e) {
-  if (e.key === 'Escape' && V.open) { V.open = null; drawModal(); }
+  if (e.key === 'Enter' && e.target.matches && e.target.matches('.cku [data-follow-input]')) { e.preventDefault(); followAdd(); api.render(); return; }
+  if (e.key === 'Escape' && V.open) { V.open = null; V.back = null; drawModal(); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.cku [data-cact="open"], .cku [data-cact="topen"]')) { e.preventDefault(); e.target.click(); }
 }
 let bound = false;
