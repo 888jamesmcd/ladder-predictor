@@ -5,6 +5,7 @@
   <span class="sport-nav-title">Ladder Predictor</span>
   <button class="sport-btn active" data-sport="nrl">NRL</button>
   <button class="sport-btn" data-sport="afl">AFL</button>
+  <button class="sport-btn" data-sport="nba">NBA</button>
   <button class="sport-btn" data-sport="mens-wc">Men's WC</button>
   <button class="sport-btn" data-sport="cricket">Cricket</button>
   <button class="sport-btn" data-sport="records">Records</button>
@@ -4218,6 +4219,7 @@ transform-origin: left center;
   <div id="wc-mens-inner" style="padding:16px;max-width:1600px;margin:0 auto;"></div>
 </div>
   <div id="cricket-content" style="display:none;"><div id="cricket-inner"></div></div>
+  <div id="nba-content" style="display:none;"><div id="nba-inner"></div></div>
   <div id="records-panel" style="display:none;">
     <div class="records-container">
       <div class="records-sidebar">
@@ -4259,6 +4261,7 @@ transform-origin: left center;
   <script>document.write('<script src="universe.js?v=' + Date.now() + '"><\/script>');</script>
   <!-- The Cricket tab (Tests + BBL), self-contained. Same cache-bust. -->
   <script>document.write('<script src="cricket.js?v=' + Date.now() + '"><\/script>');</script>
+  <script>document.write('<script src="nba.js?v=' + Date.now() + '"><\/script>');</script>
   <!-- The Cricket Universe (BBL seasons ball by ball), a tab of the Universe screen. -->
   <script>document.write('<script src="cricket-universe.js?v=' + Date.now() + '"><\/script>');</script>
   <!-- The top bar's height, for anything that sticks just under it (Universe's
@@ -4285,6 +4288,8 @@ transform-origin: left center;
 // sport tabs and the switch it needs to draw and use them.
 window.uniSportTabsHTML = uniSportTabsHTML;
 window.uniSwitchSport = uniSwitchSport;
+// ...and the NBA clubs (abbreviations, arenas, colours) to nba.js, the NBA tab.
+window.nbaClubs = () => NBA_CLUBS;
 // ...and this device's kick-off alerts (one switch for every sport).
 window.uniAlerts = { get on() { try { return uniAlertsOn; } catch (e) { return null; } }, toggle: () => uniToggleAlerts(), check: () => uniCheckAlerts() };
 
@@ -4608,7 +4613,7 @@ function appApplyMode() {
   document.body.classList.toggle('mode-universe', uni);
   renderSaveSlotMenu();
   if (uni) {
-    ['nrl-content', 'afl-content', 'wc-mens-content', 'cricket-content', 'records-panel', 'nrl-year-nav', 'afl-year-nav']
+    ['nrl-content', 'afl-content', 'wc-mens-content', 'cricket-content', 'nba-content', 'records-panel', 'nrl-year-nav', 'afl-year-nav']
       .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
     document.getElementById('universe-content').style.display = '';
     uniShow();
@@ -13254,7 +13259,7 @@ const NORSK_SEASON = {
 };
 
 // The NBA (Universe only): the 30 real clubs. Name: [abbreviation, home
-// court, [main colour, second colour]]. Logos are ESPN's, in logos/nba/.
+// court, [main colour, second colour]]. Logos are ESPN's, in logos/.
 const NBA_CLUBS = {
   'Atlanta Hawks':          ['ATL', 'State Farm Arena',         ['#E03A3E', '#C1D32F']],
   'Boston Celtics':         ['BOS', 'TD Garden',                ['#007A33', '#BA9653']],
@@ -13289,7 +13294,7 @@ const NBA_CLUBS = {
 };
 const NBA_SEASON = {
   teams: Object.keys(NBA_CLUBS),
-  teamConfig: Object.fromEntries(Object.keys(NBA_CLUBS).map(t => [t, { abbr: NBA_CLUBS[t][0], logo: 'logos/nba/' + t + ' Logo.png' }])),
+  teamConfig: Object.fromEntries(Object.keys(NBA_CLUBS).map(t => [t, { abbr: NBA_CLUBS[t][0], logo: 'logos/' + t + ' Logo.png' }])),
 };
 // The words a league uses where the NBA's differ from footy's.
 const UNI_WORDS = {
@@ -16471,6 +16476,7 @@ document.querySelectorAll('.sport-btn[data-sport]').forEach(btn => {
     document.getElementById('afl-content').style.display = 'none';
     document.getElementById('wc-mens-content').style.display = 'none';
     document.getElementById('cricket-content').style.display = 'none';
+    document.getElementById('nba-content').style.display = 'none';
     document.getElementById('records-panel').style.display = 'none';
     document.getElementById('nrl-year-nav').style.display = 'none';
     document.getElementById('afl-year-nav').style.display = 'none';
@@ -16500,6 +16506,9 @@ document.querySelectorAll('.sport-btn[data-sport]').forEach(btn => {
     } else if (sport === 'cricket') {
       document.getElementById('cricket-content').style.display = '';
       if (window.Cricket) window.Cricket.render();
+    } else if (sport === 'nba') {
+      document.getElementById('nba-content').style.display = '';
+      if (window.NBA) window.NBA.render();
     } else if (sport === 'afl') {
       document.getElementById('afl-content').style.display = '';
       document.getElementById('afl-year-nav').style.display = '';

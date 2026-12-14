@@ -246,7 +246,19 @@ const TRAITS = {
 // Everyone else gets a little character of his own, the same in every
 // universe (it comes from his name).
 const traitCache = new Map();
+// A renamed player (see renamePlayer): new name -> the name he started with,
+// so his style and the squad lists still find him.
+let ALIAS = {};
+const renameIdx = new WeakMap();
+// A squad list's name as it is now in this players table.
+function nameIn(players, p) {
+  if (!p || players[p]) return p;
+  let idx = renameIdx.get(players);
+  if (!idx) { idx = {}; Object.keys(players).forEach(k => { if (players[k].was) idx[players[k].was] = k; }); renameIdx.set(players, idx); }
+  return idx[p] || p;
+}
 function traitsOf(name, fmt) {
+  name = ALIAS[name] || name;
   const key = name + '|' + fmt;
   if (traitCache.has(key)) return traitCache.get(key);
   const rng = rngOf('traits|' + name);
@@ -557,7 +569,7 @@ function superOver(rng, batXI, bowlXI, keeper, players, target) {
 }
 
 function xiFor(code, players) {
-  return D().BBL_SQUADS[code].slice(0, 11).filter(p => players[p]);
+  return D().BBL_SQUADS[code].slice(0, 11).map(p => nameIn(players, p)).filter(p => players[p]);
 }
 
 // A whole game, decided the moment it starts.
@@ -571,16 +583,16 @@ function simGame(u, season, id, home, away) {
   const K = D().BBL_KEEPERS;
   const xiA = xiFor(batFirst, P), xiB = xiFor(bowlFirst, P);
   const big = FINALS.some(f => f.id === id);
-  const i1 = simInnings(rng, xiA, xiB, K[bowlFirst], P, null, ground, big);
+  const i1 = simInnings(rng, xiA, xiB, nameIn(P, K[bowlFirst]), P, null, ground, big);
   const r1 = replay(i1).runs;
-  const i2 = simInnings(rng, xiB, xiA, K[batFirst], P, r1 + 1, ground, big);
+  const i2 = simInnings(rng, xiB, xiA, nameIn(P, K[batFirst]), P, r1 + 1, ground, big);
   const g = { id, home, away, toss: tossWin, batFirst, inn: [i1, i2] };
   const r2 = replay(i2).runs;
   if (r1 === r2) {
     // Super Overs until someone wins one.
     for (let k = 0; k < 5; k++) {
-      const a = superOver(rng, xiB, xiA, K[batFirst], P, null);
-      const b = superOver(rng, xiA, xiB, K[bowlFirst], P, a + 1);
+      const a = superOver(rng, xiB, xiA, nameIn(P, K[batFirst]), P, null);
+      const b = superOver(rng, xiA, xiB, nameIn(P, K[bowlFirst]), P, a + 1);
       if (a !== b || k === 4) { g.so = [a, b]; g.soWinner = b > a ? batFirst : bowlFirst; break; }
     }
   }
@@ -1042,7 +1054,7 @@ function simTest(players, seed, home, away, opts) {
   const toss = rng() < 0.5 ? home : away;
   const batFirst = rng() < 0.75 ? toss : (toss === home ? away : home);
   const other = c => (c === home ? away : home);
-  const xi = c => d.TEST_SQUADS[c].slice(0, 11).filter(p => players[p]);
+  const xi = c => d.TEST_SQUADS[c].slice(0, 11).map(p => nameIn(players, p)).filter(p => players[p]);
   const mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
   const strength = c => { const x = xi(c); return mean(x.slice(0, 7).map(p => players[p].bat)) + mean(x.map(p => players[p].bowl).sort((a, b) => b - a).slice(0, 5)); };
   const pull = (strength(home) - strength(away)) * T_PULL / 4;
@@ -1056,7 +1068,7 @@ function simTest(players, seed, home, away, opts) {
 
   function innings(k, bat, target) {
     const bowl = other(bat);
-    const batXI = xi(bat), bowlXI = xi(bowl), keeper = d.TEST_KEEPERS[bowl];
+    const batXI = xi(bat), bowlXI = xi(bowl), keeper = nameIn(players, d.TEST_KEEPERS[bowl]);
     const bowlers = bowlXI.filter(p => p !== keeper).sort((a, b) => players[b].bowl - players[a].bowl).slice(0, 6);
     const start = slot;
     let balls = '', runs = 0, wkts = 0, legal = 0, s = 0, ns = 1, next = 2;
@@ -1415,30 +1427,36 @@ function drawLegs(rng) {
   }
   return a.concat(b);
 }
+// The WTC from 2026-12-15 (c.one): ten rounds and every nation plays once a
+// round. Rounds 1 to 9 are a round robin (four Tests a round, one nation
+// sitting out; each nation hosts four), and round 10 pairs off the table once
+// round 9 is over: 1st v 2nd, 3rd v 4th, 5th v 6th, 7th v 8th, the higher side
+// at home. A round is three real days (a Test's two days a day, day 5 on the
+// third morning). Then the semi-finals and the Final.
+const ONE_ROUND_DAYS = 3;
+const roundDays = c => (c.one ? ONE_ROUND_DAYS : T2_ROUND_DAYS);
 function planCycle2(T, n, startMs) {
   const rng = rngOf(T.seed + '|cycle' + n);
-  const byPair = {};
   const series = [];
-  drawLegs(rng).forEach((slot, sl) => slot.forEach(([h, a]) => {
-    const key = pairKey(h, a);
-    let s = byPair[key];
-    if (!s) {
-      s = byPair[key] = { id: `c${n}s${series.length + 1}`, home: h, away: a, legs: true, trophy: T_TROPHY[key] || '', tests: [] };
-      series.push(s);
-    }
-    const r = Math.floor(sl / 2), k = sl % 2;
-    const grounds = T_GROUNDS[h];
-    s.tests.push({ id: `${s.id}t${s.tests.length + 1}`, day: r * T2_ROUND_DAYS + 3 * k, round: r, slot: k, home: h, away: a,
-      venue: grounds[Math.floor(rng() * grounds.length)] });
-  }));
+  roundRobin(rng).forEach((pairs, r) => pairs.forEach(([h, a], i) => series.push(oneTest(n, r, i, h, a, rng))));
+  for (let i = 0; i < 4; i++) series.push(oneTest(n, T2_ROUNDS - 1, i, null, null, rng));
+  const semiDay = T2_ROUNDS * ONE_ROUND_DAYS, finalDay = semiDay + 4;
+  return Object.assign(cycleShape(T, n, startMs, semiDay, finalDay), { one: true, series });
+}
+function oneTest(n, r, i, home, away, rng) {
+  const id = `c${n}r${r + 1}s${i + 1}`;
+  const grounds = home ? T_GROUNDS[home] : [];
+  return { id, round: r, home, away, trophy: home ? T_TROPHY[pairKey(home, away)] || '' : '',
+    tests: [{ id: `${id}t1`, day: r * ONE_ROUND_DAYS, venue: home ? grounds[Math.floor(rng() * grounds.length)] : '' }] };
+}
+// Times, pace, knockouts: the same for every WTC 2-style cycle.
+function cycleShape(T, n, startMs, semiDay, finalDay) {
   const tm = timesOf(T);
   const test = T.mode === 'test';
   const pace = test ? T2_TESTMODE : T2_PACE[tm.pace] || T2_PACE.standard;
   const dm = paceMins(pace);
   const gap = test ? dm + 1 : (toMins(tm.b) - toMins(tm.a) + 1440) % 1440;
-  const semiDay = T2_ROUNDS * T2_ROUND_DAYS, finalDay = semiDay + 4;
   return { fmt: 2, n, start: startMs, unit: test ? (2 * dm + 3) * MIN : DAY, gap: gap * MIN, pace: { om: pace.om, lunch: pace.lunch, tea: pace.tea },
-    series,
     semis: [{ id: `c${n}sf1`, day: semiDay, seeds: [0, 3] }, { id: `c${n}sf2`, day: semiDay, seeds: [1, 2] }],
     final: { id: `c${n}final`, day: finalDay, venue: n % 2 ? "Lord's" : 'The Oval' },
     games: {}, nextDay: finalDay + 6, champion: null };
@@ -1471,7 +1489,7 @@ function fillDecider(c, now) {
 // The round under way (or next): T2_ROUNDS once only the knockouts are left.
 function roundOfNow(c, t) {
   const all = allTests(c).filter(x => x.round != null);
-  for (let r = 0; r < T2_ROUNDS; r++) if (all.some(x => x.round === r && !testDone(c, x, t))) return r;
+  for (let r = 0; r < T2_ROUNDS; r++) if (all.some(x => x.round === r && (!x.series.home || !testDone(c, x, t)))) return r;
   return T2_ROUNDS;
 }
 // Who's in a series: round 10's are on track from the table until set.
@@ -1515,18 +1533,17 @@ function setTestTimes(T, a, b, pace, now) {
 // finished Tests go into the table and the records, ones under way are
 // dropped, and WTC n+1 starts at the next first-day time.
 const isLegs = c => c.fmt === 2 && !!(c.series[0] && c.series[0].legs);
+const isOne = c => !!c.one;
+// Over to the one-Test-a-round WTC: the Test Universe starts again at WTC 01
+// (the old cycles, their history and records go). The players, their talent
+// and names, the times, the follows and the mode stay.
 function switchFormat(T, now) {
-  const c = cycleOf(T);
-  if (isLegs(c) || c.champion) return false;
-  allTests(c).forEach(x => { if (c.games[x.id] && !testDone(c, x, now)) delete c.games[x.id]; });
-  const tab = wtcTable(c, now);
-  bankCycle(T, c);
-  T.history.push({ n: c.n, champion: null, joint: null, runnerUp: null, margin: '', top: tab[0].team, unfinished: true });
-  c.champion = 'none';
-  slimCycle(c);
-  c.table = tab;
+  if (isOne(cycleOf(T))) return false;
   const start = T.mode === 'test' ? now + MIN : testsFirstStart(now, timesOf(T).a);
-  T.cycles.push(planCycle2(T, c.n + 1, start));
+  T.cycles = [planCycle2(T, 1, start)];
+  T.history = [];
+  delete T.records;
+  delete T.pause;
   return true;
 }
 // Kick-off times and pauses move a cycle's later days: c.shifts holds
@@ -2012,6 +2029,7 @@ function load() {
   loadTests();
   U = null;
   try { const raw = store() && store().getItem(KEY); if (raw) U = JSON.parse(raw); } catch (e) { console.warn('Cricket Universe load failed', e); }
+  buildAliases();
 }
 function save() { try { if (store() && U) store().setItem(KEY, JSON.stringify(U)); } catch (e) { console.warn('Cricket Universe save failed', e); } saveKickoffs(); }
 
@@ -2303,7 +2321,31 @@ function drawModal() {
 
 // ---------- Tests screens ----------
 let TS = null;                // the Test universe, or null before it starts
-function loadTests() { TS = null; try { const raw = store() && store().getItem(TKEY); if (raw) TS = JSON.parse(raw); } catch (e) { console.warn('Tests Universe load failed', e); } }
+function loadTests() { TS = null; try { const raw = store() && store().getItem(TKEY); if (raw) TS = JSON.parse(raw); } catch (e) { console.warn('Tests Universe load failed', e); } buildAliases(); }
+// Every renamed player in either Universe, for traitsOf.
+function buildAliases() {
+  ALIAS = {};
+  [U, TS].forEach(X => X && X.players && Object.keys(X.players).forEach(k => { if (X.players[k].was) ALIAS[k] = X.players[k].was; }));
+  traitCache.clear();
+}
+// A new name for a player, everywhere in this Universe: squads, scorecards,
+// records, history and follows. He keeps his talent and his style. Returns an
+// error to show, or null.
+function renamePlayer(tests, from, to) {
+  const X = tests ? TS : U;
+  to = String(to || '').replace(/\s+/g, ' ').trim();
+  if (!X || !X.players[from] || to === from) return null;
+  if (!to) return 'A player needs a name.';
+  if (to.length > 40) return 'That name is too long.';
+  if (X.players[to]) return `There's already a ${to} in this Universe.`;
+  const was = X.players[from].was || from;
+  const json = JSON.stringify(X).split(JSON.stringify(from)).join(JSON.stringify(to));
+  const Y = JSON.parse(json);
+  if (was !== to) Y.players[to].was = was; else delete Y.players[to].was;
+  if (tests) TS = Y; else U = Y;
+  buildAliases();
+  return null;
+}
 function saveTests() { try { if (store() && TS) store().setItem(TKEY, JSON.stringify(TS)); } catch (e) { console.warn('Tests Universe save failed', e); } saveKickoffs(); }
 const nation = c => TD().TEST_TEAMS[c];
 const flag = (c, s) => window.Cricket.ui.ttile(c, s);
@@ -2387,7 +2429,10 @@ function koLabel(c, x, html) {
   const rd = c.fmt === 2 && x.round != null ? ` · Round ${x.round + 1}` : '';
   const seeds = c.fmt === 2 && !x.series.legs && x.round === T2_ROUNDS - 1 ? x.series.decider || seriesSides(c, x.series, now()).seeds : null;
   const trophy = x.series.trophy ? ' · ' + e(x.series.trophy) : '';
-  return `${b(`${ORDN[x.k] || (x.k + 1) + 'th'} Test`)}${rd}${seeds ? ` · ${ORDN[seeds[0]]} v ${ORDN[seeds[1]]}` : ''}${trophy}`;
+  const sd = seeds ? ` · ${ORDN[seeds[0]]} v ${ORDN[seeds[1]]}` : '';
+  // One Test a round: the round is the name ("Round 3 · The Ashes").
+  if (c.one && x.round != null) return `${b(`Round ${x.round + 1}`)}${sd}${trophy}`;
+  return `${b(`${ORDN[x.k] || (x.k + 1) + 'th'} Test`)}${rd}${sd}${trophy}`;
 }
 function testsIntroHTML() {
   const first = testsFirstStart(now(), T2_START);
@@ -2436,6 +2481,14 @@ function tpickHTML() {
 function onTRate(e) {
   const inp = e.target;
   if (inp.matches && inp.matches('.cku [data-ptal], .cku-panel [data-ptal]')) { setTalent(inp.dataset.ptal, inp.dataset.k, inp.value); window.CricketUniverse.render(); return; }
+  if (inp.matches && inp.matches('.cku [data-pren]')) {
+    const tests = V.comp === 'tests';
+    V.nameErr = renamePlayer(tests, inp.dataset.pren, inp.value) || '';
+    if (!V.nameErr) saveAny();
+    lastHTML = '';
+    window.CricketUniverse.render();
+    return;
+  }
   if (!inp.matches || !inp.matches('.cku [data-trate]')) return;
   const p = tpick();
   const v = Math.round(clamp(Number(inp.value) || 50, 20, 80));
@@ -2507,7 +2560,7 @@ function testsRoundsHTML(c) {
   const r = V.tround;
   const legs = c.series[0] && c.series[0].legs;
   const name = r < T2_ROUNDS ? `Round ${r + 1}${r === T2_ROUNDS - 1 && !legs ? ': the decider' : ''}` : 'Semi-finals and Final';
-  const first = r < T2_ROUNDS ? cycleDay(c, r * T2_ROUND_DAYS) : cycleDay(c, c.semis[0].day);
+  const first = r < T2_ROUNDS ? cycleDay(c, r * roundDays(c)) : cycleDay(c, c.semis[0].day);
   const pager = `<div class="cku-pager">
       <button data-cact="tround" data-v="${r - 1}" ${r <= 0 ? 'disabled' : ''} aria-label="Previous">‹</button>
       <div><b>${name}</b><small>${dy(first)}</small></div>
@@ -2521,6 +2574,18 @@ function testsRoundsHTML(c) {
       return testCardHTML(c, Object.assign({}, x, { home, away, venue }));
     });
     return pager + `<div class="cku-games">${ko.join('')}</div>`;
+  }
+  if (isOne(c)) {
+    const inR = c.series.filter(s => s.round === r);
+    const note = r === T2_ROUNDS - 1 && !c.decided ? '<p class="uni-muted">Round 10 pairs off the table once round 9 is over: 1st v 2nd, 3rd v 4th, 5th v 6th, 7th v 8th, the higher side at home. These are the pairs if it finished now.</p>' : '';
+    const cards = inR.map(s => {
+      const sd = seriesSides(c, s, t);
+      const tt = s.tests[0];
+      const venue = tt.venue || (sd.home ? T_GROUNDS[sd.home][hash(s.id) % T_GROUNDS[sd.home].length] : '');
+      return testCardHTML(c, { id: tt.id, day: tt.day, venue, home: sd.home, away: sd.away, series: s, k: 0, round: r });
+    });
+    const out = T_CODES.filter(n => !inR.some(s => { const sd = seriesSides(c, s, t); return sd.home === n || sd.away === n; }));
+    return pager + note + `<div class="cku-games">${cards.join('')}</div>` + (out.length ? `<p class="uni-muted">Sitting this round out: ${out.map(n => nation(n).name).join(', ')}.</p>` : '');
   }
   if (c.series[0] && c.series[0].legs) {
     const inR = allTests(c).filter(x => x.round === r);
@@ -2602,7 +2667,7 @@ function testsScreenHTML() {
   else if (V.ttab === 'history') body = testsHistoryHTML();
   else body = testsTodayHTML(c);
   let banner = '';
-  if (!isLegs(c) && !c.champion) banner = `<div class="cku-banner cku-new"><div><b>New: ten rounds, two Tests a round, home and away${c.fmt === 2 ? '' : ', over three days'}</b><small>${cycleName(c.n)} is in the old format (${c.fmt === 2 ? 'two-Test series and a decider round' : 'a whole Test in a day'}). Switch now and it ends where it stands (finished Tests go into the records), and ${cycleName(c.n + 1)} starts ${dy(testsFirstStart(now(), timesOf(TS).a))} at ${hhmm12(timesOf(TS).a)} in the new format. Or let ${cycleName(c.n)} finish and the new format starts after it.</small></div><button type="button" class="uni-ctl uni-ctl-go" data-cact="tswitch">Switch now</button></div>`;
+  if (!isOne(c)) banner = `<div class="cku-banner cku-new"><div><b>New: ten rounds, every nation plays once a round</b><small>${cycleName(c.n)} is in an old format. Switch now and the Test Universe starts again at ${cycleName(1)}, from ${dy(testsFirstStart(now(), timesOf(TS).a))} at ${hhmm12(timesOf(TS).a)}: rounds 1 to 9 everyone plays everyone, round 10 pairs off the table, then the semi-finals and the Final. Your players, their talent and names stay; the old cycles and their records go. Or let ${cycleName(c.n)} finish and the new format starts after it.</small></div><button type="button" class="uni-ctl uni-ctl-go" data-cact="tswitch">Switch now</button></div>`;
   if (c.champion && c.champion !== 'none') {
     const h = TS.history[TS.history.length - 1];
     banner = `<div class="cku-banner">${c.champion !== 'joint' ? flag(c.champion, 30) : ''}<div><b>${c.champion !== 'joint' ? nation(c.champion).name + ' are World Test Champions' : 'Joint World Test Champions: ' + h.joint.map(x => nation(x).name).join(' & ')}</b><small>${cycleName(c.n + 1)} starts ${dy(cycleDay(c, c.nextDay))}</small></div></div>`;
@@ -2759,18 +2824,23 @@ function talentHTML(tests) {
   const tl = tests ? flag : tile, tn = tests ? c => nation(c).name : c => team(c).short;
   if (!codes.includes(V.tteam)) V.tteam = codes[0];
   const squad = (tests ? D().TEST_SQUADS : D().BBL_SQUADS)[V.tteam] || [];
-  const names = squad.filter(p => X.players[p]).concat(Object.keys(X.players).filter(p => X.players[p].team === V.tteam && !squad.includes(p)));
+  const inSquad = squad.map(p => nameIn(X.players, p));
+  const names = inSquad.filter(p => X.players[p]).concat(Object.keys(X.players).filter(p => X.players[p].team === V.tteam && !inSquad.includes(p)));
   const edited = names.filter(p => X.players[p].orig);
   return `<div class="cku-times cku-follow">
     <div class="uni-eyebrow">Player talent</div>
     <div class="cku-chips">${codes.map(c => `<button class="cku-chip${c === V.tteam ? ' on' : ''}" data-cact="talent-team" data-v="${c}">${tl(c, 20)} ${tn(c)}</button>`).join('')}</div>
     <div class="cku-table"><table><thead><tr><th class="l">Player</th><th>Bat</th><th>Bowl</th><th class="l">Style</th></tr></thead><tbody>${names.map((p, i) => {
       const pl = X.players[p];
-      return `<tr${i === 11 ? ' class="cut"' : ''}><td class="l"><button class="cku-pl" data-cact="player" data-v="${esc(p)}">${esc(p)}</button>${pl.orig ? ' <span class="cku-star" title="Changed">●</span>' : ''}</td>
+      const nameCell = V.names
+        ? `<input class="cku-nin" type="text" maxlength="40" value="${esc(p)}" data-pren="${esc(p)}" aria-label="Rename ${esc(p)}">${pl.was ? `<small class="cku-was">was ${esc(pl.was)}</small>` : ''}`
+        : `<button class="cku-pl" data-cact="player" data-v="${esc(p)}">${esc(p)}</button>`;
+      return `<tr${i === 11 ? ' class="cut"' : ''}><td class="l">${nameCell}${pl.orig ? ' <span class="cku-star" title="Changed">●</span>' : ''}</td>
         <td>${talentInput(p, pl, 'bat')}</td><td>${talentInput(p, pl, 'bowl')}</td><td class="l cku-small">${esc(traitsOf(p, tests ? 'test' : 't20').tag || '')}</td></tr>`;
     }).join('')}</tbody></table></div>
     <p class="uni-muted">50 is an average ${tests ? 'Test' : 'BBL'} player; the best are in the high 80s. The first eleven listed play. Changes count from the next game to start, and each player still has good and bad years around his new mark.</p>
-    <div class="cku-times-row">${edited.length ? `<button type="button" class="uni-ctl" data-cact="talent-undo">Undo ${tn(V.tteam)} changes (${edited.length})</button>` : ''}<button type="button" class="uni-ctl" data-cact="talent">Done</button></div>
+    ${V.nameErr ? `<p class="cku-err">${esc(V.nameErr)}</p>` : ''}
+    <div class="cku-times-row">${edited.length ? `<button type="button" class="uni-ctl" data-cact="talent-undo">Undo ${tn(V.tteam)} changes (${edited.length})</button>` : ''}<button type="button" class="uni-ctl${V.names ? ' uni-ctl-on' : ''}" data-cact="names">${V.names ? 'Names done' : 'Edit names'}</button><button type="button" class="uni-ctl" data-cact="talent">Done</button></div>
   </div>`;
 }
 function setTalent(p, k, v) {
@@ -3210,6 +3280,9 @@ const CSS = `
 .cku-tctl { display:flex; gap:8px; margin:6px 0 10px; }
 .cku-ctl { background:transparent; border:1px solid var(--ck-line); color:#c8c8dc; border-radius:8px; padding:6px 12px; font:inherit; font-size:13px; cursor:pointer; }
 .cku-tin { width:56px; background:#14142a; border:1px solid var(--ck-line); color:#fff; border-radius:6px; padding:4px 6px; font:inherit; text-align:center; }
+.cku-nin { width:min(210px, 100%); background:#14142a; border:1px solid var(--ck-line); color:#fff; border-radius:6px; padding:4px 8px; font:inherit; }
+.cku-was { display:block; color:#8888aa; font-size:11px; margin-top:2px; }
+.cku-err { color:#ffb3b3; font-size:13px; margin:6px 0 0; }
 .cku-day { background:#2a3466; color:#dcdcf0; font-weight:800; font-size:10px; border-radius:4px; padding:2px 6px; letter-spacing:.06em; }
 .cku-series { border:1px solid var(--ck-line); border-radius:12px; margin-bottom:8px; background:var(--ck-card); }
 .cku-series.open { padding-bottom:10px; }
@@ -3317,6 +3390,7 @@ function onClick(e) {
     case 'talent': V.talent = !V.talent; V.follow = false; V.times = false; break;
     case 'talent-team': V.tteam = v; break;
     case 'talent-undo': talentUndo(); break;
+    case 'names': V.names = !V.names; V.nameErr = ''; break;
     case 'tround': V.tround = +v; V.tmanual = true; break;
     case 'rec': V.rec = v; break;
     case 'player': V.back = V.open && V.open[0] !== '@' ? V.open : null; V.open = '@' + v; V.oInnBack = V.oInn; break;
@@ -3345,7 +3419,7 @@ function onClick(e) {
       break;
     case 'tstart': startTests('normal'); break;
     case 'tswitch':
-      if (!confirm(`End ${cycleName(cycleOf(TS).n)} now and start the new format? Tests under way are dropped; finished ones stay in the records.`)) return;
+      if (!confirm(`Start the Test Universe again at ${cycleName(1)} in the new format? Every cycle so far and its records go; your players, their talent and names stay.`)) return;
       switchFormat(TS, now()); saveTests(); saveKickoffs(true); V.ttab = 'today'; V.tmanual = false;
       break;
     case 'tstart-now': startTests('now'); break;
