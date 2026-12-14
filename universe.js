@@ -90,6 +90,7 @@ const UNIVERSE_CONFIG = {
     afl:   { flowScale: 0.7, peak: 36, drop: 24, keep: 0.15 },
     nrl:   { flowScale: 0.7, peak: 18, drop: 12, keep: 0.15 },
     rugby: { flowScale: 0.7, peak: 18, drop: 12, keep: 0.15 },
+    nba:   { flowScale: 0.7, peak: 22, drop: 16, keep: 0.15 },
   },
   afl: {
     rounds: 24,
@@ -290,6 +291,75 @@ const UNIVERSE_CONFIG = {
       'Kirkenes Power', 'Kristiansand Frost', 'Levanger Bucks', 'Lofoten Fjords', 'Mosjøen Hawks',
       'Moss Valkyries', 'Narvik Owls', 'Oslo Thunder', 'Sandefjord Sea Eagles', 'Senja Vikings',
       'Steinkjer Dragons', 'Tromsø Reindeer', 'Trondheim Raiders', 'Trondheim Trolls', 'Trøndelag Bulls',
+    ],
+  },
+  // The NBA: the 30 real clubs in their two conferences, on Brisbane
+  // mornings (US evenings). A 41-game season: every side plays every round,
+  // each round over two mornings. Then single-game playoffs: a play-in for
+  // 7th to 10th in each conference, four knockout rounds, the NBA Finals.
+  nba: {
+    rounds: 41,
+    daysPerRound: 2,
+    slots: [
+      ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30'],
+      ['09:00', '09:30', '10:00', '10:30', '11:00', '12:00', '12:30'],
+    ],
+    // The last tip-offs of each morning.
+    primeSlots: [[0, 7], [1, 6], [0, 6], [1, 5]],
+    maxMeetings: 2,
+    rematchGap: 8,
+    byeRounds: [],        // 30 sides: everyone plays every round
+    // Real minutes between periods: quarter time, half time, three-quarter
+    // time, then before each overtime.
+    breaks: [2, 15, 2, 2, 2, 2, 2, 2],
+    breakLabels: ['QT', 'HT', '3QT', 'OT', '2OT', '3OT', '4OT', '5OT'],
+    maxGameMins: 48 + 2 + 15 + 2 + 4 * (2 + 5),
+    // One point a win, so the ladder's points are wins; level goes to points
+    // difference.
+    ladder: { win: 1, draw: 0, bye: 0, sortBy: 'diff' },
+    wildcard: false,
+    // finalsSystem 'nba': see nbaMatchup(). Each conference's 7th v 8th and
+    // 9th v 10th, then the loser of 7v8 against the winner of 9v10 for the
+    // 8th seed; then 1v8, 2v7, 3v6, 4v5 in each conference, the conference
+    // semis and finals, and the NBA Finals ('GF'). One game each.
+    finalsSystem: 'nba',
+    conferences: {
+      East: ['Atlanta Hawks', 'Boston Celtics', 'Brooklyn Nets', 'Charlotte Hornets', 'Chicago Bulls',
+        'Cleveland Cavaliers', 'Detroit Pistons', 'Indiana Pacers', 'Miami Heat', 'Milwaukee Bucks',
+        'New York Knicks', 'Orlando Magic', 'Philadelphia 76ers', 'Toronto Raptors', 'Washington Wizards'],
+      West: ['Dallas Mavericks', 'Denver Nuggets', 'Golden State Warriors', 'Houston Rockets', 'LA Clippers',
+        'Los Angeles Lakers', 'Memphis Grizzlies', 'Minnesota Timberwolves', 'New Orleans Pelicans',
+        'Oklahoma City Thunder', 'Phoenix Suns', 'Portland Trail Blazers', 'Sacramento Kings',
+        'San Antonio Spurs', 'Utah Jazz'],
+    },
+    finals: [
+      { stage: 'PI', games: [['EPI2', '09:00'], ['WPI2', '10:00'], ['EPI1', '11:00'], ['WPI1', '12:00']] },
+      { stage: 'PI2', games: [['EPI3', '10:00'], ['WPI3', '12:00']] },
+      { stage: 'R1', games: [['ER4', '09:00'], ['WR4', '09:30'], ['ER3', '10:00'], ['WR3', '10:30'],
+        ['ER2', '11:00'], ['WR2', '11:30'], ['ER1', '12:00'], ['WR1', '12:30']] },
+      { stage: 'R2', games: [['ESF2', '09:30'], ['WSF2', '10:30'], ['ESF1', '11:30'], ['WSF1', '12:30']] },
+      { stage: 'CF', games: [['ECF', '10:00'], ['WCF', '12:00']] },
+      { stage: 'NF', games: [['GF', '11:00']] },
+    ],
+    grandFinalVenue: null,   // the Finals are at the better record's home court
+    offSeasonDays: 1,
+    staples: [],
+    // Neighbours and old rivals meet twice.
+    twice: [
+      ['Los Angeles Lakers', 'LA Clippers'], ['New York Knicks', 'Brooklyn Nets'],
+      ['Boston Celtics', 'Philadelphia 76ers'], ['Chicago Bulls', 'Detroit Pistons'],
+      ['Golden State Warriors', 'Sacramento Kings'], ['Dallas Mavericks', 'San Antonio Spurs'],
+      ['Houston Rockets', 'San Antonio Spurs'], ['Miami Heat', 'Orlando Magic'],
+      ['Los Angeles Lakers', 'Boston Celtics'], ['Denver Nuggets', 'Utah Jazz'],
+      ['Portland Trail Blazers', 'Oklahoma City Thunder'], ['Cleveland Cavaliers', 'Indiana Pacers'],
+    ],
+    teams: [
+      'Atlanta Hawks', 'Boston Celtics', 'Brooklyn Nets', 'Charlotte Hornets', 'Chicago Bulls',
+      'Cleveland Cavaliers', 'Dallas Mavericks', 'Denver Nuggets', 'Detroit Pistons', 'Golden State Warriors',
+      'Houston Rockets', 'Indiana Pacers', 'LA Clippers', 'Los Angeles Lakers', 'Memphis Grizzlies',
+      'Miami Heat', 'Milwaukee Bucks', 'Minnesota Timberwolves', 'New Orleans Pelicans', 'New York Knicks',
+      'Oklahoma City Thunder', 'Orlando Magic', 'Philadelphia 76ers', 'Phoenix Suns', 'Portland Trail Blazers',
+      'Sacramento Kings', 'San Antonio Spurs', 'Toronto Raptors', 'Utah Jazz', 'Washington Wizards',
     ],
   },
 };
@@ -1058,6 +1128,7 @@ const POSITIONS = {
   afl: { att: ['key forward', 'small forward', 'midfielder', 'ruckman'], def: ['key defender', 'half-back', 'tagger', 'inside midfielder'] },
   nrl: { att: ['halfback', 'five-eighth', 'fullback', 'centre'], def: ['prop', 'lock', 'back-rower', 'hooker'] },
   rugby: { att: ['fly-half', 'scrum-half', 'winger', 'fullback'], def: ['openside flanker', 'lock', 'prop', 'number eight'] },
+  nba: { att: ['point guard', 'shooting guard', 'scoring wing', 'sixth man'], def: ['centre', 'power forward', 'defensive wing', 'rim protector'] },
 };
 
 // The next season's clubs, seeds, consistency and off-season story, from the
@@ -1750,6 +1821,9 @@ const RACES = {
   afl:   [{ n: 1, key: 'mp' }, { n: 4, key: 'top4' }, { n: 6, key: 'top6' }, { n: 10, key: 'finals' }],
   nrl:   [{ n: 1, key: 'mp' }, { n: 4, key: 'top4' }, { n: 8, key: 'finals' }],
   rugby: [{ n: 1, key: 'mp' }, { n: 4, key: 'top4' }, { n: 8, key: 'finals' }],
+  // The NBA's races are run inside each conference (bar the best record):
+  // top six skip the play-in, top ten reach it.
+  nba:   [{ n: 1, key: 'mp' }, { n: 6, key: 'top6' }, { n: 10, key: 'finals' }],
 };
 function racesOf(universe) { return RACES[universe.sport] || RACES.nrl; }
 // After round r: each side's points, the most it can still finish on, and
@@ -1773,9 +1847,16 @@ function raceStatus(universe, season, r) {
     t.race = {};
     racesOf(universe).forEach(rc => {
       // The last round done: the ladder is the ladder.
-      if (over) { t.race[rc.key] = t.pos <= rc.n ? 'in' : 'out'; return; }
-      const canPass = rows.filter(o => o !== t && o.max >= t.pts).length;
-      const ahead = rows.filter(o => o !== t && o.pts > t.max).length;
+      if (over) {
+        const conf = rc.key !== 'mp' && conferenceOf(scfg, t.team);
+        const pos = conf ? rows.filter(o => conferenceOf(scfg, o.team) === conf).indexOf(t) + 1 : t.pos;
+        t.race[rc.key] = pos <= rc.n ? 'in' : 'out'; return;
+      }
+      // Conference races (the NBA): only the clubs in the same conference.
+      const conf = rc.key !== 'mp' && conferenceOf(scfg, t.team);
+      const field = conf ? rows.filter(o => conferenceOf(scfg, o.team) === conf) : rows;
+      const canPass = field.filter(o => o !== t && o.max >= t.pts).length;
+      const ahead = field.filter(o => o !== t && o.pts > t.max).length;
       t.race[rc.key] = canPass < rc.n ? 'in' : ahead >= rc.n ? 'out' : null;
     });
   });
@@ -1810,44 +1891,59 @@ function raceNews(universe, season, r) {
   const insOf = {}, outsOf = {};
   races.forEach(rc => { insOf[rc.key] = fresh(rc.key, 'in'); });
   races.slice().reverse().forEach(rc => { outsOf[rc.key] = fresh(rc.key, 'out'); });
+  const scfgR = universe.config[universe.sport];
+  const nba = scfgR.finalsSystem === 'nba';
   races.forEach(rc => {
-    const ins = insOf[rc.key];
-    const outs = outsOf[rc.key];
-    const alive = now.rows.filter(t => t.race[rc.key] === null);
-    const spots = rc.n - now.rows.filter(t => t.race[rc.key] === 'in').length;
+    // Conference races (the NBA) are told one conference at a time.
+    const groups = rc.key !== 'mp' && scfgR.conferences ? Object.keys(scfgR.conferences) : [null];
+    groups.forEach(conf => {
+    const inG = t => !conf || conferenceOf(scfgR, t) === conf;
+    const ins = insOf[rc.key].filter(inG);
+    const outs = outsOf[rc.key].filter(inG);
+    const field = now.rows.filter(t => inG(t.team));
+    const alive = field.filter(t => t.race[rc.key] === null);
+    const spots = rc.n - field.filter(t => t.race[rc.key] === 'in').length;
     if (rc.key === 'mp') {
+      const prize = nba ? 'the best record in the league' : 'the minor premiership';
       if (ins.length) add('mpClinch', left === 0 ? 125 : 118, left === 0
-        ? `${ins[0]} claim the minor premiership`
-        : `${ins[0]} clinch the minor premiership with ${left === 1 ? 'a round' : left + ' rounds'} to spare`, ins);
+        ? `${ins[0]} claim ${prize}`
+        : `${ins[0]} clinch ${prize} with ${left === 1 ? 'a round' : left + ' rounds'} to spare`, ins);
       else if (left > 0 && alive.length >= 2 && alive.length <= 3 && was && was.rows.filter(t => t.race.mp === null).length > alive.length) {
         add('mpRace', 78, alive.length === 2
-          ? `Minor premiership down to two: ${alive[0].team} and ${alive[1].team}`
-          : `Three left in the race for the minor premiership`, alive.map(t => t.team));
+          ? `${nba ? 'Best record' : 'Minor premiership'} down to two: ${alive[0].team} and ${alive[1].team}`
+          : `Three left in the race for ${nba ? 'the best record' : 'the minor premiership'}`, alive.map(t => t.team));
       }
       return;
     }
-    const what = { top4: 'a top-four finish', top6: 'a top-six spot', finals: 'a finals spot' }[rc.key];
-    const whats = { top4: 'top-four finishes', top6: 'top-six spots', finals: 'finals spots' }[rc.key];
+    const inConf = conf ? ` in the ${conf}` : '';
+    const what = nba ? { top6: `a top-six spot${inConf}`, finals: 'at least a play-in spot' }[rc.key]
+      : { top4: 'a top-four finish', top6: 'a top-six spot', finals: 'a finals spot' }[rc.key];
+    const whats = nba ? { top6: `top-six spots${inConf}`, finals: 'at least a play-in spot' }[rc.key]
+      : { top4: 'top-four finishes', top6: 'top-six spots', finals: 'finals spots' }[rc.key];
     // Norsk Rugby is straight knockout: the top four host a quarter-final.
-    const knockout = universe.config[universe.sport].finalsSystem === 'knockout8';
-    const extra = rc.key === 'top4' ? (knockout ? ' and a home quarter-final' : ' and the double chance') : rc.key === 'top6' ? ', skipping the wildcard round' : '';
+    const knockout = scfgR.finalsSystem === 'knockout8';
+    const extra = rc.key === 'top4' ? (knockout ? ' and a home quarter-final' : ' and the double chance')
+      : rc.key === 'top6' ? (nba ? ', skipping the play-in' : ', skipping the wildcard round') : '';
     const base = { top4: 90, top6: 74, finals: 96 }[rc.key];
     if (ins.length) add(rc.key + 'In', base + Math.min(10, ins.length * 2) + (left <= 3 ? 8 : 0),
       ins.length === 1 ? `${ins[0]} lock in ${what}${extra}` : `${list(ins)} lock in ${whats}${extra}`, ins);
     // Dropping out of the finals altogether is news; out of the top four or
     // six only once it's late.
     if (outs.length && (rc.key === 'finals' ? r >= 6 : left <= 3)) {
-      const lines = { finals: outs.length === 1 ? `Season over for ${outs[0]}: no finals this year` : `No finals for ${list(outs)}`,
-        top4: `${list(outs)} can no longer finish top four`, top6: `${list(outs)} now headed for the wildcard round at best` };
+      const fin = nba ? 'playoffs' : 'finals';
+      const lines = { finals: outs.length === 1 ? `Season over for ${outs[0]}: no ${fin} this year` : `No ${fin} for ${list(outs)}`,
+        top4: `${list(outs)} can no longer finish top four`,
+        top6: `${list(outs)} now headed for the ${nba ? 'play-in' : 'wildcard round'} at best` };
       add(rc.key + 'Out', rc.key === 'finals' ? 72 : 58, lines[rc.key], outs);
     }
     // A crowded run home: more sides than spots, a few rounds out.
     if (left > 0 && left <= 4 && spots > 0 && alive.length > spots && alive.length <= spots + 4) {
-      const label = rc.key === 'finals' ? `the top ${finalsN}` : rc.key === 'top4' ? 'the top four' : 'the top six';
+      const label = (rc.key === 'finals' ? `the top ${finalsN}` : rc.key === 'top4' ? 'the top four' : 'the top six') + inConf;
       add(rc.key + 'Race', (rc.key === 'finals' ? 70 : 64) + (5 - left) * 4,
         `${alive.length} clubs, ${spots} spot${spots === 1 ? '' : 's'}: the race for ${label} with ${left === 1 ? 'one round' : left + ' rounds'} to go`,
         alive.map(t => t.team));
     }
+    });
   });
   return out.sort((a, b) => b.weight - a.weight);
 }
@@ -1857,6 +1953,16 @@ function raceNews(universe, season, r) {
 function finalSlots(scfg, id) {
   const ord = n => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
   const W = f => 'Winner ' + f, L = f => 'Loser ' + f;
+  if (scfg.finalsSystem === 'nba') {
+    if (id === 'GF') return ['East champion', 'West champion'];
+    const c = id[0] === 'E' ? 'East' : 'West', k = id.slice(1);
+    const at = n => c + ' ' + ord(n);
+    return { PI1: [at(7), at(8)], PI2: [at(9), at(10)],
+      PI3: ['Loser of 7 v 8', 'Winner of 9 v 10'], R1: [at(1), c + ' 8 seed (play-in)'], R2: [at(2), c + ' 7 seed (play-in)'],
+      R3: [at(3), at(6)], R4: [at(4), at(5)],
+      SF1: ['Winner of 1 v 8', 'Winner of 4 v 5'], SF2: ['Winner of 2 v 7', 'Winner of 3 v 6'],
+      CF: [c + ' semi winner', c + ' semi winner'] }[k] || ['TBD', 'TBD'];
+  }
   if (scfg.finalsSystem === 'knockout8') {
     return { QF1: [ord(1), ord(8)], QF2: [ord(2), ord(7)], QF3: [ord(3), ord(6)], QF4: [ord(4), ord(5)],
       SF1: [W('QF1'), W('QF4')], SF2: [W('QF2'), W('QF3')], GF: [W('SF1'), W('SF2')], '3RD': [L('SF1'), L('SF2')] }[id] || ['TBD', 'TBD'];
@@ -1931,9 +2037,46 @@ function knockoutMatchup(id, ladder, results) {
     default: return null;
   }
 }
+// The NBA's playoffs (finalsSystem 'nba'), one game a round. Seeds are each
+// conference's own ladder; the better record is at home.
+//   xPI1: 7th v 8th, the winner is the 7 seed.   xPI2: 9th v 10th.
+//   xPI3: loser of xPI1 v winner of xPI2, the winner is the 8 seed.
+//   xR1: 1v8   xR2: 2v7   xR3: 3v6   xR4: 4v5
+//   xSF1: W-xR1 v W-xR4   xSF2: W-xR2 v W-xR3   xCF: the two semi winners
+//   GF: the NBA Finals, East champion v West champion.
+function nbaMatchup(id, ladder, results, scfg) {
+  const winner = f => results[f] && results[f].winner;
+  const loser = f => results[f] && results[f].loser;
+  const seeded = (a, b) => (a && b ? (ladder.indexOf(a) < ladder.indexOf(b) ? { home: a, away: b } : { home: b, away: a }) : null);
+  if (id === 'GF') return seeded(winner('ECF'), winner('WCF'));
+  const c = id[0], conf = c === 'E' ? 'East' : 'West';
+  const members = (scfg.conferences || {})[conf];
+  if (!members) return null;
+  const seed = i => ladder.filter(t => members.includes(t))[i - 1];
+  switch (id.slice(1)) {
+    case 'PI1': return seeded(seed(7), seed(8));
+    case 'PI2': return seeded(seed(9), seed(10));
+    case 'PI3': return seeded(loser(c + 'PI1'), winner(c + 'PI2'));
+    case 'R1': return seeded(seed(1), winner(c + 'PI3'));
+    case 'R2': return seeded(seed(2), winner(c + 'PI1'));
+    case 'R3': return seeded(seed(3), seed(6));
+    case 'R4': return seeded(seed(4), seed(5));
+    case 'SF1': return seeded(winner(c + 'R1'), winner(c + 'R4'));
+    case 'SF2': return seeded(winner(c + 'R2'), winner(c + 'R3'));
+    case 'CF': return seeded(winner(c + 'SF1'), winner(c + 'SF2'));
+    default: return null;
+  }
+}
+// The conference a club plays in, or null.
+function conferenceOf(scfg, team) {
+  const cs = scfg.conferences;
+  if (!cs) return null;
+  return Object.keys(cs).find(k => cs[k].includes(team)) || null;
+}
 // Who plays in a final under this league's system.
 function finalMatchupFor(scfg, id, ladder, results) {
-  return scfg.finalsSystem === 'knockout8' ? knockoutMatchup(id, ladder, results)
+  return scfg.finalsSystem === 'nba' ? nbaMatchup(id, ladder, results, scfg)
+    : scfg.finalsSystem === 'knockout8' ? knockoutMatchup(id, ladder, results)
     : finalsMatchup(id, ladder, results, scfg.wildcard);
 }
 
@@ -1979,7 +2122,8 @@ function decideFinals(universe, season, nowMs) {
         home: m.home, away: m.away, stage: stage.stage, kickoff,
         venue: id === 'GF' ? scfg.grandFinalVenue : null,
         score: res.goldenPoint && universe.sport === 'rugby'
-          ? { home: res.home, away: res.away, gp: true } : { home: res.home, away: res.away },
+          ? { home: res.home, away: res.away, gp: true }
+          : res.ot ? { home: res.home, away: res.away, ot: res.ot } : { home: res.home, away: res.away },
       };
       changed = true;
     });
@@ -2268,7 +2412,7 @@ return {
   brisbaneMidnight, slotMs, firstDay0,
   generatePairings, assignHomeAway, assignSlots, planSeason,
   realDurationMs, gameStatusAt,
-  finalsOf, setFinalTimes, raceStatus, raceNews, finalSlots, seasonKeyOf, timelineFor, finalTimeline, decideRounds, decideFinals, finalsMatchup, knockoutMatchup, finalMatchupFor, gameHalfTime,
+  finalsOf, setFinalTimes, raceStatus, raceNews, finalSlots, seasonKeyOf, timelineFor, finalTimeline, decideRounds, decideFinals, finalsMatchup, knockoutMatchup, nbaMatchup, conferenceOf, finalMatchupFor, gameHalfTime,
   predictedSeason, predictedFinals, roundEndMs, roundRecap,
   withSchedule, scheduleOf, scheduleProblem, reschedule, gamesPerRound,
   ladderAt, createUniverse, attach, advance, seasonOver, startNextSeason, currentRoundIdx, roundView,

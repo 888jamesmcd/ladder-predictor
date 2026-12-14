@@ -193,6 +193,26 @@ const SIM_CONFIG = {
     minGameTotal: 16, keepLowTotal: 0.03,
     keepNil: 0.3,              // share of nil scores left alone
   },
+  // Basketball (the NBA Universe): about 113 a side, 226 a game. No draws: a
+  // game level after four quarters goes to five-minute overtimes until
+  // someone wins (see nbaOvertime).
+  nba: {
+    // W 0.25: over a 41-game season the best side wins about 31-34 and the
+    // worst 6-9, as the real NBA's would over half a season.
+    AVG: 113, W: 0.25, HOME: 2.5,
+    TEMPO: 9, SWING: 7, IND: 4.5,
+    // Level at the end of regulation goes to overtime. 1.3 sends about one
+    // game in sixteen there, as in the real NBA.
+    DRAW_BAND: 1.3,
+    SCORE_FLOOR: 75, SCORE_CEIL: 165,
+    POSITION_SPREAD: 20,
+    overtime: {
+      again: 0.12,            // chance an overtime ends level too (double, triple...)
+      level: [10, 3],         // each side's points in an overtime that ends level: mean, sd
+      loser: [9, 3],          // the loser's points in the deciding overtime
+      margin: 4,              // sd of the deciding overtime's margin (at least 1)
+    },
+  },
   // Round headlines — see buildHeadlines(). A game only gets a headline if it
   // clears one of these bars, so an unremarkable round prints nothing at all.
   headlines: {
@@ -255,9 +275,38 @@ const SIM_CONFIG = {
       pileOn: 50,
       matchCentre: { comeback: 12, smashing: 30, upsetMargin: 7 },
     },
+    nba: {
+      upsetGap: 22,
+      comeback: 20,
+      thrashing: 30,
+      thriller: 3,       // a single possession
+      lowScore: 88,
+      narrowUpset: 5,
+      streak: 5,
+      shutout: false,
+      bigScore: 140,
+      lateHold: { drop: 14, within: 6 },
+      close: 6, lowTotal: 200, highTotal: 250, seesaw: 8, comfy: 15,
+      pileOn: 140,
+      matchCentre: { comeback: 15, smashing: 25, upsetMargin: 6 },
+    },
   },
   // Play-by-play reconstruction — see buildProgression().
   progression: {
+    // Basketball quarters — see buildNbaTimeline(). Same momentum model as
+    // the others: a tilt per quarter, and shorter bursts on top.
+    nba: {
+      quarterMins: 12, otMins: 5,
+      phasesPerQuarter: 4,
+      // 0.15 and 0.2 (0.7 of that in the Universe): the winner trails by 15+
+      // in about one game in fifteen, by 20+ in one in seventy.
+      flowSD: 0.15, phaseSD: 0.2,
+      // How a side's points break down: about a third from threes, a sixth
+      // from free throws, the rest twos (see nbaPlayList).
+      threeShare: 0.34, ftShare: 0.17,
+      minGapSecs: 6,           // no two baskets closer than this
+      otWidth: 0.06,           // share of the worm's axis each overtime takes up
+    },
     conversionRate: 0.78,                    // NRL: share of tries converted
     // NRL: weights for 0/1/2/3 penalty goals per side. Most games have none:
     // about one game in three has one at all.
@@ -374,7 +423,7 @@ function hashKey(str) {
   return h >>> 0;
 }
 function num(v, fallback) { const n = Number(v); return Number.isFinite(n) ? n : fallback; }
-function sportCfg(config, sport) { return sport === 'afl' ? config.afl : sport === 'rugby' ? config.rugby : config.nrl; }
+function sportCfg(config, sport) { return sport === 'afl' ? config.afl : sport === 'rugby' ? config.rugby : sport === 'nba' ? config.nba : config.nrl; }
 
 // ============================================================
 // SCORE ACCESS — the app's flat "R{n}G{i}" keying
@@ -1429,6 +1478,7 @@ function buildProgression(opts) {
       rng, config).steps;
   }
   if (opts.sport === 'rugby') return buildRugbyTimeline(home, away, rng, config, opts.gp).steps;
+  if (opts.sport === 'nba') return buildNbaTimeline(home, away, rng, config, opts.ot | 0).steps;
   return buildNrlTimeline(home, away, rng, config).steps;
 }
 
@@ -1587,6 +1637,149 @@ function buildRugbyTimeline(home, away, rng, config, gp) {
   return { steps, periods };
 }
 
+// Basketball: four 12-minute quarters, then five-minute overtimes for a game
+// level at the end of regulation (ot: how many). Returns { steps, periods }
+// like the others. A step is a basket ('three', 'two') or a trip to the line
+// ('ft', one or two points); steps and periods carry each side's running
+// threes, twos and free throws made.
+function nbaPlayList(points, rng, n) {
+  let ft = clamp(Math.round(points * n.ftShare + gaussian(rng, 0, 2)), 0, points);
+  let threes = clamp(Math.round((points * n.threeShare + gaussian(rng, 0, 4)) / 3), 0, Math.floor((points - ft) / 3));
+  let rest = points - ft - 3 * threes;
+  if (rest % 2) { if (ft > 0) { ft--; rest++; } else { ft++; rest--; } }
+  const plays = [];
+  for (let i = 0; i < threes; i++) plays.push({ play: 'three', points: 3 });
+  for (let i = 0; i < rest / 2; i++) plays.push({ play: 'two', points: 2 });
+  while (ft > 0) {
+    const k = ft >= 2 && rng() < 0.75 ? 2 : 1;
+    plays.push({ play: 'ft', points: k });
+    ft -= k;
+  }
+  return plays;
+}
+// Each side's points in each overtime, from the final score: every overtime
+// but the last ends level, the last is won by the margin.
+function nbaOvertimeSplit(home, away, ot, rng, config) {
+  const oc = config.nba.overtime;
+  const margin = home - away, w = margin > 0 ? 'home' : 'away', l = margin > 0 ? 'away' : 'home';
+  const loserTotal = Math.min(home, away);
+  const per = [];
+  let used = 0;
+  for (let k = 0; k < ot - 1; k++) {
+    const x = clamp(Math.round(gaussian(rng, oc.level[0], oc.level[1])), 4, 18);
+    per.push({ home: x, away: x }); used += x;
+  }
+  const y = clamp(Math.round(gaussian(rng, oc.loser[0], oc.loser[1])), 2, 16);
+  per.push({ [l]: y, [w]: y + Math.abs(margin) }); used += y;
+  // Whatever's left of the loser's total is regulation, for both sides.
+  let reg = loserTotal - used;
+  if (reg < 40) {                       // a hand-typed score that can't hold it: one short OT
+    return { reg: { home: home - Math.min(5, Math.abs(margin)) * (w === 'home'), away: away - Math.min(5, Math.abs(margin)) * (w === 'away') }, per: null };
+  }
+  return { reg: { home: reg, away: reg }, per };
+}
+function buildNbaTimeline(home, away, rng, config, ot) {
+  const n = config.progression.nba;
+  ot = home !== away && ot > 0 ? Math.min(ot, 6) : 0;
+  let reg = { home, away }, otPts = [];
+  if (ot) {
+    const sp = nbaOvertimeSplit(home, away, ot, rng, config);
+    if (sp.per) { reg = sp.reg; otPts = sp.per; } else ot = 0;
+  }
+  const qLen = n.quarterMins * 60, oLen = n.otMins * 60;
+  const qw = (1 - ot * n.otWidth) / 4;
+  const periods = [];
+  for (let q = 0; q < 4; q++) periods.push({ label: 'Q' + (q + 1), start: q * qw, end: (q + 1) * qw, len: qLen, offset: q * qLen });
+  for (let k = 0; k < ot; k++) {
+    const s = 4 * qw + k * n.otWidth;
+    periods.push({ label: k ? (k + 1) + 'OT' : 'OT', start: s, end: k === ot - 1 ? 1 : s + n.otWidth, len: oLen, offset: 4 * qLen + k * oLen });
+  }
+
+  // Momentum: a tilt for each quarter, bursts on top; plays are dealt to
+  // phases by e^(+tilt) for the home side and e^(-tilt) for the away side.
+  const PH = n.phasesPerQuarter;
+  const tilts = [];
+  for (let q = 0; q < 4; q++) {
+    const flow = gaussian(rng, 0, n.flowSD);
+    for (let ph = 0; ph < PH; ph++) tilts.push(flow + gaussian(rng, 0, n.phaseSD));
+  }
+  const weights = sign => {
+    const w = tilts.map(m => Math.exp(sign * m));
+    const sum = w.reduce((a, b) => a + b, 0);
+    return w.map(x => x / sum);
+  };
+  const events = [];
+  ['home', 'away'].forEach(team => {
+    // Each phase gets its share of the side's plays by weight (largest
+    // remainder), and the plays are shuffled before they're dealt, so the
+    // tilts alone decide who has the run of a quarter.
+    const w = weights(team === 'home' ? 1 : -1);
+    const list = nbaPlayList(reg[team], rng, n);
+    for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+    const raw = w.map(x => x * list.length), cnt = raw.map(Math.floor);
+    raw.map((x, i) => [x - cnt[i] + rng() * 0.3, i]).sort((a, b) => b[0] - a[0])
+      .slice(0, list.length - cnt.reduce((a, b) => a + b, 0)).forEach(([, i]) => cnt[i]++);
+    let at = 0;
+    cnt.forEach((c, ph) => {
+      const q = Math.floor(ph / PH), k = ph % PH;
+      for (let i = 0; i < c; i++) events.push(Object.assign({ team, period: q, clock: Math.round(qLen * (k + rng()) / PH) }, list[at++]));
+    });
+    otPts.forEach((o, k) => nbaPlayList(o[team], rng, n).forEach(p => {
+      events.push(Object.assign({ team, period: 4 + k, clock: Math.round(rng() * oLen) }, p));
+    }));
+  });
+  // Space the baskets out inside each period: push forward, then pull back
+  // from the buzzer the same way.
+  periods.forEach((pd, pi) => {
+    const pe = events.filter(e => e.period === pi).sort((a, b) => a.clock - b.clock);
+    if (!pe.length) return;
+    const gap = Math.min(n.minGapSecs, Math.floor((pd.len - 4) / (pe.length + 1)));
+    pe[0].clock = Math.max(pe[0].clock, gap);
+    for (let i = 1; i < pe.length; i++) pe[i].clock = Math.max(pe[i].clock, pe[i - 1].clock + gap);
+    pe[pe.length - 1].clock = Math.min(pe[pe.length - 1].clock, pd.len - 1);
+    for (let i = pe.length - 2; i >= 0; i--) pe[i].clock = Math.min(pe[i].clock, pe[i + 1].clock - gap);
+  });
+  events.sort((a, b) => a.period - b.period || a.clock - b.clock);
+  // An overtime game is level at the end of regulation, and the side that
+  // wins the last overtime is in front at the end of it: so the last basket
+  // of the game goes to the winner.
+  if (ot) {
+    const last = events.length - 1, w = home > away ? 'home' : 'away';
+    if (events[last].team !== w) {
+      for (let i = last - 1; i >= 0 && events[i].period === events[last].period; i--) {
+        if (events[i].team === w) { const c = events[i].clock; events[i].clock = events[last].clock; events[last].clock = c; break; }
+      }
+      events.sort((a, b) => a.period - b.period || a.clock - b.clock);
+    }
+  }
+  events.forEach(e => {
+    const pd = periods[e.period];
+    e.t = pd.start + (e.clock / pd.len) * (pd.end - pd.start);
+  });
+
+  const blank = () => ({ points: 0, threes: 0, twos: 0, ftm: 0 });
+  const c = { home: blank(), away: blank() };
+  const snap = () => ({ home: Object.assign({}, c.home), away: Object.assign({}, c.away) });
+  let pi = 0;
+  const steps = events.map(e => {
+    while (e.period > pi) { periods[pi].score = snap(); pi++; }
+    const side = c[e.team];
+    side.points += e.points;
+    if (e.play === 'three') side.threes++;
+    else if (e.play === 'two') side.twos++;
+    else side.ftm += e.points;
+    return {
+      home: c.home.points, away: c.away.points, team: e.team, play: e.play, points: e.points,
+      minute: Math.round((periods[e.period].offset + e.clock) / 60),
+      period: e.period, clock: e.clock, t: e.t,
+      homeThrees: c.home.threes, homeTwos: c.home.twos, homeFtm: c.home.ftm,
+      awayThrees: c.away.threes, awayTwos: c.away.twos, awayFtm: c.away.ftm,
+    };
+  });
+  for (; pi < periods.length; pi++) periods[pi].score = snap();
+  return { steps, periods };
+}
+
 // ============================================================
 // ONE GAME'S TIMELINE
 // ============================================================
@@ -1651,6 +1844,8 @@ function buildMatchTimeline(opts) {
   }
   // Rugby union: the score says whether golden point settled it (s.gp).
   if (opts.sport === 'rugby') return buildRugbyTimeline(home, away, rng, config, !!s.gp);
+  // Basketball: the score says how many overtimes there were (s.ot).
+  if (opts.sport === 'nba') return buildNbaTimeline(home, away, rng, config, s.ot | 0);
   if (br) {
     const h = br.home[0], a = br.away[0];
     if (h >= 0 && a >= 0 && h <= home && a <= away) {
@@ -1750,7 +1945,7 @@ function buildHeadlines(opts) {
   const config = opts.config || SIM_CONFIG;
   const { sport, teams, rounds, scores, seeds, roundIdx } = opts;
   const H = config.headlines;
-  const th = sport === 'afl' ? H.afl : sport === 'rugby' ? H.rugby : H.nrl;
+  const th = sport === 'afl' ? H.afl : sport === 'rugby' ? H.rugby : sport === 'nba' ? H.nba : H.nrl;
   const seasonKey = opts.seasonKey || '';
   const round = rounds[roundIdx] || [];
   if (!round.length) return [];
@@ -1801,7 +1996,18 @@ function buildHeadlines(opts) {
       // Comeback — rebuild the same play-by-play the card animated and look for
       // the largest deficit the winner came back from.
       tl = buildMatchTimeline({ sport, seasonKey, roundIdx, gameIdx: gi, game, config,
-        score: sport === 'rugby' && scores[scoreKey(roundIdx, gi)].gp ? Object.assign({ gp: true }, s) : s });
+        score: sport === 'rugby' && scores[scoreKey(roundIdx, gi)].gp ? Object.assign({ gp: true }, s)
+          : sport === 'nba' && scores[scoreKey(roundIdx, gi)].ot ? Object.assign({ ot: scores[scoreKey(roundIdx, gi)].ot }, s) : s });
+      // Basketball overtime: how many is in the timeline's periods.
+      const otCount = sport === 'nba' ? tl.periods.length - 4 : 0;
+      if (otCount > 0) {
+        const ots = otCount === 1 ? 'overtime' : otCount === 2 ? 'double overtime' : otCount === 3 ? 'triple overtime' : otCount + ' overtimes';
+        cands.push({ kind: 'overtime', weight: 92 + otCount * 2, text: pickVariant(rng, [
+          winner + ' beat ' + loser + ' in ' + ots + ', ' + ws + '–' + ls,
+          winner + ' outlast ' + loser + ' in ' + ots,
+          'It takes ' + ots + ', but ' + winner + ' get past ' + loser,
+        ], used, 'ot') });
+      }
       // Rugby union golden point is in the score, not the margin.
       const rugbyGolden = sport === 'rugby' && tl.periods.some(p => p.label === 'GP');
       if (rugbyGolden) {
@@ -2424,7 +2630,7 @@ function simulateGame(opts) {
   // result; in the AFL they stand, which the ladder handles.
   const isDraw = Math.abs(actualMargin) < (cfg.DRAW_BAND != null ? cfg.DRAW_BAND : common.DRAW_BAND);
 
-  let goldenPoint = false;
+  let goldenPoint = false, ot = 0;
   if (isDraw) {
     const level = sport === 'nrl'
       ? Math.min(nrlEvenScore(rawTotal / 2, cfg), cfg.SCORE_CEIL - 1)
@@ -2436,6 +2642,18 @@ function simulateGame(opts) {
       goldenPoint = true;
       if (actualMargin >= 0) { hs = level + 1; as = level; }
       else { hs = level; as = level + 1; }
+    } else if (sport === 'nba') {
+      // Overtime: five minutes at a time until someone's ahead. The better
+      // side is a little more likely to win it.
+      const oc = cfg.overtime;
+      ot = 1;
+      while (ot < 4 && rng() < oc.again) ot++;
+      let pts = level;
+      for (let k = 0; k < ot - 1; k++) pts += clamp(Math.round(gaussian(rng, oc.level[0], oc.level[1])), 4, 18);
+      const lose = pts + clamp(Math.round(gaussian(rng, oc.loser[0], oc.loser[1])), 2, 16);
+      const win = lose + Math.max(1, Math.round(Math.abs(gaussian(rng, 0, oc.margin))));
+      const homeWins = rng() < 0.5 + clamp((expHome - expAway) / 40, -0.25, 0.25);
+      if (homeWins) { hs = win; as = lose; } else { hs = lose; as = win; }
     } else if (sport === 'rugby' && rng() < cfg.goldenPoint.settle) {
       // Union golden point: the first score wins it, a try (5) or a kick (3).
       goldenPoint = true;
@@ -2505,7 +2723,9 @@ function simulateGame(opts) {
   // Last guard: 0-0 would read as "not played" everywhere downstream.
   if (hs === 0 && as === 0) { hs = sport === 'nrl' ? 6 : sport === 'rugby' ? 3 : 30; as = hs; }
 
-  return { home: hs, away: as, expHome, expAway, actualMargin, total: hs + as, goldenPoint };
+  const res = { home: hs, away: as, expHome, expAway, actualMargin, total: hs + as, goldenPoint };
+  if (ot) res.ot = ot;
+  return res;
 }
 
 // ============================================================
@@ -2538,7 +2758,8 @@ function simulateRound(opts) {
     const res = simulateGame({
       home: round[g].home, away: round[g].away, ratings, volatility, config, sport, rng,
     });
-    out[key] = sport === 'rugby' && res.goldenPoint ? { home: res.home, away: res.away, gp: true } : { home: res.home, away: res.away };
+    out[key] = sport === 'rugby' && res.goldenPoint ? { home: res.home, away: res.away, gp: true }
+      : res.ot ? { home: res.home, away: res.away, ot: res.ot } : { home: res.home, away: res.away };
   }
   return out;
 }
@@ -2570,6 +2791,6 @@ return {
   positionToRating, regressToMean,
   simulateGame, simulateRound, simulateRest,
   buildProgression, buildMatchTimeline, buildHeadlines, hashKey,
-  generateGoalsBehinds, nrlBreakdown,
+  generateGoalsBehinds, nrlBreakdown, buildNbaTimeline,
 };
 });

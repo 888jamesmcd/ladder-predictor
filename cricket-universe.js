@@ -883,7 +883,7 @@ const T2_PACE = {
 };
 const T2_TESTMODE = { om: 0.1, lunch: 1, tea: 1 };
 const paceMins = pc => T_DAY_OVERS * pc.om + pc.lunch + pc.tea;
-const T2_ROUNDS = 10, T2_ROUND_DAYS = 7;   // a two-Test series a round: Tests start on days 0 and 3
+const T2_ROUNDS = 10, T2_ROUND_DAYS = 7;   // two Tests a round: they start on days 0 and 3
 const T_CODES = ['AUS', 'ENG', 'IND', 'NZ', 'SA', 'SL', 'PAK', 'WI', 'BAN'];
 const T_GROUNDS = {
   AUS: ['Perth Stadium', 'The Gabba', 'Adelaide Oval', 'MCG', 'SCG'],
@@ -1346,7 +1346,7 @@ function planCycle(T, n, startMs) {
     final: { id: `c${n}final`, day: finalDay, venue: n % 2 ? "Lord's" : 'The Oval' },
     games: {}, nextDay: finalDay + 7, champion: null };
 }
-// WTC 2 on: ten rounds of two-Test series. Rounds 1 to 9 are a round
+// The first WTC 2 cycles (no c.series[].legs) were ten rounds of two-Test series. Rounds 1 to 9 are a round
 // robin (everyone plays everyone once, one nation sits each round out).
 // Round 10 is the decider round: the table pairs off, 1st v 2nd, 3rd v
 // 4th, 5th v 6th, 7th v 8th, the higher side at home. Then semi-finals
@@ -1390,11 +1390,47 @@ function seriesOf(n, r, i, home, away, rng) {
 }
 const toMins = hhmm => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
 function timesOf(T) { return Object.assign({ a: T2_START, b: T2_SECOND, pace: 'standard' }, T.times || {}); }
+// Ten rounds, two Tests a round (slots 0 and 1): every pair meets twice,
+// once at each end, so 16 Tests and 4 byes a nation. Each half is a round
+// robin (nine sets of four Tests, one nation sitting out), with one set
+// split in two to fill the ten rounds' twenty slots. The return Tests are
+// all in rounds 6 to 10.
+function drawLegs(rng) {
+  const half = rounds => {
+    const k = Math.floor(rng() * rounds.length);
+    const split = shuffle(rounds[k], rng);
+    const rest = rounds.filter((_, i) => i !== k);
+    const at = 2 * Math.floor(rng() * 5);
+    rest.splice(at, 0, split.slice(0, 2), split.slice(2));
+    return rest;
+  };
+  const first = roundRobin(rng);
+  const back = first.map(r => r.map(([h, a]) => [a, h]));
+  let a = half(first), b;
+  // No pair back to back across the halfway mark.
+  for (let tries = 0; tries < 50; tries++) {
+    b = half(shuffle(back, rng));
+    const last = new Set(a[a.length - 1].map(([h, x]) => pairKey(h, x)));
+    if (!b[0].some(([h, x]) => last.has(pairKey(h, x)))) break;
+  }
+  return a.concat(b);
+}
 function planCycle2(T, n, startMs) {
   const rng = rngOf(T.seed + '|cycle' + n);
+  const byPair = {};
   const series = [];
-  roundRobin(rng).forEach((pairs, r) => shuffle(pairs, rng).forEach(([h, a], i) => series.push(seriesOf(n, r, i, h, a, rng))));
-  for (let i = 0; i < 4; i++) series.push(seriesOf(n, T2_ROUNDS - 1, i, null, null, rng));
+  drawLegs(rng).forEach((slot, sl) => slot.forEach(([h, a]) => {
+    const key = pairKey(h, a);
+    let s = byPair[key];
+    if (!s) {
+      s = byPair[key] = { id: `c${n}s${series.length + 1}`, home: h, away: a, legs: true, trophy: T_TROPHY[key] || '', tests: [] };
+      series.push(s);
+    }
+    const r = Math.floor(sl / 2), k = sl % 2;
+    const grounds = T_GROUNDS[h];
+    s.tests.push({ id: `${s.id}t${s.tests.length + 1}`, day: r * T2_ROUND_DAYS + 3 * k, round: r, slot: k, home: h, away: a,
+      venue: grounds[Math.floor(rng() * grounds.length)] });
+  }));
   const tm = timesOf(T);
   const test = T.mode === 'test';
   const pace = test ? T2_TESTMODE : T2_PACE[tm.pace] || T2_PACE.standard;
@@ -1417,7 +1453,7 @@ function testDone(c, t, now) {
   return now >= endCache.get(g);
 }
 function fillDecider(c, now) {
-  if (c.fmt !== 2 || c.decided) return false;
+  if (c.fmt !== 2 || c.decided || c.series.every(s => s.home)) return false;
   const early = c.series.filter(s => s.round < T2_ROUNDS - 1);
   if (early.some(s => s.tests.some(t => !c.games[t.id]))) return false;
   if (!early.every(s => s.tests.every(t => testDone(c, t, now)))) return false;
@@ -1434,7 +1470,8 @@ function fillDecider(c, now) {
 }
 // The round under way (or next): T2_ROUNDS once only the knockouts are left.
 function roundOfNow(c, t) {
-  for (let r = 0; r < T2_ROUNDS; r++) if (c.series.some(s => s.round === r && s.tests.some(x => !testDone(c, x, t)))) return r;
+  const all = allTests(c).filter(x => x.round != null);
+  for (let r = 0; r < T2_ROUNDS; r++) if (all.some(x => x.round === r && !testDone(c, x, t))) return r;
   return T2_ROUNDS;
 }
 // Who's in a series: round 10's are on track from the table until set.
@@ -1477,9 +1514,10 @@ function setTestTimes(T, a, b, pace, now) {
 // An old one-Test-a-day cycle, ended where it stands for the new format:
 // finished Tests go into the table and the records, ones under way are
 // dropped, and WTC n+1 starts at the next first-day time.
+const isLegs = c => c.fmt === 2 && !!(c.series[0] && c.series[0].legs);
 function switchFormat(T, now) {
   const c = cycleOf(T);
-  if (c.fmt === 2) return false;
+  if (isLegs(c) || c.champion) return false;
   allTests(c).forEach(x => { if (c.games[x.id] && !testDone(c, x, now)) delete c.games[x.id]; });
   const tab = wtcTable(c, now);
   bankCycle(T, c);
@@ -1562,7 +1600,8 @@ function createTests(opts) {
 function cycleOf(T) { return T.cycles[T.cycles.length - 1]; }
 function allTests(c) {
   const out = [];
-  c.series.forEach(s => s.tests.forEach((t, k) => out.push({ id: t.id, day: t.day, venue: t.venue, home: s.home, away: s.away, series: s, k })));
+  c.series.forEach(s => s.tests.forEach((t, k) => out.push({ id: t.id, day: t.day, venue: t.venue, home: t.home || s.home, away: t.away || s.away,
+    series: s, k, round: t.round != null ? t.round : s.round, slot: t.slot })));
   (c.semis || []).forEach((sf, k) => { const g = c.games[sf.id]; out.push({ id: sf.id, day: sf.day, venue: g && g.venue ? g.venue : 'Home of the higher seed', semi: k + 1, seeds: sf.seeds, k: 0 }); });
   out.push({ id: c.final.id, day: c.final.day, venue: c.final.venue, final: true, k: 0 });
   return out;
@@ -1947,7 +1986,7 @@ function bankCycle(T, c) {
 
 
 function _tune(o) { if ('early' in o) T_EARLY = o.early; if ('set' in o) T_SET = o.set; if ('pull' in o) T_PULL = o.pull; if ('form' in o) T_FORM = o.form; if ('home' in o) T_HOME = o.home; if ('rain' in o) T_RAIN = o.rain; if ('block' in o) T_BLOCK = o.block; if ('fight' in o) T_FIGHT = o.fight; if ('surface' in o) T_SURFACE = o.surface; }
-const engine = { switchFormat, setGameTime, dayClose, dayMinsOf, roundOfNow, seriesSides, factsOf, addFacts, newRecords, cloneRec, bblFacts, testFacts, recordsBBL, recordsTests, matchStory, potmOf, sideOf, planCycle2, setTestTimes, timesOf, fillDecider, simFor, traitsOf, T2_PACE, T2_ROUNDS, testDone, _tune, testRatings, setBBLTimes, pauseBBL, resumeBBL, setTestStart, pauseTests, resumeTests, slotsOf, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
+const engine = { isLegs, drawLegs, switchFormat, setGameTime, dayClose, dayMinsOf, roundOfNow, seriesSides, factsOf, addFacts, newRecords, cloneRec, bblFacts, testFacts, recordsBBL, recordsTests, matchStory, potmOf, sideOf, planCycle2, setTestTimes, timesOf, fillDecider, simFor, traitsOf, T2_PACE, T2_ROUNDS, testDone, _tune, testRatings, setBBLTimes, pauseBBL, resumeBBL, setTestStart, pauseTests, resumeTests, slotsOf, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
   createUniverse, advance, gameAt, gameClock, replay, ladder, seasonStats, simGame, seedPlayers, planSeason,
   FINALS, OVERS, GAME_MINS, seasonOf, finalsTeams, scoreOf, allGames };
 if (typeof module === 'object' && module.exports) { module.exports = engine; return; }
@@ -2345,8 +2384,8 @@ function koLabel(c, x, html) {
   const e = t => (html ? esc(t) : t);
   if (x.final) return `${b('WTC Final')} · ${cycleName(c.n)}`;
   if (x.semi) return `${b('WTC Semi-final')} · ${x.semi === 1 ? '1st v 4th' : '2nd v 3rd'}`;
-  const rd = c.fmt === 2 ? ` · Round ${x.series.round + 1}` : '';
-  const seeds = c.fmt === 2 && x.series.round === T2_ROUNDS - 1 ? x.series.decider || seriesSides(c, x.series, now()).seeds : null;
+  const rd = c.fmt === 2 && x.round != null ? ` · Round ${x.round + 1}` : '';
+  const seeds = c.fmt === 2 && !x.series.legs && x.round === T2_ROUNDS - 1 ? x.series.decider || seriesSides(c, x.series, now()).seeds : null;
   const trophy = x.series.trophy ? ' · ' + e(x.series.trophy) : '';
   return `${b(`${ORDN[x.k] || (x.k + 1) + 'th'} Test`)}${rd}${seeds ? ` · ${ORDN[seeds[0]]} v ${ORDN[seeds[1]]}` : ''}${trophy}`;
 }
@@ -2355,9 +2394,9 @@ function testsIntroHTML() {
   return `<div class="uni-wrap cku">
     ${typeof window.uniSportTabsHTML === 'function' ? window.uniSportTabsHTML() : ''}
     <div class="cku-top"><div><div class="uni-eyebrow">Cricket Universe</div><h1 class="uni-title">Test cricket that plays itself</h1></div>${compSwitch()}</div>
-    <p class="uni-copy">The nine World Test Championship nations play ten rounds of two-Test series. Rounds 1 to 9 are a round
-      robin: everyone plays everyone once (and sits one round out). In round 10 the table pairs off, 1st v 2nd, 3rd v 4th and so on,
-      for the last say. Every Test is played ball by ball over three real days: Test days 1 and 2 from 8am and 12:20pm (Brisbane),
+    <p class="uni-copy">The nine World Test Championship nations play ten rounds, two Tests a round. Every nation meets every
+      other twice, once at home and once away (a two-Test series spread across the cycle, the return Test in the second half),
+      so each plays 16 Tests and has four byes. Every Test is played ball by ball over three real days: Test days 1 and 2 from 8am and 12:20pm (Brisbane),
       days 3 and 4 the next day, day 5 the morning after, if it gets there. Some days lose overs to rain. 12 points a win, 4 a draw,
       ranked on percentage. The top four play semi-finals (1st v 4th, 2nd v 3rd), then the WTC Final. Then a new cycle.</p>
     <div class="uni-intro-sched"><div><span>Each day</span>Two Test days: 8:00–11:40am and 12:20–4:00pm</div><div><span>Cycle</span>Ten rounds, a week each, then semis and the Final</div></div>
@@ -2396,6 +2435,7 @@ function tpickHTML() {
 }
 function onTRate(e) {
   const inp = e.target;
+  if (inp.matches && inp.matches('.cku [data-ptal], .cku-panel [data-ptal]')) { setTalent(inp.dataset.ptal, inp.dataset.k, inp.value); window.CricketUniverse.render(); return; }
   if (!inp.matches || !inp.matches('.cku [data-trate]')) return;
   const p = tpick();
   const v = Math.round(clamp(Number(inp.value) || 50, 20, 80));
@@ -2441,10 +2481,10 @@ function testsSeriesHTML(c) {
     return { s, sc, over, html: `<div class="cku-series${openS ? ' open' : ''}">
       <button class="cku-sline" data-cact="series" data-v="${s.id}">
         <span class="cku-sflags">${flag(s.home, 26)}${flag(s.away, 26)}</span>
-        <span class="cku-sname"><b>${nm(s.home)} v ${nm(s.away)}</b><small>${s.trophy ? esc(s.trophy) + ' · ' : ''}${n} Tests</small></span>
+        <span class="cku-sname"><b>${nm(s.home)} v ${nm(s.away)}</b><small>${s.trophy ? esc(s.trophy) + ' · ' : ''}${n} Tests${s.legs ? ` · rounds ${s.tests.map(x => x.round + 1).join(' and ')}` : ''}</small></span>
         <span class="cku-sstate${sc.live ? ' live' : ''}">${sc.live ? '<span class="cku-live">LIVE</span> ' : ''}${esc(state)}</span>
       </button>
-      ${openS ? `<div class="cku-games">${s.tests.map((tt, k) => testCardHTML(c, { id: tt.id, day: tt.day, venue: tt.venue, home: s.home, away: s.away, series: s, k })).join('')}</div>` : ''}
+      ${openS ? `<div class="cku-games">${allTests(c).filter(x => x.series === s).map(x => testCardHTML(c, x)).join('')}</div>` : ''}
     </div>` };
   });
   const live = rows.filter(r => r.sc.live || (r.sc.played && !r.over));
@@ -2465,7 +2505,8 @@ function testsRoundsHTML(c) {
   const t = now();
   if (V.tround == null || !V.tmanual) V.tround = roundOfNow(c, t);
   const r = V.tround;
-  const name = r < T2_ROUNDS ? `Round ${r + 1}${r === T2_ROUNDS - 1 ? ': the decider' : ''}` : 'Semi-finals and Final';
+  const legs = c.series[0] && c.series[0].legs;
+  const name = r < T2_ROUNDS ? `Round ${r + 1}${r === T2_ROUNDS - 1 && !legs ? ': the decider' : ''}` : 'Semi-finals and Final';
   const first = r < T2_ROUNDS ? cycleDay(c, r * T2_ROUND_DAYS) : cycleDay(c, c.semis[0].day);
   const pager = `<div class="cku-pager">
       <button data-cact="tround" data-v="${r - 1}" ${r <= 0 ? 'disabled' : ''} aria-label="Previous">‹</button>
@@ -2480,6 +2521,19 @@ function testsRoundsHTML(c) {
       return testCardHTML(c, Object.assign({}, x, { home, away, venue }));
     });
     return pager + `<div class="cku-games">${ko.join('')}</div>`;
+  }
+  if (c.series[0] && c.series[0].legs) {
+    const inR = allTests(c).filter(x => x.round === r);
+    const slot = k => {
+      const xs = inR.filter(x => x.slot === k);
+      if (!xs.length) return '';
+      const out = T_CODES.filter(n => !xs.some(x => x.home === n || x.away === n));
+      return `<h3 class="cku-h">${k ? 'Second' : 'First'} Test of the round · ${dy(cycleDay(c, xs[0].day))}</h3>
+        <div class="cku-games">${xs.map(x => {
+          return testCardHTML(c, x);
+        }).join('')}</div>${out.length ? `<p class="uni-muted">Bye: ${out.map(n => nation(n).name).join(', ')}.</p>` : ''}`;
+    };
+    return pager + slot(0) + slot(1);
   }
   const list = c.series.filter(s => s.round === r);
   const bye = r < T2_ROUNDS - 1 ? T_CODES.filter(x => !list.some(s => s.home === x || s.away === x)) : [];
@@ -2504,7 +2558,7 @@ function testsTableHTML(c) {
     <thead><tr><th></th><th class="l">Team</th><th>M</th><th>W</th><th>L</th><th>D</th><th>Pts</th><th>PCT</th></tr></thead>
     <tbody>${rows.map((r, k) => `<tr class="${k === 3 ? 'cut' : ''}"><td>${k + 1}</td><td class="l"><span class="cku-tn">${flag(r.team, 24)} ${nation(r.team).name}</span></td>
       <td>${r.m}</td><td>${r.w}</td><td>${r.l}</td><td>${r.d}</td><td>${r.pts}</td><td class="b">${r.m ? r.pct.toFixed(1) : '–'}</td></tr>`).join('')}</tbody>
-  </table><p class="uni-muted">Win 12, draw 4, tie 6. Ranked on the percentage of points played for.${c.fmt === 2 ? ' After round 9 the table pairs off for round 10 (1st v 2nd, 3rd v 4th and so on).' : ''} The top four play semi-finals (1st v 4th, 2nd v 3rd) at the higher seed's home from ${dy(cycleDay(c, c.semis ? c.semis[0].day : c.final.day))}; a drawn semi sends the higher seed through. The winners meet in the WTC Final at ${esc(c.final.venue)}, ${dy(cycleDay(c, c.final.day))}.</p></div>`;
+  </table><p class="uni-muted">Win 12, draw 4, tie 6. Ranked on the percentage of points played for.${c.fmt === 2 && !(c.series[0] && c.series[0].legs) ? ' After round 9 the table pairs off for round 10 (1st v 2nd, 3rd v 4th and so on).' : ''} The top four play semi-finals (1st v 4th, 2nd v 3rd) at the higher seed's home from ${dy(cycleDay(c, c.semis ? c.semis[0].day : c.final.day))}; a drawn semi sends the higher seed through. The winners meet in the WTC Final at ${esc(c.final.venue)}, ${dy(cycleDay(c, c.final.day))}.</p></div>`;
 }
 function testsStatsHTML(c) {
   const st = testStats(c, now());
@@ -2536,17 +2590,19 @@ function testsHistoryHTML() {
 }
 function testsScreenHTML() {
   const c = cycleOf(TS);
-  const subs = [['today', 'Today'], ['series', c.fmt === 2 ? 'Rounds' : 'Series'], ['table', 'Table'], ['stats', 'Stats'], ['records', 'Records'], ['history', 'History']].map(([k, l]) =>
+  const legs = c.series[0] && c.series[0].legs;
+  const subs = [['today', 'Today'], ['series', c.fmt === 2 ? 'Rounds' : 'Series'], ...(legs ? [['rivals', 'Series']] : []), ['table', 'Table'], ['stats', 'Stats'], ['records', 'Records'], ['history', 'History']].map(([k, l]) =>
     `<button class="${V.ttab === k ? 'on' : ''}" data-cact="ttab" data-v="${k}">${l}</button>`).join('');
   let body;
   if (V.ttab === 'series') body = c.fmt === 2 ? testsRoundsHTML(c) : testsSeriesHTML(c);
+  else if (V.ttab === 'rivals') body = testsSeriesHTML(c);
   else if (V.ttab === 'records') body = recordsHTML(true);
   else if (V.ttab === 'table') body = testsTableHTML(c);
   else if (V.ttab === 'stats') body = testsStatsHTML(c);
   else if (V.ttab === 'history') body = testsHistoryHTML();
   else body = testsTodayHTML(c);
   let banner = '';
-  if (c.fmt !== 2 && !c.champion) banner = `<div class="cku-banner cku-new"><div><b>New: ten rounds, and Tests over three days</b><small>${cycleName(c.n)} is in the old format (a whole Test in a day). Switch now and it ends where it stands (finished Tests go into the records), and ${cycleName(c.n + 1)} starts ${dy(testsFirstStart(now(), timesOf(TS).a))} at ${hhmm12(timesOf(TS).a)} in the new format. Or let ${cycleName(c.n)} finish and the new format starts after it.</small></div><button type="button" class="uni-ctl uni-ctl-go" data-cact="tswitch">Switch now</button></div>`;
+  if (!isLegs(c) && !c.champion) banner = `<div class="cku-banner cku-new"><div><b>New: ten rounds, two Tests a round, home and away${c.fmt === 2 ? '' : ', over three days'}</b><small>${cycleName(c.n)} is in the old format (${c.fmt === 2 ? 'two-Test series and a decider round' : 'a whole Test in a day'}). Switch now and it ends where it stands (finished Tests go into the records), and ${cycleName(c.n + 1)} starts ${dy(testsFirstStart(now(), timesOf(TS).a))} at ${hhmm12(timesOf(TS).a)} in the new format. Or let ${cycleName(c.n)} finish and the new format starts after it.</small></div><button type="button" class="uni-ctl uni-ctl-go" data-cact="tswitch">Switch now</button></div>`;
   if (c.champion && c.champion !== 'none') {
     const h = TS.history[TS.history.length - 1];
     banner = `<div class="cku-banner">${c.champion !== 'joint' ? flag(c.champion, 30) : ''}<div><b>${c.champion !== 'joint' ? nation(c.champion).name + ' are World Test Champions' : 'Joint World Test Champions: ' + h.joint.map(x => nation(x).name).join(' & ')}</b><small>${cycleName(c.n + 1)} starts ${dy(cycleDay(c, c.nextDay))}</small></div></div>`;
@@ -2691,6 +2747,47 @@ function followAdd() {
   X.follow = f;
   saveAny();
 }
+// Player talent: batting and bowling, 50 an average Test or BBL player.
+// A change counts from the next game to start (ones under way are already
+// played out) and moves where the player drifts back to between seasons.
+function talentInput(p, pl, k) {
+  return `<input class="cku-tin" type="number" inputmode="numeric" min="15" max="95" step="1" value="${pl[k]}" data-ptal="${esc(p)}" data-k="${k}" aria-label="${esc(p)} ${k === 'bat' ? 'batting' : 'bowling'}">`;
+}
+function talentHTML(tests) {
+  const X = tests ? TS : U;
+  const codes = tests ? T_CODES : D().BBL_CODES;
+  const tl = tests ? flag : tile, tn = tests ? c => nation(c).name : c => team(c).short;
+  if (!codes.includes(V.tteam)) V.tteam = codes[0];
+  const squad = (tests ? D().TEST_SQUADS : D().BBL_SQUADS)[V.tteam] || [];
+  const names = squad.filter(p => X.players[p]).concat(Object.keys(X.players).filter(p => X.players[p].team === V.tteam && !squad.includes(p)));
+  const edited = names.filter(p => X.players[p].orig);
+  return `<div class="cku-times cku-follow">
+    <div class="uni-eyebrow">Player talent</div>
+    <div class="cku-chips">${codes.map(c => `<button class="cku-chip${c === V.tteam ? ' on' : ''}" data-cact="talent-team" data-v="${c}">${tl(c, 20)} ${tn(c)}</button>`).join('')}</div>
+    <div class="cku-table"><table><thead><tr><th class="l">Player</th><th>Bat</th><th>Bowl</th><th class="l">Style</th></tr></thead><tbody>${names.map((p, i) => {
+      const pl = X.players[p];
+      return `<tr${i === 11 ? ' class="cut"' : ''}><td class="l"><button class="cku-pl" data-cact="player" data-v="${esc(p)}">${esc(p)}</button>${pl.orig ? ' <span class="cku-star" title="Changed">●</span>' : ''}</td>
+        <td>${talentInput(p, pl, 'bat')}</td><td>${talentInput(p, pl, 'bowl')}</td><td class="l cku-small">${esc(traitsOf(p, tests ? 'test' : 't20').tag || '')}</td></tr>`;
+    }).join('')}</tbody></table></div>
+    <p class="uni-muted">50 is an average ${tests ? 'Test' : 'BBL'} player; the best are in the high 80s. The first eleven listed play. Changes count from the next game to start, and each player still has good and bad years around his new mark.</p>
+    <div class="cku-times-row">${edited.length ? `<button type="button" class="uni-ctl" data-cact="talent-undo">Undo ${tn(V.tteam)} changes (${edited.length})</button>` : ''}<button type="button" class="uni-ctl" data-cact="talent">Done</button></div>
+  </div>`;
+}
+function setTalent(p, k, v) {
+  const X = V.comp === 'tests' ? TS : U;
+  const pl = X && X.players[p];
+  if (!pl) return;
+  v = Math.round(clamp(Number(v) || 0, 15, 95));
+  if (!pl.orig) pl.orig = { bat: pl.bat, bowl: pl.bowl, bat0: pl.bat0, bowl0: pl.bowl0 };
+  pl[k] = v; pl[k + '0'] = v;
+  if (pl.orig.bat === pl.bat && pl.orig.bowl === pl.bowl) { Object.assign(pl, pl.orig); delete pl.orig; }
+  saveAny();
+}
+function talentUndo() {
+  const X = V.comp === 'tests' ? TS : U;
+  Object.values(X.players).forEach(pl => { if (pl.team === V.tteam && pl.orig) { Object.assign(pl, pl.orig); delete pl.orig; } });
+  saveAny();
+}
 function saveAny() { if (V.comp === 'tests') saveTests(); else save(); saveKickoffs(true); }
 
 // ---------- records ----------
@@ -2778,7 +2875,7 @@ function playerHTML(p) {
     <div class="sc-head">
       <div class="sc-bar"><button class="sc-icon" data-cact="${V.back ? 'pback' : 'close'}" aria-label="${V.back ? 'Back' : 'Close'}">${V.back ? '‹' : '✕'}</button><span class="sc-label">${tests ? 'Tests' : 'BBL'} · ${esc(tn(pl.team))}</span><span class="sc-icon"></span></div>
       <div class="cku-phead">${tl(pl.team, 40)}<div><h2>${esc(p)}</h2><div class="cku-chips">${chips.map(x => `<span class="cku-chip on">${esc(x)}</span>`).join('')}</div></div></div>
-      <div class="cku-rate"><span>Bat <b>${pl.bat}</b></span>${pl.bowl >= 40 ? `<span>Bowl <b>${pl.bowl}</b></span>` : ''}<button class="uni-ctl${fol ? ' uni-ctl-on' : ''}" data-cact="follow-player" data-v="${esc(p)}">${fol ? '★ Following' : '☆ Follow'}</button></div>
+      <div class="cku-rate"><label>Bat ${talentInput(p, pl, 'bat')}</label><label>Bowl ${talentInput(p, pl, 'bowl')}</label>${pl.orig ? `<small>was ${pl.orig.bat} / ${pl.orig.bowl}</small>` : ''}<button class="uni-ctl${fol ? ' uni-ctl-on' : ''}" data-cact="follow-player" data-v="${esc(p)}">${fol ? '★ Following' : '☆ Follow'}</button></div>
     </div>
     <div class="sc-body">
       ${now1 ? `<h3 class="cku-h">${tests ? cycleName(cycleOf(TS).n) : label(seasonOf(U).n)} so far</h3><p class="cku-small">${esc(now1)}</p>` : ''}
@@ -2834,9 +2931,11 @@ function controlsHTML(tests) {
       <button type="button" class="uni-ctl${X.pause ? ' uni-ctl-go' : ''}" data-cact="${X.pause ? 'resume' : 'pause'}">${X.pause ? `Resume ${what}` : `Pause ${what}`}</button>
       ${timesBtn}
       <button type="button" class="uni-ctl${V.follow ? ' uni-ctl-on' : ''}" data-cact="follow">★ Following${(() => { const f = followOf(X), n = f.teams.length + f.players.length; return n ? ` (${n})` : ''; })()}</button>
+      <button type="button" class="uni-ctl${V.talent ? ' uni-ctl-on' : ''}" data-cact="talent">Talent</button>
       <button type="button" class="uni-ctl" data-cact="reset">Reset</button>
     </div>
     ${V.follow ? followHTML(tests) : ''}
+    ${V.talent ? talentHTML(tests) : ''}
     ${V.times && X.mode !== 'test' ? timesHTML(tests) : ''}`;
 }
 // "16:00" -> "4:00pm"
@@ -3172,6 +3271,8 @@ span.cku-chip { cursor:default; }
 .cku-phead .cku-chips { margin:0; }
 .cku-rate { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:10px; color:#9a9ab8; font-size:13px; }
 .cku-rate b { color:#fff; font-size:16px; margin-left:4px; }
+.cku-rate label { display:flex; align-items:center; gap:6px; }
+.cku-rate small { color:#7a7a98; }
 .cku-rate .uni-ctl { margin-left:auto; }
 .cku-kvs { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:8px; margin:8px 0 12px; }
 .cku-kv { background:#121933; border:1px solid #2a2a4a; border-radius:8px; padding:8px 10px; display:flex; flex-direction:column; gap:2px; }
@@ -3212,12 +3313,15 @@ function onClick(e) {
   if (!b || b.disabled) return;
   const v = b.dataset.v;
   switch (b.dataset.cact) {
-    case 'comp': V.comp = v; V.open = null; V.times = false; V.follow = false; break;
+    case 'comp': V.comp = v; V.open = null; V.times = false; V.follow = false; V.talent = false; break;
+    case 'talent': V.talent = !V.talent; V.follow = false; V.times = false; break;
+    case 'talent-team': V.tteam = v; break;
+    case 'talent-undo': talentUndo(); break;
     case 'tround': V.tround = +v; V.tmanual = true; break;
     case 'rec': V.rec = v; break;
     case 'player': V.back = V.open && V.open[0] !== '@' ? V.open : null; V.open = '@' + v; V.oInnBack = V.oInn; break;
     case 'pback': V.open = V.back; V.back = null; V.oInn = V.oInnBack; break;
-    case 'follow': V.follow = !V.follow; V.times = false; break;
+    case 'follow': V.follow = !V.follow; V.times = false; V.talent = false; break;
     case 'follow-team': toggleFollow(V.comp === 'tests' ? TS : U, 'teams', v); saveAny(); break;
     case 'follow-player': toggleFollow(V.comp === 'tests' ? TS : U, 'players', v); saveAny(); break;
     case 'follow-add': followAdd(); break;
@@ -3225,7 +3329,7 @@ function onClick(e) {
     case 'alerts': { const al = alertsApi(); if (al) { al.toggle(); return; } break; }
     case 'pause': if (V.comp === 'tests') { pauseTests(TS, now()); saveTests(); } else { pauseBBL(U, now()); save(); } break;
     case 'resume': if (V.comp === 'tests') { resumeTests(TS, now()); saveTests(); } else { resumeBBL(U, now()); save(); } break;
-    case 'times': V.times = !V.times; V.follow = false; break;
+    case 'times': V.times = !V.times; V.follow = false; V.talent = false; break;
     case 'times-save': saveTimes(); break;
     case 'reset':
       if (V.comp === 'tests') {
@@ -3319,6 +3423,53 @@ const api = {
     return parts.join(' · ');
   },
   saveKickoffs() { if (!loaded) load(); saveKickoffs(true); },
+  // For the Live tab in index.html: the BBL and the Tests, each with the games
+  // on now ({ id, home, away, tileH, tileA, clock, sH, sA }) and, when none
+  // are, the next one up. Plain text, so the tab can refill it every tick.
+  live() {
+    if (!loaded) load();
+    const out = [];
+    if (!U) out.push({ comp: 'bbl', name: 'BBL', has: false, live: [] });
+    else {
+      const t = bblClock(U, now());
+      if (advance(U, t)) save();
+      const season = seasonOf(U);
+      const live = [];
+      allGames(season).forEach(x => {
+        const g = season.games[x.id];
+        if (!g || g.slim) return;
+        const st = gameAt(g, x.ko, t);
+        if (st.phase === 'pre' || st.phase === 'done') return;
+        const second = g.batFirst === g.home ? g.away : g.home;
+        const [s1, s2] = st.inn;
+        const sc = (s, batting) => (s ? scoreTxt(s) + (batting && st.phase === 'live' ? ` (${ov(s.legal)})` : '') : 'Yet to bat');
+        const by = { [g.batFirst]: sc(s1, st.cur === 0), [second]: sc(s2, st.cur === 1) };
+        const clock = st.phase === 'break' ? 'Innings break' : st.phase === 'super' ? 'Super Over'
+          : st.cur === 0 ? `1st innings · ${team(g.batFirst).short} batting`
+          : `${team(second).short} need ${s1.runs + 1 - s2.runs} from ${OVERS * 6 - s2.legal}`;
+        live.push({ id: x.id, home: g.home, away: g.away, tileH: tile(g.home, 26), tileA: tile(g.away, 26), clock, sH: by[g.home], sA: by[g.away] });
+      });
+      out.push({ comp: 'bbl', name: 'BBL', has: true, paused: !!U.pause, live, next: live.length ? '' : nextLineBBL(t) });
+    }
+    if (!TS) out.push({ comp: 'tests', name: 'Tests', has: false, live: [] });
+    else {
+      if (advanceTests(TS, testClock(TS, now()))) saveTests();
+      const c = cycleOf(TS);
+      const live = [];
+      allTests(c).forEach(x => {
+        const i = testInfo(c, x);
+        if (!i.g || i.g.slim || i.st.phase === 'pre' || i.st.phase === 'done') return;
+        const lead = i.st.cur > 0 ? testLead(i.g, i.st) : '';   // first innings: the score says it
+        const clock = (i.st.note || `Day ${i.st.day + 1}`) + (lead ? ' · ' + lead : '');
+        live.push({ id: x.id, home: i.home, away: i.away, tileH: flag(i.home, 24), tileA: flag(i.away, 24), clock,
+          sH: testScores(i.g, i.st, i.home) || 'Yet to bat', sA: testScores(i.g, i.st, i.away) || 'Yet to bat' });
+      });
+      out.push({ comp: 'tests', name: 'Tests', has: true, paused: !!TS.pause, live, next: live.length ? '' : nextLineTests(now()) });
+    }
+    return out;
+  },
+  // A tap on the Live tab: that competition, that game's scorecard.
+  openGame(comp, id) { V.comp = comp; V.open = id; V.oInn = null; V.back = null; V.times = false; V.follow = false; V.talent = false; lastHTML = ''; },
   _debug: { get u() { return U; }, get ts() { return TS; }, set offset(v) { offset = v; }, get offset() { return offset; }, engine, V },
 };
 window.CricketUniverse = api;
