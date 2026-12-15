@@ -611,12 +611,12 @@ function wtcTable() {
   return list;
 }
 
-// The nation's flag (logos/flags). The West Indies have no national flag, so
+// The nation's flag (logos/). The West Indies have no national flag, so
 // theirs is the cricket team's own.
 function ttile(code, size) {
   const t = TEST_TEAMS[code];
   if (!t) return `<span class="ck-flag ck-flag-tbd" style="--s:${size || 30}px">?</span>`;
-  return `<span class="ck-flag" style="--s:${size || 30}px" title="${t.name}"><img src="logos/flags/${encodeURI(t.name)}.svg" alt="${t.name}"></span>`;
+  return `<span class="ck-flag" style="--s:${size || 30}px" title="${t.name}"><img src="logos/${encodeURI(t.name)}.svg" alt="${t.name}"></span>`;
 }
 // A card's two team colours, home from the left and away from the right.
 const tintOf = c => { const t = TEST_TEAMS[c] || BBL_TEAMS[c]; return t ? t.tint || t.bg : '#2a3560'; };
