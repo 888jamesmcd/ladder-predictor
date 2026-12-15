@@ -245,7 +245,7 @@ function scoreText(t) {
 // the keeper), plus
 // anyone named as the bowler in a dismissal.
 function bowlerList(inn, bowlSide, comp) {
-  const keeper = (comp === 'tests' ? TEST_KEEPERS : BBL_KEEPERS)[bowlSide];
+  const keeper = keeperOf(bowlSide, comp);
   let list = inn.bowlers ? inn.bowlers.slice() : xiOf(bowlSide, comp).filter(p => p !== keeper).slice(-5).reverse();
   inn.bat.forEach(r => { if (BOWLER_CREDIT.has(r.how) && r.bw && !list.includes(r.bw)) list.push(r.bw); });
   return list;
@@ -470,18 +470,18 @@ function render() {
 // Win 12, tie 6, draw 4; ranked by percentage of points contested won.
 // ============================================================
 const TEST_TEAMS = {
-  AUS: { name: 'Australia',    flag: '🇦🇺', bg: '#0b5a3c', fg: '#ffcd00', wtc: true },
-  BAN: { name: 'Bangladesh',   flag: '🇧🇩', bg: '#006a4e', fg: '#ffffff', wtc: true },
-  ENG: { name: 'England',      flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', bg: '#1b2a6b', fg: '#ffffff', wtc: true },
-  IND: { name: 'India',        flag: '🇮🇳', bg: '#1f5fbf', fg: '#ffffff', wtc: true },
-  NZ:  { name: 'New Zealand',  flag: '🇳🇿', bg: '#111111', fg: '#ffffff', wtc: true },
-  PAK: { name: 'Pakistan',     flag: '🇵🇰', bg: '#01411c', fg: '#ffffff', wtc: true },
-  SA:  { name: 'South Africa', flag: '🇿🇦', bg: '#007a4d', fg: '#ffb612', wtc: true },
-  SL:  { name: 'Sri Lanka',    flag: '🇱🇰', bg: '#0b3d91', fg: '#ffbe29', wtc: true },
-  WI:  { name: 'West Indies',  flag: '🌴', bg: '#7b1e3a', fg: '#ffcc00', wtc: true },
-  AFG: { name: 'Afghanistan',  flag: '🇦🇫', bg: '#0066b3', fg: '#ffffff' },
-  IRE: { name: 'Ireland',      flag: '🇮🇪', bg: '#169b62', fg: '#ffffff' },
-  ZIM: { name: 'Zimbabwe',     flag: '🇿🇼', bg: '#d40000', fg: '#ffd200' },
+  AUS: { name: 'Australia',    flag: '🇦🇺', tint: '#f0b90b', bg: '#0b5a3c', fg: '#ffcd00', wtc: true },
+  BAN: { name: 'Bangladesh',   flag: '🇧🇩', tint: '#e0344a', bg: '#006a4e', fg: '#ffffff', wtc: true },
+  ENG: { name: 'England',      flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', tint: '#3f66d8', bg: '#1b2a6b', fg: '#ffffff', wtc: true },
+  IND: { name: 'India',        flag: '🇮🇳', tint: '#f28c28', bg: '#1f5fbf', fg: '#ffffff', wtc: true },
+  NZ:  { name: 'New Zealand',  flag: '🇳🇿', tint: '#8a93a3', bg: '#111111', fg: '#ffffff', wtc: true },
+  PAK: { name: 'Pakistan',     flag: '🇵🇰', tint: '#12924c', bg: '#01411c', fg: '#ffffff', wtc: true },
+  SA:  { name: 'South Africa', flag: '🇿🇦', tint: '#00a068', bg: '#007a4d', fg: '#ffb612', wtc: true },
+  SL:  { name: 'Sri Lanka',    flag: '🇱🇰', tint: '#2f62dd', bg: '#0b3d91', fg: '#ffbe29', wtc: true },
+  WI:  { name: 'West Indies',  flag: '🌴', tint: '#b3264f', bg: '#7b1e3a', fg: '#ffcc00', wtc: true },
+  AFG: { name: 'Afghanistan',  flag: '🇦🇫', tint: '#d8392b', bg: '#0066b3', fg: '#ffffff' },
+  IRE: { name: 'Ireland',      flag: '🇮🇪', tint: '#20b574', bg: '#169b62', fg: '#ffffff' },
+  ZIM: { name: 'Zimbabwe',     flag: '🇿🇼', tint: '#e8b800', bg: '#d40000', fg: '#ffd200' },
 };
 const WTC_CODES = Object.keys(TEST_TEAMS).filter(c => TEST_TEAMS[c].wtc);
 // Over-rate points already taken off.
@@ -611,12 +611,16 @@ function wtcTable() {
   return list;
 }
 
-// Flag emoji. The West Indies have no national flag, so a palm tree.
+// The nation's flag (logos/flags). The West Indies have no national flag, so
+// theirs is the cricket team's own.
 function ttile(code, size) {
   const t = TEST_TEAMS[code];
-  if (!t) return `<span class="ck-flag" style="--s:${size || 30}px">🏏</span>`;
-  return `<span class="ck-flag" style="--s:${size || 30}px" title="${t.name}" role="img" aria-label="${t.name}">${t.flag}</span>`;
+  if (!t) return `<span class="ck-flag ck-flag-tbd" style="--s:${size || 30}px">?</span>`;
+  return `<span class="ck-flag" style="--s:${size || 30}px" title="${t.name}"><img src="logos/flags/${encodeURI(t.name)}.svg" alt="${t.name}"></span>`;
 }
+// A card's two team colours, home from the left and away from the right.
+const tintOf = c => { const t = TEST_TEAMS[c] || BBL_TEAMS[c]; return t ? t.tint || t.bg : '#2a3560'; };
+const tints = (h, a) => `--h:${tintOf(h)};--a:${tintOf(a)}`;
 const ORD = ['1st', '2nd', '3rd', '4th', '5th'];
 function fmtTestDate(d) {
   if (/\?$/.test(d)) {
@@ -688,18 +692,18 @@ function seriesCard(s) {
       const tt = cardTotals(card), sides = cardSides(card);
       const line = code => {
         const parts = sides.map((sd, k) => sd[0] === code && tt[k].started ? scoreText(tt[k]) : null).filter(Boolean);
-        return parts.length ? `${TEST_TEAMS[code].flag} ${parts.join(' & ')}` : '';
+        return parts.length ? `<span class="ck-tline">${ttile(code, 18)}${parts.join(' & ')}</span>` : '';
       };
       const res = r ? (r.res.winner ? `${TEST_TEAMS[r.res.winner].name} won ${r.res.margin}` : r.res.margin) : 'In progress ›';
-      right = `<span class="ck-tsum">${[line(s.home), line(s.away)].filter(Boolean).join(' · ')}</span><span class="ck-tres${r ? ' mine' : ''}">${esc(res)}</span>`;
+      right = `<span class="ck-tsum">${line(s.home) + line(s.away)}</span><span class="ck-tres${r ? ' mine' : ''}">${esc(res)}</span>`;
     }
     return `<div class="ck-test go" data-act="t-card" data-id="${t.id}" role="button" tabindex="0" aria-label="Open the scorecard"><div class="ck-tl">${label}</div>
       <div class="ck-tright">${right}</div></div>`;
   }).join('');
-  return `<div class="ck-series${s.custom ? ' custom' : ''}">
+  return `<div class="ck-series${s.custom ? ' custom' : ''}" style="${tints(s.home, s.away)}">
     <div class="ck-sh">
-      ${ttile(s.home)}<span class="ck-sv"><b>${H.name} v ${A.name}</b>
-      <small>${s.trophy ? esc(s.trophy) + ' · ' : ''}${s.tests.length}-Test series${s.custom ? ` · Custom${s.wtc ? ' · counts for WTC' : ''}` : ''}</small></span>${ttile(s.away)}
+      ${ttile(s.home, 48)}<span class="ck-sv"><b>${H.name} v ${A.name}</b>
+      <small>${s.trophy ? esc(s.trophy) + ' · ' : ''}${s.tests.length}-Test series${s.custom ? ` · Custom${s.wtc ? ' · counts for WTC' : ''}` : ''}</small></span>${ttile(s.away, 48)}
     </div>
     ${state ? `<div class="ck-sstate">${state}</div>` : ''}
     <div class="ck-tests">${tests}</div>
@@ -710,9 +714,9 @@ function seriesCard(s) {
 function renderWTCTable(full) {
   const tab = wtcTable();
   const rows = tab.map((r, i) => `
-    <div class="ck-wrow${i === 1 ? ' cut' : ''}">
+    <div class="ck-wrow${i === 1 ? ' cut' : ''}" style="--t:${tintOf(r.code)};--w:${Math.max(0, Math.min(100, r.pct)).toFixed(1)}%">
       <span>${i + 1}</span>
-      <span class="ck-lteam">${ttile(r.code, 24)}<span>${TEST_TEAMS[r.code].name}</span></span>
+      <span class="ck-lteam">${ttile(r.code, 28)}<span>${TEST_TEAMS[r.code].name}</span></span>
       <span>${r.p}</span><span>${r.w}</span><span>${r.l}</span><span>${r.d}</span>
       ${full ? `<span>${r.t}</span><span>${r.ded || ''}</span><span>${r.pts}</span>` : ''}
       <span class="ck-pts">${r.pct.toFixed(2)}</span>
@@ -743,12 +747,12 @@ function renderWTCFinal() {
   const side = code => {
     const parts = card ? sides.map((sd, k) => sd[0] === code && tt[k].started ? scoreText(tt[k]) : null).filter(Boolean) : [];
     const won = res && res.winner === code, lost = res && res.winner && res.winner !== code;
-    return `<div class="mc-team${won ? ' won' : ''}${lost ? ' lost' : ''}">${ttile(code, 28)}<span class="mc-name">${TEST_TEAMS[code].name}</span>${parts.length ? `<span class="mc-score">${parts.join(' & ')}</span>` : ''}</div>`;
+    return `<div class="ck-mteam${won ? ' won' : ''}${lost ? ' lost' : ''}">${ttile(code, 44)}<span class="ck-mname">${TEST_TEAMS[code].name}</span>${parts.length ? `<span class="ck-mscore">${parts.join(' & ')}</span>` : ''}</div>`;
   };
   return `<div class="ck-grid">
     <div>
       ${champ}
-      <div class="ck-card ck-final go" data-act="t-card" data-id="final" role="button" tabindex="0" aria-label="Open the scorecard">
+      <div class="ck-card ck-final go" style="${tints(a, b)}" data-act="t-card" data-id="final" role="button" tabindex="0" aria-label="Open the scorecard">
         <div class="ck-meta"><b>WTC Final</b> · ${WTC_FINAL.venue} · ${WTC_FINAL.when}</div>
         ${side(a)}${side(b)}
         <div class="ck-foot"><span class="ck-status${res ? '' : ' todo'}">${res ? esc(res.winner ? `${TEST_TEAMS[res.winner].name} won ${res.margin}` : res.margin) : ''}</span>
@@ -886,14 +890,14 @@ function matchCard(fx, match, home, away, kind, label) {
   const card = ready && match && match.card && match.card.teams.join() === [home, away].join() ? match.card : null;
   const tots = card ? cardTotals(card) : null;
   const side = (code) => {
-    if (!code) return `<div class="mc-team tbd">${tile(null, 28)}<span class="mc-name">TBC</span></div>`;
+    if (!code) return `<div class="ck-mteam tbd">${tile(null, 40)}<span class="ck-mname">TBC</span></div>`;
     const won = o && o.winner === code;
     const lost = o && o.winner && o.winner !== code;
     const k = card ? cardSides(card).findIndex(s => s[0] === code) : -1;
     const sc = k >= 0 && tots[k].started ? tots[k] : null;
-    return `<div class="mc-team${won ? ' won' : ''}${lost ? ' lost' : ''}">
-      ${tile(code, 28)}<span class="mc-name">${BBL_TEAMS[code].name}</span>
-      ${sc ? `<span class="mc-score">${scoreText(sc)}<small>(${ballsToOvers(sc.balls)})</small></span>` : ''}
+    return `<div class="ck-mteam${won ? ' won' : ''}${lost ? ' lost' : ''}">
+      ${tile(code, 40)}<span class="ck-mname">${BBL_TEAMS[code].name}</span>
+      ${sc ? `<span class="ck-mscore">${scoreText(sc)}<small>(${ballsToOvers(sc.balls)})</small></span>` : ''}
     </div>`;
   };
   let status = '';
@@ -904,7 +908,7 @@ function matchCard(fx, match, home, away, kind, label) {
     ? `<b>${label}</b> · ${fmtDay(fx)}`
     : `<b>Match ${fx.n}</b> · ${fmtDay(fx)} · ${fmtTime(fx)} · ${esc(fx.venue)}`;
   const open = ready ? ` data-act="card" data-kind="${kind}" data-id="${fx.id}" role="button" tabindex="0" aria-label="Open the scorecard"` : '';
-  return `<div class="ck-card${ready ? ' go' : ''}"${open}>
+  return `<div class="ck-card${ready ? ' go' : ''}" style="${tints(home, away)}"${open}>
     <div class="ck-meta">${meta}</div>
     ${side(home)}${side(away)}
     <div class="ck-foot">
@@ -957,40 +961,211 @@ function renderFinals() {
 function renderSquads(comp) {
   const tests = comp === 'tests';
   const codes = tests ? Object.keys(TEST_TEAMS) : BBL_CODES;
-  const code = tests ? (S.view.tsquad || 'AUS') : S.view.squad;
+  const code = squadCode(comp);
   const xi = xiOf(code, comp);
   const bench = squadOf(code, comp).filter(p => !xi.includes(p));
   const os = tests ? 0 : xi.filter(p => BBL_OVERSEAS.has(p)).length;
-  const caps = tests ? TEST_CAPTAINS : BBL_CAPTAINS, keeps = tests ? TEST_KEEPERS : BBL_KEEPERS;
-  const tag = p => `${p === caps[code] ? ' <em>c</em>' : ''}${p === keeps[code] ? ' <em>wk</em>' : ''}${!tests && BBL_OVERSEAS.has(p) ? ' <em class="os">OS</em>' : ''}`;
+  const cap = (tests ? TEST_CAPTAINS : BBL_CAPTAINS)[code], keeper = keeperOf(code, comp);
+  const added = (sheetsOf(comp)[code] || {}).added || [];
+  const bowls = xi.filter(p => p !== keeper).slice(-5);
   const d = `data-comp="${comp}"`;
-  const clubBtns = codes.map(c => `<button data-act="squad" ${d} data-v="${c}" class="${c === code ? 'on' : ''}" title="${teamName(comp, c)}">${teamTile(comp, c, 30)}</button>`).join('');
+  const clubBtns = codes.map(c => `<button data-act="squad" ${d} data-v="${c}" class="${c === code ? 'on' : ''}" aria-pressed="${c === code}" title="${teamName(comp, c)}">${teamTile(comp, c, 30)}</button>`).join('');
+  const row = p => ({ p, name: esc(p), tags: `${p === cap ? '<em>C</em>' : ''}${p === keeper ? '<em>WK</em>' : ''}${!tests && BBL_OVERSEAS.has(p) ? '<em class="os">OS</em>' : ''}`, bowls: bowls.includes(p),
+    end: added.includes(p) ? `<button class="cksq-x" data-act="drop-player" ${d} data-v="${esc(p)}" aria-label="Remove ${esc(p)}">✕</button>` : '' });
   return `
     <div class="ck-clubs">${clubBtns}</div>
-    <div class="ck-sheet">
-      <div class="ck-sheet-h">${teamTile(comp, code, 40)}<div><b>${teamName(comp, code)}</b><small>Starting XI in batting order. New scorecards start from this. The last five bowl unless you change them.${tests && !TEST_SQUAD_CHECKED.has(code) ? ' This squad is a best guess, so check it.' : ''}</small></div></div>
-      <div class="ck-xi">
-        <div class="ck-xi-h">XI · ${xi.length}/11${os > 3 ? ` · <span class="warn">${os} overseas (max 3)</span>` : ''}</div>
-        ${xi.map((p, i) => `<div class="ck-xrow"><span class="n">${i + 1}</span><span class="p">${esc(p)}${tag(p)}</span>
-          <button data-act="xi-up" ${d} data-v="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">▲</button>
-          <button data-act="xi-down" ${d} data-v="${i}" ${i === xi.length - 1 ? 'disabled' : ''} aria-label="Move down">▼</button>
-          <button data-act="xi-out" ${d} data-v="${esc(p)}" aria-label="Drop">✕</button></div>`).join('')}
-      </div>
-      <div class="ck-xi">
-        <div class="ck-xi-h">Rest of squad</div>
-        ${bench.map(p => `<div class="ck-xrow"><span class="p">${esc(p)}${tag(p)}</span>
-          <button data-act="xi-in" ${d} data-v="${esc(p)}" ${xi.length >= 11 ? 'disabled' : ''}>Add to XI</button></div>`).join('')}
-        <div class="ck-add"><input id="ck-add-name" placeholder="Add a player"><button data-act="add-player" ${d}>Add</button></div>
-      </div>
+    <div class="ck-sheet" style="--t:${tintOf(code)}">
+      <div class="ck-sheet-h">${teamTile(comp, code, 46)}<div><b>${teamName(comp, code)}</b><small>New scorecards start from this side.${tests && !TEST_SQUAD_CHECKED.has(code) ? ' This squad is a best guess, so check it.' : ''}</small></div></div>
+      ${squadList({ own: 'predictor', comp, code, xi: xi.map(row), bench: bench.map(row), note: os > 3 ? `${os} overseas (max 3)` : xi.length < 11 ? `${xi.length} of 11` : '',
+        hint: 'Drag to set the batting order. Drop a player from the bench onto someone to take his place. The last five bowl (red dot).' })}
+      <div class="ck-add"><label>Keeper <select data-ckkeep="${comp}">${keeper ? '' : '<option value="">Pick one</option>'}${xi.map(p => `<option${p === keeper ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+        <input id="ck-add-name" placeholder="Add a player" aria-label="Add a player"><button data-act="add-player" ${d}>Add</button></div>
       <button class="ck-ghost" data-act="sheet-reset" ${d}>Back to default XI</button>
     </div>`;
 }
 
 function squadCode(comp) { return comp === 'tests' ? (S.view.tsquad || 'AUS') : S.view.squad; }
-function setXI(comp, code, xi) {
+function setXI(comp, code, xi, more) {
   const sh = sheetsOf(comp);
-  sh[code] = Object.assign({}, sh[code], { xi });
+  sh[code] = Object.assign({}, sh[code], { xi }, more);
   save(); render();
+}
+
+// ============================================================
+// THE SQUAD LIST: drag and drop (here and in the Cricket Universe)
+// ============================================================
+// squadList({ own, comp, code, xi, bench, hint, note }) draws the XI and the
+// bench; a row is { p, name (HTML), tags, bowls, ctl (a second cell), end }.
+// Dragging within the XI moves a player in the order; dragging between the XI
+// and the bench swaps the two. Every move is announced as a 'ck-squad' event
+// on document: { own, comp, code, xi, inn, out, focus }. Three ways to do it: drag
+// (the handle on a touch screen, anywhere on the row with a mouse), tap one
+// handle then another to swap them, or arrow keys on a handle.
+let picked = null;             // the player tapped first, waiting for the second
+function squadList(o) {
+  const row = (r, i, g) => `<div class="cksq-r${r.ctl ? ' cksq-r2' : ''}${picked === `${o.own}|${o.comp}|${r.p}` ? ' pick' : ''}" data-p="${esc(r.p)}" data-g="${g}">
+    <button type="button" class="cksq-h" aria-label="${esc(r.p)}: ${g === 'xi' ? `batting ${i + 1}. Arrow keys move him` : 'on the bench'}. Tap, then tap another player to swap"><svg viewBox="0 0 12 18" width="12" height="18" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></g></svg></button>
+    <span class="cksq-n">${g === 'xi' ? i + 1 : ''}</span>
+    <span class="cksq-p">${r.name}${r.tags || ''}${r.bowls ? '<i class="cksq-ball" title="Bowls"></i>' : ''}</span>
+    ${r.end || ''}${r.ctl ? `<span class="cksq-c">${r.ctl}</span>` : ''}</div>`;
+  return `<div class="cksq" data-own="${o.own}" data-comp="${o.comp}" data-code="${o.code}">
+    <p class="cksq-hint">${o.hint}</p>
+    <div class="cksq-t">Playing XI${o.note ? ` <span class="warn">${o.note}</span>` : ''}</div>
+    <div class="cksq-g" data-g="xi">${o.xi.map((r, i) => row(r, i, 'xi')).join('')}</div>
+    <div class="cksq-t">Bench</div>
+    <div class="cksq-g" data-g="bench">${o.bench.map((r, i) => row(r, i, 'bench')).join('') || '<p class="cksq-hint">Nobody on the bench.</p>'}</div>
+  </div>`;
+}
+const rowsIn = (box, g) => [...box.querySelectorAll(`.cksq-r[data-g="${g}"]`)].map(r => r.dataset.p);
+// how: 'before' or 'after' the target (a drag in the order), or 'swap'.
+function squadMove(box, p, t, how, focus) {
+  const xi = rowsIn(box, 'xi'), i = xi.indexOf(p), j = xi.indexOf(t);
+  let inn = null, out = null;
+  if (i < 0 && t != null && j < 0) return;                        // bench to bench: nothing to do
+  if (i >= 0 && j >= 0) {
+    if (i === j) return;
+    if (how === 'swap') { xi[i] = t; xi[j] = p; }
+    else { xi.splice(i, 1); xi.splice(xi.indexOf(t) + (how === 'after' ? 1 : 0), 0, p); }
+  } else if (i < 0 && xi.length < 11) { xi.splice(t == null ? xi.length : j + (how === 'after' ? 1 : 0), 0, p); inn = p; }
+  else if (t == null) return;
+  else if (i < 0) { xi[j] = p; inn = p; out = t; }
+  else { xi[i] = t; inn = t; out = p; }
+  if (xi.join('|') === rowsIn(box, 'xi').join('|')) return;
+  const { own, comp, code } = box.dataset;
+  document.dispatchEvent(new CustomEvent('ck-squad', { detail: { own, comp, code, xi, inn, out } }));
+  if (!focus) return;
+  const r = [...document.querySelectorAll(`.cksq[data-own="${own}"] .cksq-r`)].find(x => x.dataset.p === p);
+  if (r) r.querySelector('.cksq-h').focus();
+}
+let drag = null;
+// The thing that scrolls around el: a scrolling box, or the page.
+function scrollerOf(el) {
+  for (let n = el.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    if (n.scrollHeight > n.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return n;
+  }
+  return document.scrollingElement || document.documentElement;
+}
+function dragStart() {
+  const r = drag.row.getBoundingClientRect();
+  drag.on = true;
+  picked = null;
+  drag.box.querySelectorAll('.pick').forEach(x => x.classList.remove('pick'));
+  drag.dy = drag.y0 - r.top;
+  // The carried copy sits outside the list, so it needs the list's colours.
+  const g = drag.ghost = drag.row.cloneNode(true);
+  g.classList.add('cksq-ghost');
+  // Narrower than a row, so the mark on the one beneath shows.
+  g.style.cssText = `left:${r.left + 12}px;top:${r.top}px;width:${Math.max(210, r.width * 0.62)}px;font-family:${getComputedStyle(drag.row).fontFamily}`;
+  g.setAttribute('aria-hidden', 'true');
+  // Typed values and picks aren't copied with the markup.
+  const from = drag.row.querySelectorAll('input, select');
+  g.querySelectorAll('input, select').forEach((x, i) => { x.value = from[i].value; x.tabIndex = -1; });
+  document.body.appendChild(g);
+  drag.row.classList.add('lift');
+  // Rows shrink to their names while one's carried, so the side fits on a
+  // phone; the page scrolls to keep the gap under the finger.
+  drag.scroll = scrollerOf(drag.box);
+  document.body.classList.add('cksq-on');
+  drag.scroll.scrollTop += drag.row.getBoundingClientRect().top - r.top;
+  drag.dy = Math.min(drag.dy, 30);
+  const tick = () => {
+    if (!drag || !drag.on) return;
+    const top = 160, foot = 90, h = window.innerHeight;       // the page header covers the top
+    const v = drag.y < top ? drag.y - top : drag.y > h - foot ? drag.y - (h - foot) : 0;
+    if (v) { drag.scroll.scrollTop += v / 6; dragOver(); }
+    drag.raf = requestAnimationFrame(tick);
+  };
+  drag.raf = requestAnimationFrame(tick);
+}
+function dragOver() {
+  drag.ghost.style.top = drag.y - drag.dy + 'px';
+  const el = document.elementFromPoint(drag.x, drag.y);
+  const row = el && el.closest('.cksq-r'), box = el && el.closest('.cksq');
+  clearMarks();
+  drag.to = null;
+  if (box !== drag.box) return;
+  const from = drag.row.dataset.g, n = rowsIn(box, 'xi').length;
+  if (!row) {
+    const g = el.closest('.cksq-g');
+    if (from === 'bench' && n < 11 && g && g.dataset.g === 'xi') drag.to = { t: null };
+    return;
+  }
+  if (row === drag.row || (from === 'bench' && row.dataset.g === 'bench')) return;
+  const r = row.getBoundingClientRect();
+  const how = (from === 'xi' && row.dataset.g === 'xi') || (from === 'bench' && n < 11) ? (drag.y > r.top + r.height / 2 ? 'after' : 'before') : 'swap';
+  row.classList.add('to-' + how);
+  drag.to = { t: row.dataset.p, how };
+}
+function clearMarks() { drag.box.querySelectorAll('.to-before, .to-after, .to-swap').forEach(x => x.classList.remove('to-before', 'to-after', 'to-swap')); }
+function dragEnd(drop) {
+  const d = drag;
+  if (!d) return;
+  if (d.on) {
+    cancelAnimationFrame(d.raf);
+    clearMarks();
+    d.ghost.remove();
+    d.row.classList.remove('lift');
+    document.body.classList.remove('cksq-on');
+    // The click that follows a drag isn't a click on anything.
+    const stop = e => { e.stopPropagation(); e.preventDefault(); };
+    document.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener('click', stop, true), 50);
+  }
+  drag = null;
+  if (!d.on) return;
+  const p = d.row.dataset.p;
+  if (drop && d.to) squadMove(d.box, p, d.to.t, d.to.how);
+  // Full rows again: leave the player where he was dropped.
+  const row = [...document.querySelectorAll(`.cksq[data-own="${d.box.dataset.own}"] .cksq-r`)].find(x => x.dataset.p === p);
+  if (row) d.scroll.scrollTop += row.getBoundingClientRect().top - (d.y - d.dy);
+}
+function bindSquads() {
+  document.addEventListener('pointerdown', e => {
+    if (drag || e.button || !e.target.closest) return;
+    const row = e.target.closest('.cksq-r'), h = e.target.closest('.cksq-h');
+    if (!row || (!h && (e.pointerType !== 'mouse' || e.target.closest('input, select, label, .cksq-x')))) return;
+    drag = { row, box: row.closest('.cksq'), id: e.pointerId, x: e.clientX, y: e.clientY, y0: e.clientY, x0: e.clientX, on: false };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.x = e.clientX; drag.y = e.clientY;
+    if (!drag.on) { if (Math.hypot(drag.x - drag.x0, drag.y - drag.y0) < 5) return; dragStart(); }
+    e.preventDefault();
+    dragOver();
+  }, { passive: false });
+  document.addEventListener('pointerup', e => { if (drag && e.pointerId === drag.id) dragEnd(true); });
+  document.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) dragEnd(false); });
+  document.addEventListener('click', e => {
+    const h = e.target.closest && e.target.closest('.cksq-h');
+    if (!h) return;
+    const row = h.closest('.cksq-r'), box = h.closest('.cksq'), p = row.dataset.p;
+    const was = [...box.querySelectorAll('.cksq-r')].find(x => x.classList.contains('pick'));
+    box.querySelectorAll('.pick').forEach(x => x.classList.remove('pick'));
+    picked = null;
+    if (!was) { row.classList.add('pick'); picked = `${box.dataset.own}|${box.dataset.comp}|${p}`; }
+    else if (was !== row) squadMove(box, was.dataset.p, p, 'swap', true);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && drag) { dragEnd(false); return; }
+    const h = e.target.closest && e.target.closest('.cksq-h');
+    if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const box = h.closest('.cksq'), p = h.closest('.cksq-r').dataset.p, xi = rowsIn(box, 'xi');
+    const t = xi[xi.indexOf(p) + (e.key === 'ArrowUp' ? -1 : 1)];
+    if (xi.includes(p) && t) squadMove(box, p, t, 'swap', true);
+  });
+  document.addEventListener('ck-squad', e => {
+    const d = e.detail;
+    if (d.own !== 'predictor') return;
+    // Whoever comes in for the keeper takes the gloves.
+    const k = keeperOf(d.code, d.comp);
+    setXI(d.comp, d.code, d.xi, d.out && d.out === k ? { keeper: d.inn } : null);
+  });
+  document.addEventListener('change', e => {
+    if (!e.target.matches || !e.target.matches('[data-ckkeep]') || !e.target.value) return;
+    const comp = e.target.dataset.ckkeep, code = squadCode(comp);
+    setXI(comp, code, xiOf(code, comp), { keeper: e.target.value });
+  });
 }
 
 // ============================================================
@@ -1149,8 +1324,8 @@ function seeded(str) {
   return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; };
 }
 function keeperOf(side, comp) {
-  const k = (comp === 'tests' ? TEST_KEEPERS : BBL_KEEPERS)[side];
-  return k && xiOf(side, comp).includes(k) ? k : null;
+  const xi = xiOf(side, comp), pick = (sheetsOf(comp)[side] || {}).keeper, k = (comp === 'tests' ? TEST_KEEPERS : BBL_KEEPERS)[side];
+  return xi.includes(pick) ? pick : xi.includes(k) ? k : null;
 }
 function fielderFor(rnd, side, comp, not) {
   const keeper = keeperOf(side, comp);
@@ -1480,14 +1655,13 @@ function onClick(e) {
         S.bbl.matches = {}; S.bbl.finals = {}; save(); render();
       }
       break;
-    case 'xi-up': case 'xi-down': {
-      const code = squadCode(comp), xi = xiOf(code, comp).slice(), i = +v, j = act === 'xi-up' ? i - 1 : i + 1;
-      [xi[i], xi[j]] = [xi[j], xi[i]];
-      setXI(comp, code, xi);
+    case 'drop-player': {
+      const code = squadCode(comp), sheets = sheetsOf(comp), sh = sheets[code] = Object.assign({}, sheets[code]);
+      sh.added = (sh.added || []).filter(p => p !== v);
+      if (sh.xi) sh.xi = sh.xi.filter(p => p !== v);
+      save(); render();
       break;
     }
-    case 'xi-out': setXI(comp, squadCode(comp), xiOf(squadCode(comp), comp).filter(p => p !== v)); break;
-    case 'xi-in': if (xiOf(squadCode(comp), comp).length < 11) setXI(comp, squadCode(comp), xiOf(squadCode(comp), comp).concat([v])); break;
     case 'add-player': {
       const inp = document.getElementById('ck-add-name');
       const name = inp && inp.value.trim();
@@ -1537,6 +1711,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && ed) confirmClose();
 });
 
+bindSquads();
+
 function bind() {
   const el = root();
   if (!el || el.dataset.bound) return;
@@ -1577,17 +1753,25 @@ function injectStyles() {
 .ck-weeks button.done { border-color:#2f6b4f; color:#bfe8d2; }
 .ck-weeks button.on { background:var(--ck-acc); border-color:var(--ck-acc); color:#fff; }
 .ck-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:10px; }
-.ck-card { background:var(--ck-card); border:1px solid var(--ck-line); border-radius:12px; padding:10px 12px; }
+.ck-card { border:1px solid var(--ck-line); border-radius:14px; padding:12px 14px; }
+/* Each side's colour washes in from its own side. */
+.ck-card, .ck-sh { --h:#2a3560; --a:#2a3560; background:
+  linear-gradient(100deg, color-mix(in srgb, var(--h) 34%, transparent), transparent 46%),
+  linear-gradient(280deg, color-mix(in srgb, var(--a) 34%, transparent), transparent 46%), var(--ck-card,#16213E); }
 .ck-card.go, .ck-test.go { cursor:pointer; }
-.ck-card.go:hover { border-color:#4a4a6e; background:#1a2648; }
+.ck-card.go { transition:transform .15s, border-color .15s; }
+.ck-card.go:hover { border-color:#5a6296; transform:translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { .ck-card.go { transition:none; } .ck-card.go:hover { transform:none; } }
 .ck-card.go:focus-visible, .ck-test.go:focus-visible { outline:2px solid var(--ck-acc); outline-offset:2px; }
-.mc-team { display:flex; align-items:center; gap:10px; padding:5px 0; }
-.mc-name { flex:1; min-width:0; font-weight:700; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.mc-score { font-weight:800; font-size:17px; white-space:nowrap; }
-.mc-score small { font-size:11px; font-weight:400; color:var(--ck-dim); margin-left:4px; }
-.mc-team.lost { opacity:.5; }
-.mc-team.won .mc-name::after { content:' ✓'; color:var(--ck-good); }
-.mc-team.tbd .mc-name { color:var(--ck-dim); font-weight:400; }
+.ck-mteam { display:flex; align-items:center; gap:12px; padding:6px 0; }
+.ck-mteam + .ck-mteam { border-top:1px solid rgba(255,255,255,.08); }
+.ck-mname { flex:1; min-width:0; font-weight:700; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ck-mscore { font-family:'AFL Modern','DIN Next LT Pro',sans-serif; font-size:27px; line-height:1; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.ck-mscore em { font-style:normal; font-size:17px; color:#b4b8d4; margin-right:6px; }
+.ck-mscore small { font-family:'DIN Next LT Pro',sans-serif; font-size:12px; font-weight:400; color:#b4b8d4; margin-left:6px; }
+.ck-mteam.lost { opacity:.6; }
+.ck-mteam.won .ck-mname::after { content:' ✓'; color:var(--ck-good); }
+.ck-mteam.tbd .ck-mname { color:var(--ck-dim); font-weight:400; }
 .ck-tright { display:flex; flex-direction:column; align-items:flex-end; gap:2px; text-align:right; min-width:0; }
 .ck-tsum { font-size:12px; color:#dcdcf0; font-weight:700; }
 .ck-tres.mine { color:#bfe8d2; }
@@ -1617,7 +1801,10 @@ function injectStyles() {
 .ck-link { background:none; border:0; color:#a98cf0; font-weight:700; font-size:12px; cursor:pointer; padding:2px 0; }
 .ck-link:hover { color:#fff; }
 .ck-tile { width:var(--s); height:var(--s); min-width:var(--s); border-radius:8px; display:inline-flex; align-items:center; justify-content:center; font-weight:800; font-size:calc(var(--s) * .3); letter-spacing:.02em; }
-.ck-flag { width:var(--s); height:var(--s); min-width:var(--s); display:inline-flex; align-items:center; justify-content:center; font-size:calc(var(--s) * .82); line-height:1; }
+.ck-flag { width:var(--s); height:calc(var(--s) * .75); min-width:var(--s); display:inline-flex; align-items:center; justify-content:center; border-radius:calc(var(--s) * .1); overflow:hidden; box-shadow:0 0 0 1px rgba(255,255,255,.2), 0 2px 6px rgba(0,0,0,.35); }
+.ck-flag img { width:100%; height:100%; object-fit:cover; display:block; }
+.ck-flag-tbd { background:#232a44; color:var(--ck-dim,#9a9ab8); font-size:calc(var(--s) * .4); font-weight:700; }
+.ck-tline { display:inline-flex; align-items:center; gap:6px; margin-left:10px; }
 .ck-tile-tbd { background:#232a44; color:var(--ck-dim); }
 .ck-tile.ck-logo { background:none; border-radius:0; width:calc(var(--s) * 1.25); min-width:calc(var(--s) * 1.25); }
 .ck-tile.ck-logo img { width:100%; height:100%; object-fit:contain; display:block; }
@@ -1650,15 +1837,42 @@ function injectStyles() {
 .ck-xi { margin-bottom:12px; }
 .ck-xi-h { color:var(--ck-dim); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; padding-bottom:4px; border-bottom:1px solid var(--ck-line); }
 .ck-xi-h .warn { color:#ff9b8a; }
-.ck-xrow { display:flex; align-items:center; gap:6px; padding:5px 0; border-bottom:1px solid #1f2747; font-size:14px; }
-.ck-xrow .n { width:20px; color:var(--ck-dim); font-size:12px; }
-.ck-xrow .p { flex:1; min-width:0; }
-.ck-xrow em { font-style:normal; font-size:10px; font-weight:700; background:#2a2a4a; color:#cfcfe8; border-radius:4px; padding:1px 4px; margin-left:4px; }
-.ck-xrow em.os { background:#3b2a12; color:#f2c27b; }
-.ck-xrow button { background:#11182f; border:1px solid var(--ck-line); color:#cfcfe8; border-radius:6px; font-size:11px; padding:4px 8px; cursor:pointer; }
-.ck-xrow button[disabled] { opacity:.3; cursor:default; }
-.ck-add { display:flex; gap:6px; margin-top:8px; }
-.ck-add input { flex:1; }
+.ck-sheet { border-top:3px solid var(--t, var(--ck-line)); background:linear-gradient(180deg, color-mix(in srgb, var(--t, #16213E) 22%, transparent), transparent 130px), var(--ck-card); }
+.cksq-hint { color:#a9a9c6; font-size:12.5px; line-height:1.45; margin:0 0 10px; }
+.cksq-t { color:#a9a9c6; font-size:12px; font-weight:700; padding:10px 2px 6px; display:flex; gap:10px; }
+.cksq-t .warn { color:#ff9b8a; }
+.cksq-g { min-height:40px; }
+.cksq-r { display:flex; align-items:center; gap:8px; padding:6px 10px 6px 4px; margin-bottom:4px; min-height:46px; box-sizing:border-box; border-radius:10px; background:#1b2547; border:1px solid #2a3560; font-size:15px; color:#fff; position:relative; user-select:none; -webkit-user-select:none; }
+.cksq-r[data-g="bench"] { background:transparent; border-style:dashed; }
+.cksq-h { touch-action:none; -webkit-touch-callout:none; flex:none; width:36px; height:36px; display:grid; place-items:center; background:none; border:0; border-radius:8px; color:#7f89b8; cursor:grab; }
+.cksq-h:hover { color:#fff; }
+.cksq-h:focus-visible { outline:2px solid #fff; }
+.cksq-n { width:20px; flex:none; text-align:right; font-weight:800; color:#a9a9c6; font-variant-numeric:tabular-nums; }
+.cksq-r[data-g="bench"] .cksq-n { display:none; }
+.cksq-p { flex:1 1 auto; min-width:0; font-weight:600; display:flex; align-items:center; flex-wrap:wrap; gap:3px 6px; }
+.cksq-p em { font-style:normal; font-size:10px; font-weight:800; background:#33406f; color:#dfe3ff; border-radius:4px; padding:2px 5px; }
+.cksq-p em.os { background:#3b2a12; color:#f2c27b; }
+.cksq-ball { width:9px; height:9px; border-radius:50%; background:radial-gradient(circle at 35% 30%, #ff8a7a, #c62828 60%); flex:none; }
+/* A second cell (ratings) sits beside the name when there's room, under it when there isn't. */
+.cksq-r2 { flex-wrap:wrap; }
+.cksq-r2 .cksq-p { flex:1000 1 170px; }
+.cksq-c { display:flex; align-items:center; gap:10px; flex:1 1 345px; min-width:0; max-width:100%; padding:0 0 3px 8px; box-sizing:border-box; }
+.cksq-x { flex:none; background:none; border:0; color:#8f97bd; font-size:14px; width:30px; height:30px; cursor:pointer; }
+.cksq-r.lift { opacity:.3; }
+.cksq-r.pick { border:1px solid #f2c94c; background:#2c2f4c; }
+.cksq-r.to-swap { border:1px solid #f2c94c; background:#3a3650; }
+.cksq-r.to-swap::after { content:'Swap'; position:absolute; right:10px; top:50%; transform:translateY(-50%); background:#f2c94c; color:#1a1a2e; font-size:12px; font-weight:800; border-radius:6px; padding:4px 9px; }
+.cksq-r.to-before::before, .cksq-r.to-after::before { content:''; position:absolute; left:0; right:0; height:3px; border-radius:2px; background:#f2c94c; }
+.cksq-r.to-before::before { top:-4px; }
+.cksq-r.to-after::before { bottom:-4px; }
+.cksq-ghost { position:fixed; flex-wrap:nowrap; align-items:center; z-index:99999; pointer-events:none; margin:0; background:#2b3a70 !important; border:1px solid #f2c94c !important; box-shadow:0 12px 28px rgba(0,0,0,.5); }
+body.cksq-on .cksq-c { display:none; }
+.cksq-ghost .cksq-p { flex:1 1 0; }
+body.cksq-on, body.cksq-on * { cursor:grabbing !important; }
+.ck-add { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:12px 0; }
+.ck-add label { color:#a9a9c6; font-size:13px; display:flex; align-items:center; gap:6px; }
+.ck-add select { background:#0f1530; border:1px solid var(--ck-line,#2a2a4a); color:#fff; border-radius:6px; padding:6px 8px; font:inherit; font-size:14px; max-width:190px; }
+.ck-add input { flex:1; min-width:130px; }
 #cricket-inner input, .ck-modal input, .ck-modal select { background:#0f1530; border:1px solid var(--ck-line,#2a2a4a); color:#fff; border-radius:6px; padding:6px 8px; font:inherit; font-size:14px; }
 .ck-add button { background:var(--ck-acc); border:0; color:#fff; border-radius:6px; padding:6px 12px; font-weight:700; cursor:pointer; }
 
@@ -1763,13 +1977,13 @@ body.ck-modal-open { overflow:hidden; }
 .ck-filters { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
 .ck-filters select { max-width:180px; }
 .ck-series-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(380px, 1fr)); gap:10px; }
-.ck-series { background:var(--ck-card); border:1px solid var(--ck-line); border-radius:12px; padding:10px 12px; }
+.ck-series { background:var(--ck-card); border:1px solid var(--ck-line); border-radius:14px; padding:0 14px 10px; overflow:hidden; }
 .ck-series.custom { border-style:dashed; }
-.ck-sh { display:flex; align-items:center; gap:10px; }
+.ck-series .ck-sh { --h:inherit; --a:inherit; display:flex; align-items:center; gap:10px; margin:0 -14px; padding:14px; }
 .ck-sv { flex:1; min-width:0; text-align:center; }
-.ck-sv b { display:block; font-size:15px; }
-.ck-sv small { color:var(--ck-dim); font-size:11px; }
-.ck-sstate { text-align:center; font-size:12px; color:#bfe8d2; margin-top:4px; }
+.ck-sv b { display:block; font-size:17px; }
+.ck-sv small { color:#b4b8d4; font-size:12px; }
+.ck-sstate { width:max-content; max-width:100%; margin:8px auto 0; background:#173a2b; border-radius:999px; padding:3px 12px; font-size:12px; font-weight:700; color:#bfe8d2; }
 .ck-tests { margin-top:8px; }
 .ck-test { display:flex; align-items:center; gap:8px; padding:6px 0; border-top:1px solid #1f2747; }
 .ck-tl { flex:1; min-width:0; display:flex; flex-direction:column; }
@@ -1783,6 +1997,8 @@ body.ck-modal-open { overflow:hidden; }
 .ck-wh span:nth-child(n+3), .ck-wrow span:nth-child(n+3) { text-align:right; }
 .ck-wrow { padding:6px 0; border-bottom:1px solid #1f2747; }
 .ck-wrow.cut { border-bottom:2px solid var(--ck-acc); }
+/* The percentage as a bar behind the row, in the nation's colour. */
+.ck-wrow { background:linear-gradient(90deg, color-mix(in srgb, var(--t) 30%, transparent), color-mix(in srgb, var(--t) 12%, transparent)) no-repeat 0 0 / var(--w) 100%; }
 .ck-tablepage { max-width:760px; }
 .ck-tablepage .ck-ladder { position:static; }
 .ck-ded { margin-top:14px; }
@@ -1825,7 +2041,7 @@ window.Cricket = {
   reload() { load(); if (root() && root().offsetParent) render(); },
   // Shared with the Cricket Universe (cricket-universe.js).
   data: { BBL_TEAMS, BBL_CODES, BBL_SQUADS, BBL_KEEPERS, BBL_CAPTAINS, BBL_OVERSEAS, TEST_TEAMS, TEST_SQUADS, TEST_KEEPERS, TEST_CAPTAINS },
-  ui: { tile, ttile, esc, ballsToOvers, styles: injectStyles },
+  ui: { tile, ttile, tints, tintOf, esc, ballsToOvers, styles: injectStyles, squadList, dragging: () => !!(drag && drag.on) },
   // For tests.
   _debug: { get state() { return S; }, bblLadder, finalsTeams, inningsTotals, bowlingFigures, cardResult, BBL_FIXTURES },
 };

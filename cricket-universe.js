@@ -84,6 +84,31 @@ function D() { return window.Cricket.data; }
 // Ratings come from the squad sheet: the XI's batting order says who bats,
 // the last five (not the keeper) bowl, then a nudge for the known stars.
 // Bat and bowl run about 25 (a tailender, a part-timer) to 90.
+// What the men on the bench do, now that they can be picked: w a bowler, a an
+// all-rounder, b a batter (or keeper). Anyone not listed keeps the luck of
+// the draw. Set apart from the seeding so it can mend older Universes too:
+// nobody on a bench had ever played, so no game or record changes.
+const BENCH = {};
+[['w', 'Corey Rocchiccioli|Fisher|Rae|Sam Cook|Simon Harmer|Anrich Nortje|Khaled Ahmed|Shoriful Islam|Akash Deep|Prasidh Krishna|Khurram Shahzad|Hasan Ali|Naseem Shah|Anderson Phillip|Khary Pierre|Tom Straker|Callum Vidler|Billy Stanlake|Iain Carlisle|Will Prestwidge|Brendan Doggett|Austin Anlezark|Liam Hatcher|Tom Whitney|Joel Paris|Ryan Hadley'],
+  ['a', 'Nathan Smith|Foxcroft|Corbin Bosch|Axar Patel|Sonal Dinusha|Tharindu Rathnayake|Nathan McAndrew|Jerrssis Wadia|Tom Curran|Hugh Weibgen|Sam Elliott|Ben Manenti|Craig Overton|Calvin Harrison|Hayden Kerr|Joel Davies|Aidan O\'Connor|Will Salzmann'],
+  ['b', 'Josh Inglis|Henry Nicholls|Ben McKinney|Jordan Cox|Lhuan-dre Pretorius|Ackerman|Towhid Hridoy|Jaker Ali|Mahfijul Islam|Dhruv Jurel|Devdutt Padikkal|Kamran Ghulam|Sarfaraz Ahmed|Lahiru Udara|Pavan Rathnayake|Kraigg Brathwaite|Keacy Carty|Tevin Imlach|Harjas Singh|Harry Nielsen|Max Bryant|Lachlan Hearne|Bevon Jacobs|Jake Weatherald|Nick Hobson|Harry Dixon|Caleb Jewell|Campbell Kellaway|Aneurin Donald|Sam Fanning|Will Malajczuk|Riley Kingsell|Ollie Davies|Matt Gilkes'],
+].forEach(([r, names]) => names.split('|').forEach(p => (BENCH[p] = r)));
+function settleBench(players, squads, stars) {
+  Object.keys(squads).forEach(code => squads[code].slice(11).forEach(q => {
+    const p = nameIn(players, q), pl = players[p], r = BENCH[q];
+    if (!pl || !r || pl.team !== code || pl.orig) return;
+    const rng = rngOf('bench|' + q), about = (v, k) => Math.round(clamp(v + gauss(rng) * 3 + (stars[k][q] || 0), 15, 92));
+    if (r === 'w') pl.bat = pl.bat0 = about(30, 0);
+    if (r === 'a') pl.bat = pl.bat0 = about(52, 0);
+    if (r === 'b') pl.bowl = pl.bowl0 = 25;
+    else if (r === 'w' ? pl.bowl < 60 : pl.bowl < 50 || pl.bowl > 60) pl.bowl = pl.bowl0 = about(r === 'w' ? 62 : 55, 1);
+  }));
+}
+// A Universe from before benches had jobs: once only.
+function mendBench(X, squads, stars) {
+  if (X && X.players && !X.bench) { settleBench(X.players, squads, stars); X.bench = 1; }
+  return X;
+}
 function seedPlayers(seed) {
   const d = D();
   const rng = rngOf(seed + '|players');
@@ -104,6 +129,7 @@ function seedPlayers(seed) {
       players[p] = { team: code, bat, bowl, bat0: bat, bowl0: bowl, spin: SPIN.has(p) };
     });
   });
+  settleBench(players, d.BBL_SQUADS, [BAT_STAR, BOWL_STAR]);
   return players;
 }
 
@@ -243,12 +269,28 @@ const TRAITS = {
   'Riley Meredith': { strike: 0.5, econ: -0.5 },
   'Lance Morris': { strike: 0.6, econ: -0.4, tag: 'Express pace' },
 };
-// Everyone else gets a little character of his own, the same in every
-// universe (it comes from his name).
+// The personalities to choose from. A player's record holds his pick:
+// style 'none', one of these, or 'own' (his TRAITS entry above). Without a
+// pick the players with a tag above have their own and everyone else has
+// none: no hidden extras. t20: only means something in the BBL.
+const STYLES = {
+  anchor: { name: 'Anchor', kind: 'Batting', blurb: 'Bats time: scores slowly, hard to shift.', tempo: -0.35, solid: 0.55 },
+  machine: { name: 'Run machine', kind: 'Batting', blurb: 'Once he\'s in, he stays in.', solid: 1 },
+  aggressor: { name: 'Aggressor', kind: 'Batting', blurb: 'Scores quickly and takes a few risks.', tempo: 0.6, solid: 0.1 },
+  daredevil: { name: 'Daredevil', kind: 'Batting', blurb: 'All-out attack: boundaries or bust.', tempo: 1, solid: -0.4, nerves: 0.4 },
+  powerplay: { name: 'Powerplay bully', kind: 'Batting', blurb: 'At his best in the first six overs.', tempo: 0.6, pp: 1, t20: true },
+  finisher: { name: 'Finisher', kind: 'Batting', blurb: 'At his best in the last five overs.', tempo: 0.5, finish: 1, t20: true },
+  nervy: { name: 'Nervy starter', kind: 'Batting', blurb: 'Easy to get early.', nerves: 1 },
+  strike: { name: 'Strike bowler', kind: 'Bowling', blurb: 'Takes wickets, goes for a few.', strike: 1, econ: -0.3 },
+  metronome: { name: 'Metronome', kind: 'Bowling', blurb: 'Dries up the runs.', econ: 1 },
+  newball: { name: 'New-ball menace', kind: 'Bowling', blurb: 'Dangerous with the new ball.', newBall: 1, strike: 0.3 },
+  death: { name: 'Death specialist', kind: 'Bowling', blurb: 'At his best in the last five overs.', death: 1, econ: 0.3, t20: true },
+  golden: { name: 'Golden arm', kind: 'Bowling', blurb: 'A part-timer who breaks partnerships.', golden: 1 },
+  biggame: { name: 'Big-game player', kind: 'Either', blurb: 'Lifts in finals and the big series.', big: 1 },
+  allround: { name: 'All-round gun', kind: 'Either', blurb: 'Hard to shift with the bat, tight with the ball.', solid: 0.5, econ: 0.7 },
+};
+const NO_TRAITS = { tempo: 0, solid: 0, nerves: 0, strike: 0, econ: 0, big: 0, finish: 0, pp: 0, newBall: 0, death: 0, golden: 0, tag: '' };
 const traitCache = new Map();
-// A renamed player (see renamePlayer): new name -> the name he started with,
-// so his style and the squad lists still find him.
-let ALIAS = {};
 const renameIdx = new WeakMap();
 // A squad list's name as it is now in this players table.
 function nameIn(players, p) {
@@ -257,27 +299,46 @@ function nameIn(players, p) {
   if (!idx) { idx = {}; Object.keys(players).forEach(k => { if (players[k].was) idx[players[k].was] = k; }); renameIdx.set(players, idx); }
   return idx[p] || p;
 }
-function traitsOf(name, fmt) {
-  name = ALIAS[name] || name;
-  const key = name + '|' + fmt;
+// A player's own preset, if he has one (a renamed player keeps his).
+function presetOf(name, pl) { const t = TRAITS[(pl && pl.was) || name]; return t && t.tag ? t : null; }
+// What a player has now: 'own', 'none' or a STYLES id.
+function styleOf(name, pl) {
+  const own = presetOf(name, pl), s = pl && pl.style;
+  if (s === 'none' || STYLES[s]) return s;
+  return own ? 'own' : 'none';
+}
+function traitsOf(name, fmt, pl) {
+  const s = styleOf(name, pl);
+  if (s === 'none') return NO_TRAITS;
+  const who = s === 'own' ? (pl && pl.was) || name : '', key = who + '|' + s + '|' + fmt;
   if (traitCache.has(key)) return traitCache.get(key);
-  const rng = rngOf('traits|' + name);
-  const base = { tempo: clamp(gauss(rng) * 0.22, -0.5, 0.5), solid: clamp(gauss(rng) * 0.2, -0.4, 0.4), nerves: Math.max(0, gauss(rng) * 0.25),
-    strike: clamp(gauss(rng) * 0.25, -0.5, 0.5), econ: clamp(gauss(rng) * 0.25, -0.5, 0.5), big: 0, finish: 0, pp: 0, newBall: 0, death: 0, golden: 0 };
-  const known = TRAITS[name] || {};
-  const t = Object.assign(base, known, known[fmt] || {});
+  const from = s === 'own' ? TRAITS[who] : STYLES[s];
+  const t = Object.assign({}, NO_TRAITS, from, s === 'own' ? from[fmt] : { tag: from.name });
   delete t.t20; delete t.test;
-  if (!t.tag) {
-    t.tag = t.tempo > 0.4 ? 'Aggressor' : t.tempo < -0.35 ? 'Anchor' : t.solid > 0.35 ? 'Hard to shift' : t.strike > 0.4 ? 'Wicket-taker' : t.econ > 0.4 ? 'Holds an end' : '';
-    t.auto = true;
-  }
   traitCache.set(key, t);
   return t;
+}
+// The eleven who play, in batting order: the side picked in Squads
+// (sides[code] = { xi, keeper }), or the squad list's first eleven. Short a
+// player, the next on the list fills in.
+function sideXI(sides, players, code, list) {
+  const all = list.map(p => nameIn(players, p)).filter(p => players[p]);
+  const mine = sides && sides[code] && sides[code].xi;
+  const xi = [...new Set((mine || all).filter(p => players[p] && players[p].team === code))].slice(0, 11);
+  for (let i = 0; i < all.length && xi.length < 11; i++) if (!xi.includes(all[i])) xi.push(all[i]);
+  return xi;
+}
+// Who keeps: the one picked, the usual one, or the eleven's worst bowler.
+function sideKeeper(sides, players, code, usual, xi) {
+  const k = sides && sides[code] && sides[code].keeper, u = nameIn(players, usual);
+  if (k && xi.includes(k)) return k;
+  if (xi.includes(u)) return u;
+  return xi.slice().sort((a, b) => players[a].bowl - players[b].bowl)[0];
 }
 // A prize wicket: the best batters, the known stars, and the ones built to bat long.
 function bigWicket(p, pl, fmt) {
   if (!pl) return false;
-  const tr = traitsOf(p, fmt), star = (fmt === 'test' ? T_BAT_STAR : BAT_STAR)[p] || 0;
+  const tr = traitsOf(p, fmt, pl), star = (fmt === 'test' ? T_BAT_STAR : BAT_STAR)[p] || 0;
   return pl.bat >= 80 || star >= 4 || (pl.bat >= 76 && (tr.solid >= 0.5 || tr.big >= 0.5));
 }
 
@@ -407,7 +468,7 @@ function createUniverse(opts) {
   const now = opts.now;
   const u = { v: 1, seed: opts.seed || String(Math.floor(Math.random() * 1e9)), mode: opts.mode || 'normal',
     startNow: !!opts.startNow, created: now, seasons: [], players: null, history: [] };
-  u.players = seedPlayers(u.seed);
+  u.players = seedPlayers(u.seed); u.bench = 1;
   const start = u.mode === 'test' || u.startNow ? now + MIN : firstStart(now);
   u.seasons.push(planSeason(u, 1, start));
   return u;
@@ -511,7 +572,7 @@ function simInnings(rng, batXI, bowlXI, bowlKeeper, players, target, ground, big
   let s = 0, ns = 1, next = 2;
   const wk = [], bf = batXI.map(() => 0);
   const probs = (o, aggro) => {
-    const b = batXI[s], w = plan[o], bt = traitsOf(b, 't20'), wt = traitsOf(w, 't20');
+    const b = batXI[s], w = plan[o], bt = traitsOf(b, 't20', players[b]), wt = traitsOf(w, 't20', players[w]);
     return ballProbs(t20Rating(players[b], bt, 'bat', o, big), t20Rating(players[w], wt, 'bowl', o, big), o, aggro + 0.4 * bt.tempo, ground, bt, wt, bf[s]);
   };
   for (let o = 0; o < OVERS && wkts < 10; o++) {
@@ -568,10 +629,6 @@ function superOver(rng, batXI, bowlXI, keeper, players, target) {
   return runs;
 }
 
-function xiFor(code, players) {
-  return D().BBL_SQUADS[code].slice(0, 11).map(p => nameIn(players, p)).filter(p => players[p]);
-}
-
 // A whole game, decided the moment it starts.
 function simGame(u, season, id, home, away) {
   const rng = rngOf(`${u.seed}|${season.n}|${id}`);
@@ -580,19 +637,20 @@ function simGame(u, season, id, home, away) {
   const batFirst = rng() < 0.62 ? (rng() < 0.5 ? tossWin : (tossWin === home ? away : home)) : tossWin;
   const bowlFirst = batFirst === home ? away : home;
   const ground = GROUND[home] || 1;
-  const K = D().BBL_KEEPERS;
-  const xiA = xiFor(batFirst, P), xiB = xiFor(bowlFirst, P);
+  const d = D(), xiFor = c => sideXI(u.sides, P, c, d.BBL_SQUADS[c]);
+  const xiA = xiFor(batFirst), xiB = xiFor(bowlFirst);
+  const keepA = sideKeeper(u.sides, P, batFirst, d.BBL_KEEPERS[batFirst], xiA), keepB = sideKeeper(u.sides, P, bowlFirst, d.BBL_KEEPERS[bowlFirst], xiB);
   const big = FINALS.some(f => f.id === id);
-  const i1 = simInnings(rng, xiA, xiB, nameIn(P, K[bowlFirst]), P, null, ground, big);
+  const i1 = simInnings(rng, xiA, xiB, keepB, P, null, ground, big);
   const r1 = replay(i1).runs;
-  const i2 = simInnings(rng, xiB, xiA, nameIn(P, K[batFirst]), P, r1 + 1, ground, big);
+  const i2 = simInnings(rng, xiB, xiA, keepA, P, r1 + 1, ground, big);
   const g = { id, home, away, toss: tossWin, batFirst, inn: [i1, i2] };
   const r2 = replay(i2).runs;
   if (r1 === r2) {
     // Super Overs until someone wins one.
     for (let k = 0; k < 5; k++) {
-      const a = superOver(rng, xiB, xiA, nameIn(P, K[batFirst]), P, null);
-      const b = superOver(rng, xiA, xiB, nameIn(P, K[bowlFirst]), P, a + 1);
+      const a = superOver(rng, xiB, xiA, keepA, P, null);
+      const b = superOver(rng, xiA, xiB, keepB, P, a + 1);
       if (a !== b || k === 4) { g.so = [a, b]; g.soWinner = b > a ? batFirst : bowlFirst; break; }
     }
   }
@@ -974,6 +1032,7 @@ function seedTestPlayers(seed, ratings) {
       players[p] = { team: code, bat, bowl, bat0: bat, bowl0: bowl, spin: T_SPIN.has(p) };
     });
   });
+  settleBench(players, d.TEST_SQUADS, [T_BAT_STAR, T_BOWL_STAR]);
   return players;
 }
 
@@ -1054,13 +1113,14 @@ function simTest(players, seed, home, away, opts) {
   const toss = rng() < 0.5 ? home : away;
   const batFirst = rng() < 0.75 ? toss : (toss === home ? away : home);
   const other = c => (c === home ? away : home);
-  const xi = c => d.TEST_SQUADS[c].slice(0, 11).map(p => nameIn(players, p)).filter(p => players[p]);
+  const sides = opts && opts.sides, elevens = {};
+  const xi = c => elevens[c] || (elevens[c] = sideXI(sides, players, c, d.TEST_SQUADS[c]));
   const mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
   const strength = c => { const x = xi(c); return mean(x.slice(0, 7).map(p => players[p].bat)) + mean(x.map(p => players[p].bowl).sort((a, b) => b - a).slice(0, 5)); };
   const pull = (strength(home) - strength(away)) * T_PULL / 4;
   const adj = { [home]: { bat: -pull + gauss(rng) * T_FORM, bowl: -pull + gauss(rng) * T_FORM }, [away]: { bat: pull + gauss(rng) * T_FORM, bowl: pull + gauss(rng) * T_FORM } };
   const big = !!(opts && opts.big);
-  const rating = (p, k, c) => players[p][k] + adj[c][k] + (c === home && !neutral ? T_HOME : 0) + (big ? 3 * traitsOf(p, 'test').big : 0);
+  const rating = (p, k, c) => players[p][k] + adj[c][k] + (c === home && !neutral ? T_HOME : 0) + (big ? 3 * traitsOf(p, 'test', players[p]).big : 0);
   let slot = 0;
   const inns = [];
   const totals = [];
@@ -1068,7 +1128,7 @@ function simTest(players, seed, home, away, opts) {
 
   function innings(k, bat, target) {
     const bowl = other(bat);
-    const batXI = xi(bat), bowlXI = xi(bowl), keeper = nameIn(players, d.TEST_KEEPERS[bowl]);
+    const batXI = xi(bat).slice(), bowlXI = xi(bowl), keeper = sideKeeper(sides, players, bowl, d.TEST_KEEPERS[bowl], bowlXI);
     const bowlers = bowlXI.filter(p => p !== keeper).sort((a, b) => players[b].bowl - players[a].bowl).slice(0, 6);
     const start = slot;
     let balls = '', runs = 0, wkts = 0, legal = 0, s = 0, ns = 1, next = 2;
@@ -1117,7 +1177,7 @@ function simTest(players, seed, home, away, opts) {
         aggro = rpo > T_BLOCK[0] || (wkts >= 5 && rpo > T_BLOCK[1]) ? -0.9 : rpo > 4.2 ? 0.8 : rpo > 3.2 ? 0.5 : rpo > 2.4 ? 0.15 : 0;
       } else if (k === 2 && lead() > 120) aggro = 0.6;
       else if (k === 0 && runs > 380) aggro = 0.35;
-      const wt = traitsOf(bowler, 'test');
+      const wt = traitsOf(bowler, 'test', players[bowler]);
       const fightNow = lead() < -150;
       const wf = (players[bowler].spin ? spin * 0.92 * (1 + 0.05 * day) : pace) * (newBall ? 1.3 * (1 + 0.15 * wt.newBall) : ballAge > 50 && !players[bowler].spin ? 0.85 : 0.95)
         * (players[bowler].bowl < 50 ? 1 + 0.35 * wt.golden : 1) * surface;
@@ -1125,7 +1185,7 @@ function simTest(players, seed, home, away, opts) {
       while (inOver < 6 && wkts < 10) {
         if (target != null && runs >= target) break;
         const x = rng();
-        const ctx = { aggro, wf, bt: traitsOf(batXI[s], 'test'), wt, bf: bf[s] };
+        const ctx = { aggro, wf, bt: traitsOf(batXI[s], 'test', players[batXI[s]]), wt, bf: bf[s] };
         const lift = k > 0 && fightNow ? T_FIGHT : 0;
         if (x < 0.006) { balls += 'w'; runs += 1; continue; }
         if (x < 0.011) {
@@ -1503,8 +1563,8 @@ function seriesSides(c, s, t) {
 // ahead to for the alerts.
 function simFor(T, c, x, h, a) {
   const seed = `${T.seed}|${c.n}|${x.id}`;
-  if (x.final) return simTest(T.players, seed, h, a, { final: true, neutral: true, big: true });
-  return simTest(T.players, seed, h, a, { big: !!x.semi || T_MARQUEE.has(pairKey(h, a)) });
+  if (x.final) return simTest(T.players, seed, h, a, { final: true, neutral: true, big: true, sides: T.sides });
+  return simTest(T.players, seed, h, a, { big: !!x.semi || T_MARQUEE.has(pairKey(h, a)), sides: T.sides });
 }
 // New times for a WTC 2 cycle: when the first and second Test day of each
 // real day start, and the pace. Moves the Tests not yet under way. Returns
@@ -1609,7 +1669,7 @@ function createTests(opts) {
     created: now, cycles: [], players: null, history: [] };
   T.ratings = opts.ratings || null;
   T.times = { a: T2_START, b: T2_SECOND, pace: 'standard' };
-  T.players = seedTestPlayers(T.seed, T.ratings);
+  T.players = seedTestPlayers(T.seed, T.ratings); T.bench = 1;
   const start = T.mode === 'test' || opts.startNow ? now + MIN : testsFirstStart(now, T2_START);
   T.cycles.push(planCycle2(T, 1, start));
   return T;
@@ -2003,7 +2063,7 @@ function bankCycle(T, c) {
 
 
 function _tune(o) { if ('early' in o) T_EARLY = o.early; if ('set' in o) T_SET = o.set; if ('pull' in o) T_PULL = o.pull; if ('form' in o) T_FORM = o.form; if ('home' in o) T_HOME = o.home; if ('rain' in o) T_RAIN = o.rain; if ('block' in o) T_BLOCK = o.block; if ('fight' in o) T_FIGHT = o.fight; if ('surface' in o) T_SURFACE = o.surface; }
-const engine = { isLegs, drawLegs, switchFormat, setGameTime, dayClose, dayMinsOf, roundOfNow, seriesSides, factsOf, addFacts, newRecords, cloneRec, bblFacts, testFacts, recordsBBL, recordsTests, matchStory, potmOf, sideOf, planCycle2, setTestTimes, timesOf, fillDecider, simFor, traitsOf, T2_PACE, T2_ROUNDS, testDone, _tune, testRatings, setBBLTimes, pauseBBL, resumeBBL, setTestStart, pauseTests, resumeTests, slotsOf, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
+const engine = { isLegs, drawLegs, switchFormat, setGameTime, dayClose, dayMinsOf, roundOfNow, seriesSides, factsOf, addFacts, newRecords, cloneRec, bblFacts, testFacts, recordsBBL, recordsTests, matchStory, potmOf, sideOf, planCycle2, setTestTimes, timesOf, fillDecider, simFor, traitsOf, styleOf, STYLES, sideXI, sideKeeper, T2_PACE, T2_ROUNDS, testDone, _tune, testRatings, setBBLTimes, pauseBBL, resumeBBL, setTestStart, pauseTests, resumeTests, slotsOf, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
   createUniverse, advance, gameAt, gameClock, replay, ladder, seasonStats, simGame, seedPlayers, planSeason,
   FINALS, OVERS, GAME_MINS, seasonOf, finalsTeams, scoreOf, allGames };
 if (typeof module === 'object' && module.exports) { module.exports = engine; return; }
@@ -2028,8 +2088,7 @@ function load() {
   loaded = true;
   loadTests();
   U = null;
-  try { const raw = store() && store().getItem(KEY); if (raw) U = JSON.parse(raw); } catch (e) { console.warn('Cricket Universe load failed', e); }
-  buildAliases();
+  try { const raw = store() && store().getItem(KEY); if (raw) U = mendBench(JSON.parse(raw), D().BBL_SQUADS, [BAT_STAR, BOWL_STAR]); } catch (e) { console.warn('Cricket Universe load failed', e); }
 }
 function save() { try { if (store() && U) store().setItem(KEY, JSON.stringify(U)); } catch (e) { console.warn('Cricket Universe save failed', e); } saveKickoffs(); }
 
@@ -2086,16 +2145,16 @@ function cardHTML(x, season, t) {
   const st = g ? scoreOf(g, x.ko, t) : { phase: 'pre' };
   const live = st.phase === 'live' || st.phase === 'break' || st.phase === 'super';
   const side = c => {
-    if (!c) return `<div class="mc-team tbd">${tile(null, 28)}<span class="mc-name">TBC</span></div>`;
+    if (!c) return `<div class="ck-mteam tbd">${tile(null, 40)}<span class="ck-mname">TBC</span></div>`;
     let sc = '';
     if (g && st.phase !== 'pre') {
       const k = c === g.batFirst ? 0 : 1;
       const s = st.inn[k];
-      if (s && (k === 0 || st.cur === 1)) sc = `<span class="mc-score">${scoreTxt(s)}<small>(${ov(s.legal)})</small></span>`;
+      if (s && (k === 0 || st.cur === 1)) sc = `<span class="ck-mscore">${scoreTxt(s)}<small>(${ov(s.legal)})</small></span>`;
     }
     const won = st.result && st.result.winner === c, lost = st.result && st.result.loser === c;
     const bat = live && st.phase === 'live' && ((st.cur === 0 && c === g.batFirst) || (st.cur === 1 && c !== g.batFirst));
-    return `<div class="mc-team${won ? ' won' : ''}${lost ? ' lost' : ''}${bat ? ' bat' : ''}">${tile(c, 28)}<span class="mc-name">${team(c).name}</span>${sc}</div>`;
+    return `<div class="ck-mteam${won ? ' won' : ''}${lost ? ' lost' : ''}${bat ? ' bat' : ''}">${tile(c, 40)}<span class="ck-mname">${team(c).name}</span>${sc}</div>`;
   };
   const home = g ? g.home : x.home, away = g ? g.away : x.away;
   const meta = `${live ? '<span class="cku-live">LIVE</span>' : ''}<b>${esc(x.tag)}</b> · ${dy(x.ko)} · ${tm(x.ko)}${x.venue ? ' · ' + esc(x.venue) : ''}`;
@@ -2103,10 +2162,11 @@ function cardHTML(x, season, t) {
   const open = g ? ` data-cact="open" data-id="${x.id}" role="button" tabindex="0"` : '';
   const fav = isFav(U, home) || isFav(U, away);
   const story = st.phase === 'done' && g && !g.slim ? storyLine(matchStory('t20', g, st.inn, st.result)) : '';
-  return `<div class="ck-card${g ? ' go' : ''}${live ? ' cku-on' : ''}${fav ? ' cku-fav' : ''}"${open}>
+  const mid = st.phase === 'live' && st.clock ? middleHTML(st.inn[st.cur], g.inn[st.cur], countUpto(st, st.cur)) : '';
+  return `<div class="ck-card${g ? ' go' : ''}${live ? ' cku-on' : ''}${fav ? ' cku-fav' : ''}" style="${tints(home, away)}"${open}>
     <div class="ck-meta">${fav ? '<span class="cku-star">★</span>' : ''}${meta}</div>
     ${side(home)}${side(away)}
-    ${story}
+    ${mid}${story}
     <div class="ck-foot"><span class="ck-status${st.phase === 'done' ? '' : ' todo'}">${esc(status)}</span>${g ? '<span class="ck-link">Scorecard ›</span>' : ''}</div>
   </div>`;
 }
@@ -2281,7 +2341,7 @@ function modalHTML() {
   const toss = `${team(g.toss).short} won the toss and ${g.toss === A ? 'batted' : 'bowled'}`;
   const tabs = sides.map((c, k) => `<button data-cact="inn" data-v="${k}" class="${k === shown ? 'on' : ''}" ${k === 1 && st.cur === 0 && st.phase !== 'done' ? 'disabled' : ''}>${team(c).short}</button>`).join('');
   return `<div class="sc-panel cku-panel" role="dialog" aria-modal="true" aria-label="Scorecard">
-    <div class="sc-head">
+    <div class="sc-head cku-tint" style="${tints(g.home, g.away)}">
       <div class="sc-bar"><button class="sc-icon" data-cact="close" aria-label="Close">✕</button><span class="sc-label">${esc(label2)} · ${label(season.n)} · ${esc(VENUES[g.home])}</span><span class="sc-icon"></span></div>
       ${line(g.home)}${line(g.away)}
       <div class="sc-status">${esc(status)}${st.phase !== 'pre' ? `<small class="cku-toss">${esc(toss)}</small>` : ''}</div>
@@ -2321,13 +2381,7 @@ function drawModal() {
 
 // ---------- Tests screens ----------
 let TS = null;                // the Test universe, or null before it starts
-function loadTests() { TS = null; try { const raw = store() && store().getItem(TKEY); if (raw) TS = JSON.parse(raw); } catch (e) { console.warn('Tests Universe load failed', e); } buildAliases(); }
-// Every renamed player in either Universe, for traitsOf.
-function buildAliases() {
-  ALIAS = {};
-  [U, TS].forEach(X => X && X.players && Object.keys(X.players).forEach(k => { if (X.players[k].was) ALIAS[k] = X.players[k].was; }));
-  traitCache.clear();
-}
+function loadTests() { TS = null; try { const raw = store() && store().getItem(TKEY); if (raw) TS = mendBench(JSON.parse(raw), D().TEST_SQUADS, [T_BAT_STAR, T_BOWL_STAR]); } catch (e) { console.warn('Tests Universe load failed', e); } }
 // A new name for a player, everywhere in this Universe: squads, scorecards,
 // records, history and follows. He keeps his talent and his style. Returns an
 // error to show, or null.
@@ -2343,12 +2397,38 @@ function renamePlayer(tests, from, to) {
   const Y = JSON.parse(json);
   if (was !== to) Y.players[to].was = was; else delete Y.players[to].was;
   if (tests) TS = Y; else U = Y;
-  buildAliases();
   return null;
 }
 function saveTests() { try { if (store() && TS) store().setItem(TKEY, JSON.stringify(TS)); } catch (e) { console.warn('Tests Universe save failed', e); } saveKickoffs(); }
 const nation = c => TD().TEST_TEAMS[c];
 const flag = (c, s) => window.Cricket.ui.ttile(c, s);
+const tints = (h, a) => window.Cricket.ui.tints(h, a);
+const tintOf = c => window.Cricket.ui.tintOf(c);
+// "165 & 6/172" for a card: the innings gone by small, the latest one big.
+function bigScore(txt, small) {
+  const p = txt.split(' & ');
+  return `<span class="ck-mscore">${p.length > 1 ? `<em>${p.slice(0, -1).join(' & ')} &amp;</em>` : ''}${p[p.length - 1]}${small ? `<small>${small}</small>` : ''}</span>`;
+}
+// The middle, on a live card: who's batting, who's bowling, this over's balls.
+function middleHTML(s, inn, upto) {
+  if (!s || s.done) return '';
+  const bats = [s.striker, s.nonStriker].map(k => [s.bat[k], k === s.striker]).filter(([b]) => b && b.in && !b.out);
+  const w = s.bowl.find(b => b.p === s.bowler);
+  const balls = upto ? overSoFar(inn, upto) : [];
+  return `<div class="cku-mid">
+    <div class="cku-bats">${bats.map(([b, on]) => `<span class="${on ? 'on' : ''}">${esc(lastName(b.p))} <b>${b.r}*</b><small>${b.b}</small></span>`).join('')}</div>
+    ${w ? `<div class="cku-bwl">${esc(lastName(w.p))} <b>${w.w}/${w.r}</b><small>${ov(w.balls)}</small></div>` : ''}
+    ${balls.length ? `<div class="cku-over" aria-label="This over">${balls.map(b => `<i class="${b === 'W' ? 'w' : b === '4' || b === '6' ? 'b' : ''}">${b}</i>`).join('')}</div>` : ''}
+  </div>`;
+}
+// Five days as five bars: the ones gone, and how far today has got.
+function dayBarHTML(g, st, ds) {
+  if (!ds || st.day == null) return '';
+  const len = dayClose(g, ds, st.day) - ds(st.day);
+  const part = st.phase === 'stumps' ? 1 : clamp((now() - ds(st.day)) / (len || 1), 0, 1);
+  return `<div class="cku-dbar" role="img" aria-label="Day ${st.day + 1} of 5">${[0, 1, 2, 3, 4].map(d =>
+    `<i><u style="width:${d < st.day ? 100 : d > st.day ? 0 : Math.round(part * 20) * 5}%"></u></i>`).join('')}</div>`;
+}
 const cycleName = n => `WTC ${String(n).padStart(2, '0')}`;
 const ORDN = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
@@ -2401,21 +2481,27 @@ function testCardHTML(c, x) {
   const { g, st } = i;
   const live = st.phase === 'live' || st.phase === 'break' || (st.phase === 'stumps');
   const side = code => {
-    if (!code) return `<div class="mc-team tbd">${flag(null, 28)}<span class="mc-name">TBC</span></div>`;
+    if (!code) return `<div class="ck-mteam tbd">${flag(null, 44)}<span class="ck-mname">TBC</span></div>`;
     const sc = testScores(g, st, code);
     const r = st.result;
     const batting = st.phase === 'live' && g && st.cur >= 0 && g.inn[st.cur].team === code;
-    return `<div class="mc-team${r && r.winner === code ? ' won' : ''}${r && r.loser === code ? ' lost' : ''}${batting ? ' bat' : ''}">${flag(code, 28)}<span class="mc-name">${nation(code).name}</span>${sc ? `<span class="mc-score">${sc}</span>` : ''}</div>`;
+    return `<div class="ck-mteam${r && r.winner === code ? ' won' : ''}${r && r.loser === code ? ' lost' : ''}${batting ? ' bat' : ''}">${flag(code, 44)}<span class="ck-mname">${nation(code).name}</span>${sc ? bigScore(sc, batting ? `${ov(st.inn[st.cur].legal)} ov` : '') : ''}</div>`;
   };
   const what = koLabel(c, x, true);
   const badge = st.phase === 'live' ? '<span class="cku-live">LIVE</span>' : st.phase === 'break' || st.phase === 'stumps' ? `<span class="cku-day">DAY ${st.day + 1}</span>` : '';
   const open = g && !g.slim ? ` data-cact="topen" data-id="${x.id}" role="button" tabindex="0"` : '';
   const fav = isFav(TS, i.home) || isFav(TS, i.away);
   const story = st.phase === 'done' && g && !g.slim ? storyLine(matchStory('test', g, g.inn.map(z => replay(z)), g.result, x.venue)) : '';
-  return `<div class="ck-card${open ? ' go' : ''}${st.phase === 'live' ? ' cku-on' : ''}${fav ? ' cku-fav' : ''}"${open}>
+  let mid = '';
+  if (live && g && !g.slim) {
+    let upto = 0;
+    if (st.phase === 'live' && st.cur >= 0) { const ts = testTimes(g, i.ds)[st.cur].t, t = now(); while (upto < ts.length && ts[upto] <= t) upto++; }
+    mid = middleHTML(st.inn[st.cur], g.inn[st.cur], upto) + dayBarHTML(g, st, i.ds);
+  }
+  return `<div class="ck-card${open ? ' go' : ''}${st.phase === 'live' ? ' cku-on' : ''}${fav ? ' cku-fav' : ''}" style="${tints(i.home, i.away)}"${open}>
     <div class="ck-meta">${badge}${fav ? '<span class="cku-star">★</span>' : ''}${what}${x.venue ? ' · ' + esc(x.venue) : ''}</div>
     ${side(i.home)}${side(i.away)}
-    ${story}
+    ${mid}${story}
     <div class="ck-foot"><span class="ck-status${st.phase === 'done' ? '' : ' todo'}">${esc(testStatus(i))}</span>${open ? '<span class="ck-link">Scorecard ›</span>' : ''}</div>
   </div>`;
 }
@@ -2480,7 +2566,9 @@ function tpickHTML() {
 }
 function onTRate(e) {
   const inp = e.target;
-  if (inp.matches && inp.matches('.cku [data-ptal], .cku-panel [data-ptal]')) { setTalent(inp.dataset.ptal, inp.dataset.k, inp.value); window.CricketUniverse.render(); return; }
+  if (inp.matches && inp.matches('.cku [data-ptal], .cku-panel [data-ptal]')) { setTalent(inp.dataset.ptal, inp.dataset.k, inp.value); redraw(); return; }
+  if (inp.matches && inp.matches('.cku [data-psty], .cku-panel [data-psty]')) { setStyle(inp.dataset.psty, inp.value); redraw(); return; }
+  if (inp.matches && inp.matches('.cku [data-pkeep]')) { setSide(V.tteam, { keeper: inp.value }); redraw(); return; }
   if (inp.matches && inp.matches('.cku [data-pren]')) {
     const tests = V.comp === 'tests';
     V.nameErr = renamePlayer(tests, inp.dataset.pren, inp.value) || '';
@@ -2500,6 +2588,19 @@ function compSwitch() {
   return `<div class="cku-comp"><button class="${V.comp !== 'tests' ? 'on' : ''}" data-cact="comp" data-v="bbl">BBL</button><button class="${V.comp === 'tests' ? 'on' : ''}" data-cact="comp" data-v="tests">Tests</button></div>`;
 }
 
+// The top four as the table stands: who'd play the semi-finals.
+function raceHTML(c) {
+  const rows = c.table || wtcTable(c, now());
+  if (c.champion || !rows.some(r => r.m)) return '';
+  return `<div class="cku-race"><span class="cku-race-t">${c.games[c.final.id] ? 'Final table' : 'On track for the semis'}</span>${rows.slice(0, 4).map((r, k) =>
+    `<span class="cku-race-n" style="--t:${tintOf(r.team)}">${flag(r.team, 34)}<span><b>${k + 1}. ${nation(r.team).name}</b><small>${r.m ? r.pct.toFixed(1) + '%' : 'Yet to play'}</small></span></span>`).join('')}</div>`;
+}
+// A nation's finished Tests this cycle, oldest first: 'W', 'L' or 'D'.
+function formOf(c, code) {
+  return allTests(c).filter(x => c.games[x.id]).map(x => testInfo(c, x))
+    .filter(i => i.st.phase === 'done' && (i.home === code || i.away === code)).sort((a, b) => a.ko - b.ko)
+    .map(i => (!i.st.result.winner ? 'D' : i.st.result.winner === code ? 'W' : 'L'));
+}
 function testsTodayHTML(c) {
   const t = now();
   const all = allTests(c).filter(x => !x.final || c.games[x.id] || true);
@@ -2516,7 +2617,7 @@ function testsTodayHTML(c) {
     return testCardHTML(c, Object.assign({}, a.x, { home, away, venue }));
   };
   const block = (title, list) => list.length ? `<h3 class="cku-h">${title}</h3><div class="cku-games">${list.map(card).join('')}</div>` : '';
-  return block('Now', on) + block('Coming up', next) + block('Results', done) || '<p class="uni-muted">Nothing on yet.</p>';
+  return raceHTML(c) + block('Now', on) + block('Coming up', next) + block('Results', done) || '<p class="uni-muted">Nothing on yet.</p>';
 }
 function testsSeriesHTML(c) {
   const t = now();
@@ -2533,7 +2634,7 @@ function testsSeriesHTML(c) {
     const openS = V.series === s.id;
     return { s, sc, over, html: `<div class="cku-series${openS ? ' open' : ''}">
       <button class="cku-sline" data-cact="series" data-v="${s.id}">
-        <span class="cku-sflags">${flag(s.home, 26)}${flag(s.away, 26)}</span>
+        <span class="cku-sflags">${flag(s.home, 34)}${flag(s.away, 34)}</span>
         <span class="cku-sname"><b>${nm(s.home)} v ${nm(s.away)}</b><small>${s.trophy ? esc(s.trophy) + ' · ' : ''}${n} Tests${s.legs ? ` · rounds ${s.tests.map(x => x.round + 1).join(' and ')}` : ''}</small></span>
         <span class="cku-sstate${sc.live ? ' live' : ''}">${sc.live ? '<span class="cku-live">LIVE</span> ' : ''}${esc(state)}</span>
       </button>
@@ -2609,7 +2710,7 @@ function testsRoundsHTML(c) {
     const fav = isFav(TS, sd.home) || isFav(TS, sd.away);
     return `<div class="cku-series open${fav ? ' cku-fav' : ''}">
       <div class="cku-sline">
-        <span class="cku-sflags">${flag(sd.home, 26)}${flag(sd.away, 26)}</span>
+        <span class="cku-sflags">${flag(sd.home, 34)}${flag(sd.away, 34)}</span>
         <span class="cku-sname"><b>${nation(sd.home).name} v ${nation(sd.away).name}</b><small>${s.trophy ? esc(s.trophy) + ' · ' : ''}${sd.proj ? 'on track' : 'two Tests'}</small></span>
         <span class="cku-sstate${st.sc.live ? ' live' : ''}">${st.sc.live ? '<span class="cku-live">LIVE</span> ' : ''}${esc(st.text)}</span>
       </div>
@@ -2620,26 +2721,30 @@ function testsRoundsHTML(c) {
 function testsTableHTML(c) {
   const rows = c.table || wtcTable(c, now());
   return `<div class="cku-table"><table>
-    <thead><tr><th></th><th class="l">Team</th><th>M</th><th>W</th><th>L</th><th>D</th><th>Pts</th><th>PCT</th></tr></thead>
-    <tbody>${rows.map((r, k) => `<tr class="${k === 3 ? 'cut' : ''}"><td>${k + 1}</td><td class="l"><span class="cku-tn">${flag(r.team, 24)} ${nation(r.team).name}</span></td>
-      <td>${r.m}</td><td>${r.w}</td><td>${r.l}</td><td>${r.d}</td><td>${r.pts}</td><td class="b">${r.m ? r.pct.toFixed(1) : '–'}</td></tr>`).join('')}</tbody>
+    <thead><tr><th></th><th class="l">Team</th><th>M</th><th>W</th><th>L</th><th>D</th><th>Pts</th><th class="l cku-fcol">Form</th><th>PCT</th></tr></thead>
+    <tbody>${rows.map((r, k) => `<tr class="cku-trow${k === 3 ? ' cut' : ''}" style="--t:${tintOf(r.team)}"><td>${k + 1}</td><td class="l"><span class="cku-tn">${flag(r.team, 32)} ${nation(r.team).name}</span></td>
+      <td>${r.m}</td><td>${r.w}</td><td>${r.l}</td><td>${r.d}</td><td>${r.pts}</td><td class="l cku-fcol"><span class="cku-form">${formOf(c, r.team).slice(-5).map(f => `<i class="${f}">${f}</i>`).join('')}</span></td>
+      <td class="b cku-pct"><span>${r.m ? r.pct.toFixed(1) : '–'}</span><i><u style="width:${clamp(r.pct || 0, 0, 100).toFixed(0)}%"></u></i></td></tr>`).join('')}</tbody>
   </table><p class="uni-muted">Win 12, draw 4, tie 6. Ranked on the percentage of points played for.${c.fmt === 2 && !(c.series[0] && c.series[0].legs) ? ' After round 9 the table pairs off for round 10 (1st v 2nd, 3rd v 4th and so on).' : ''} The top four play semi-finals (1st v 4th, 2nd v 3rd) at the higher seed's home from ${dy(cycleDay(c, c.semis ? c.semis[0].day : c.final.day))}; a drawn semi sends the higher seed through. The winners meet in the WTC Final at ${esc(c.final.venue)}, ${dy(cycleDay(c, c.final.day))}.</p></div>`;
 }
 function testsStatsHTML(c) {
   const st = testStats(c, now());
   const tabs = [['runs', 'Most runs'], ['wkts', 'Most wickets']].map(([k, l]) => `<button class="${V.tstat === k ? 'on' : ''}" data-cact="tstat" data-v="${k}">${l}</button>`).join('');
   const nm = x => `<button class="cku-pl" data-cact="player" data-v="${esc(x.p)}">${flag(x.team, 22)} ${esc(x.p)}</button>`;
-  let body;
+  let body, top = '';
+  const lead = (x, n, what, more) => `<button class="cku-lead" data-cact="player" data-v="${esc(x.p)}" style="--t:${tintOf(x.team)}">${flag(x.team, 64)}<span><small>${nation(x.team).name}</small><b>${esc(x.p)}</b><small>${more}</small></span><span class="cku-lead-n">${n}<small>${what}</small></span></button>`;
   if (V.tstat === 'wkts') {
     const rows = st.bowl.filter(x => x.balls).sort((a, b) => b.w - a.w || a.r - b.r).slice(0, 20);
+    if (rows[0]) top = lead(rows[0], rows[0].w, 'wickets', `Avg ${rows[0].w ? (rows[0].r / rows[0].w).toFixed(1) : '–'} · best ${rows[0].best[0]}/${rows[0].best[1]}`);
     body = `<thead><tr><th></th><th class="l">Bowler</th><th>Wkts</th><th>Avg</th><th>Econ</th><th>5w</th><th>Best</th></tr></thead><tbody>${rows.map((x, k) =>
       `<tr><td>${k + 1}</td><td class="l">${nm(x)}</td><td class="b">${x.w}</td><td>${x.w ? (x.r / x.w).toFixed(1) : '–'}</td><td>${(x.r * 6 / x.balls).toFixed(2)}</td><td>${x.f5}</td><td>${x.best[0]}/${x.best[1]}</td></tr>`).join('')}</tbody>`;
   } else {
     const rows = st.bat.filter(x => x.inn).sort((a, b) => b.r - a.r).slice(0, 20);
+    if (rows[0]) top = lead(rows[0], rows[0].r, 'runs', `Avg ${rows[0].inn - rows[0].no ? (rows[0].r / (rows[0].inn - rows[0].no)).toFixed(1) : '–'} · highest ${rows[0].hs}${rows[0].hsNo ? '*' : ''}`);
     body = `<thead><tr><th></th><th class="l">Batter</th><th>Inn</th><th>Runs</th><th>HS</th><th>Avg</th><th>100s</th><th>50s</th></tr></thead><tbody>${rows.map((x, k) =>
       `<tr><td>${k + 1}</td><td class="l">${nm(x)}</td><td>${x.inn}</td><td class="b">${x.r}</td><td>${x.hs}${x.hsNo ? '*' : ''}</td><td>${x.inn - x.no ? (x.r / (x.inn - x.no)).toFixed(1) : '–'}</td><td>${x.f100}</td><td>${x.f50}</td></tr>`).join('')}</tbody>`;
   }
-  return `<div class="cku-pills">${tabs}</div><div class="cku-table"><table>${body}</table>${st.bat.length ? '' : '<p class="uni-muted">Nothing yet: stats start with the first ball.</p>'}</div>`;
+  return `<div class="cku-pills">${tabs}</div>${top}<div class="cku-table"><table>${body}</table>${st.bat.length ? '' : '<p class="uni-muted">Nothing yet: stats start with the first ball.</p>'}</div>`;
 }
 function testsHistoryHTML() {
   if (!TS.history.length) return '<p class="uni-muted">No cycle has finished yet.</p>';
@@ -2696,7 +2801,7 @@ function testModalHTML() {
   const line = cd => {
     const sc = testScores(g, st, cd);
     const bat = st.phase === 'live' && st.cur >= 0 && g.inn[st.cur].team === cd;
-    return `<div class="sc-team${bat ? ' now' : ''}">${flag(cd, 30)}<span class="sc-tn">${nm(cd)}</span><span class="sc-ts">${sc || '<span class="dim">Yet to bat</span>'}</span></div>`;
+    return `<div class="sc-team${bat ? ' now' : ''}">${flag(cd, 40)}<span class="sc-tn">${nm(cd)}</span><span class="sc-ts">${sc || '<span class="dim">Yet to bat</span>'}</span></div>`;
   };
   const innN = j => g.inn.slice(0, j + 1).filter(n => n.team === g.inn[j].team).length;
   // Only innings that have started: the rest would give the game away.
@@ -2715,7 +2820,7 @@ function testModalHTML() {
   const toss = `${nm(g.toss)} won the toss and ${g.toss === g.batFirst ? 'batted' : 'bowled'}${g.followOn && started[2] ? ` · ${nm(g.inn[2].team)} followed on` : ''}`;
   const rain = g.lost.map((l, d) => (l && (st.phase === 'done' || d < st.day || (d === st.day && st.phase === 'stumps')) ? `day ${d + 1}: ${l === 90 ? 'washed out' : l + ' overs lost'}` : null)).filter(Boolean);
   return `<div class="sc-panel cku-panel" role="dialog" aria-modal="true" aria-label="Scorecard">
-    <div class="sc-head">
+    <div class="sc-head cku-tint" style="${tints(g.home, g.away)}">
       <div class="sc-bar"><button class="sc-icon" data-cact="close" aria-label="Close">✕</button><span class="sc-label">${esc(what)} · ${esc(x.venue)}</span><span class="sc-icon"></span></div>
       ${line(g.home)}${line(g.away)}
       <div class="sc-status">${esc(testStatus(i))}<small class="cku-toss">${esc(toss)}${rain.length ? ' · Rain: ' + esc(rain.join(', ')) : ''}</small></div>
@@ -2747,7 +2852,7 @@ function dayByDay(c, x, g, ds, st) {
     const close = dayClose(g, ds, d);
     if (ds(d) > t) break;
     if (!g.caps[d]) { rows.push(`<li><span>Day ${d + 1}</span>Washed out</li>`); continue; }
-    if (end <= close || (close > t && end <= t)) { rows.push(`<li><span>Day ${d + 1}</span>${esc(testStatus({ g, st: { phase: 'done', result: g.result }, ds, semi: !!x.semi }))}</li>`); break; }
+    if (end <= t && (end <= close || close > t)) { rows.push(`<li><span>Day ${d + 1}</span>${esc(testStatus({ g, st: { phase: 'done', result: g.result }, ds, semi: !!x.semi }))}</li>`); break; }
     if (close > t) { rows.push(`<li class="now"><span>Day ${d + 1}</span>Play under way</li>`); break; }
     rows.push(`<li><span>Day ${d + 1}</span>${g.lost[d] ? '<i>rain</i> ' : ''}Stumps: ${esc(testLine(g, testAt(g, ds, close - 1)))}</li>`);
   }
@@ -2812,53 +2917,137 @@ function followAdd() {
   X.follow = f;
   saveAny();
 }
-// Player talent: batting and bowling, 50 an average Test or BBL player.
+// The Squads panel. Per nation or club: the batting order and the eleven
+// (X.sides, dragged about in cricket.js's squad list), and per player his
+// batting and bowling (50 is an average Test or BBL player) and personality.
 // A change counts from the next game to start (ones under way are already
 // played out) and moves where the player drifts back to between seasons.
+const tier = v => (v >= 80 ? ' t4' : v >= 65 ? ' t3' : v >= 45 ? ' t2' : '');
 function talentInput(p, pl, k) {
-  return `<input class="cku-tin" type="number" inputmode="numeric" min="15" max="95" step="1" value="${pl[k]}" data-ptal="${esc(p)}" data-k="${k}" aria-label="${esc(p)} ${k === 'bat' ? 'batting' : 'bowling'}">`;
+  return `<input class="cku-tin${tier(pl[k])}" type="number" inputmode="numeric" min="15" max="95" step="1" value="${pl[k]}" data-ptal="${esc(p)}" data-k="${k}" aria-label="${esc(p)} ${k === 'bat' ? 'batting' : 'bowling'}">`;
 }
+function styleSelect(p, pl, tests) {
+  const s = styleOf(p, pl), own = presetOf(p, pl);
+  const opt = (id, name) => `<option value="${id}"${id === s ? ' selected' : ''}>${esc(name)}</option>`;
+  return `<select class="cku-sty${s === 'none' ? '' : ' on'}" data-psty="${esc(p)}" aria-label="${esc(p)} personality">${opt('none', 'No personality')}${own ? `<optgroup label="His own">${opt('own', '★ ' + own.tag)}</optgroup>` : ''}${
+    ['Batting', 'Bowling', 'Either'].map(k => `<optgroup label="${k}">${Object.keys(STYLES).filter(id => STYLES[id].kind === k && (!tests || !STYLES[id].t20 || id === s)).map(id => opt(id, STYLES[id].name)).join('')}</optgroup>`).join('')}</select>`;
+}
+const squadLists = tests => (tests ? D().TEST_SQUADS : D().BBL_SQUADS);
+function sideNow(X, tests, code) {
+  const list = squadLists(tests)[code] || [], xi = sideXI(X.sides, X.players, code, list);
+  const keeper = sideKeeper(X.sides, X.players, code, (tests ? D().TEST_KEEPERS : D().BBL_KEEPERS)[code], xi);
+  const all = list.map(p => nameIn(X.players, p)).filter(p => X.players[p] && X.players[p].team === code);
+  Object.keys(X.players).forEach(p => { if (X.players[p].team === code && !all.includes(p)) all.push(p); });
+  const bowls = xi.filter(p => p !== keeper).sort((a, b) => X.players[b].bowl - X.players[a].bowl).slice(0, 6);
+  return { xi, keeper, bench: all.filter(p => !xi.includes(p)), bowls };
+}
+const changed = pl => !!pl.orig || pl.style !== undefined || pl.spin0 !== undefined;
 function talentHTML(tests) {
   const X = tests ? TS : U;
   const codes = tests ? T_CODES : D().BBL_CODES;
-  const tl = tests ? flag : tile, tn = tests ? c => nation(c).name : c => team(c).short;
+  const tl = tests ? flag : tile, tn = tests ? c => nation(c).name : c => team(c).name;
   if (!codes.includes(V.tteam)) V.tteam = codes[0];
-  const squad = (tests ? D().TEST_SQUADS : D().BBL_SQUADS)[V.tteam] || [];
-  const inSquad = squad.map(p => nameIn(X.players, p));
-  const names = inSquad.filter(p => X.players[p]).concat(Object.keys(X.players).filter(p => X.players[p].team === V.tteam && !inSquad.includes(p)));
-  const edited = names.filter(p => X.players[p].orig);
-  return `<div class="cku-times cku-follow">
-    <div class="uni-eyebrow">Player talent</div>
-    <div class="cku-chips">${codes.map(c => `<button class="cku-chip${c === V.tteam ? ' on' : ''}" data-cact="talent-team" data-v="${c}">${tl(c, 20)} ${tn(c)}</button>`).join('')}</div>
-    <div class="cku-table"><table><thead><tr><th class="l">Player</th><th>Bat</th><th>Bowl</th><th class="l">Style</th></tr></thead><tbody>${names.map((p, i) => {
-      const pl = X.players[p];
-      const nameCell = V.names
-        ? `<input class="cku-nin" type="text" maxlength="40" value="${esc(p)}" data-pren="${esc(p)}" aria-label="Rename ${esc(p)}">${pl.was ? `<small class="cku-was">was ${esc(pl.was)}</small>` : ''}`
-        : `<button class="cku-pl" data-cact="player" data-v="${esc(p)}">${esc(p)}</button>`;
-      return `<tr${i === 11 ? ' class="cut"' : ''}><td class="l">${nameCell}${pl.orig ? ' <span class="cku-star" title="Changed">●</span>' : ''}</td>
-        <td>${talentInput(p, pl, 'bat')}</td><td>${talentInput(p, pl, 'bowl')}</td><td class="l cku-small">${esc(traitsOf(p, tests ? 'test' : 't20').tag || '')}</td></tr>`;
-    }).join('')}</tbody></table></div>
-    <p class="uni-muted">50 is an average ${tests ? 'Test' : 'BBL'} player; the best are in the high 80s. The first eleven listed play. Changes count from the next game to start, and each player still has good and bad years around his new mark.</p>
+  const code = V.tteam, side = sideNow(X, tests, code), P = X.players;
+  const edits = side.xi.concat(side.bench).filter(p => changed(P[p])).length + (X.sides && X.sides[code] ? 1 : 0);
+  const mean = (list, k, n) => { const v = list.map(p => P[p][k]).sort((a, b) => b - a).slice(0, n); return Math.round(v.reduce((a, b) => a + b, 0) / Math.max(1, v.length)); };
+  const os = tests ? 0 : side.xi.filter(p => D().BBL_OVERSEAS.has(P[p].was || p)).length;
+  const real = side.bowls.filter(p => P[p].bowl >= 45).length;
+  const played = V.names ? null : (tests ? recordsTests(TS, now()) : recordsBBL(U, now())).car;
+  const row = p => {
+    const pl = P[p];
+    return { p, bowls: side.bowls.includes(p),
+      name: V.names ? `<input class="cku-nin" type="text" maxlength="40" value="${esc(p)}" data-pren="${esc(p)}" aria-label="Rename ${esc(p)}">${pl.was ? `<small class="cku-was">was ${esc(pl.was)}</small>` : ''}`
+        : `<button type="button" class="cku-pl" data-cact="player" data-v="${esc(p)}">${esc(p)}</button>`,
+      tags: `${p === side.keeper ? '<em>WK</em>' : ''}${!tests && D().BBL_OVERSEAS.has(pl.was || p) ? '<em class="os">OS</em>' : ''}${changed(pl) ? '<span class="cku-star" title="Changed">●</span>' : ''}`,
+      ctl: `<label class="cku-rt">Bat ${talentInput(p, pl, 'bat')}</label><label class="cku-rt">Bowl ${talentInput(p, pl, 'bowl')}</label>${styleSelect(p, pl, tests)}`,
+      end: pl.added && played && !played[p] ? `<button type="button" class="cksq-x" data-cact="squad-del" data-v="${esc(p)}" aria-label="Remove ${esc(p)}">✕</button>` : '' };
+  };
+  return `<div class="cku-times cku-follow cku-squad" style="--t:${tintOf(code)}">
+    <div class="cku-chips">${codes.map(c => `<button class="cku-chip${c === code ? ' on' : ''}" data-cact="talent-team" data-v="${c}" aria-pressed="${c === code}">${tl(c, 20)} ${tests ? tn(c) : team(c).short}</button>`).join('')}</div>
+    <div class="cku-sqh">${tl(code, 46)}<b>${tn(code)}</b><span><big>${mean(side.xi, 'bat', 7)}</big>Batting</span><span><big>${mean(side.xi.filter(p => p !== side.keeper), 'bowl', 5)}</big>Bowling</span></div>
+    ${window.Cricket.ui.squadList({ own: 'universe', comp: V.comp, code, xi: side.xi.map(row), bench: side.bench.map(row),
+      note: [os > 3 ? `${os} overseas (max 3)` : '', real < 5 ? `Only ${real} proper bowler${real === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '),
+      hint: 'Drag to set the batting order. Drop a player from the bench onto someone to take his place. A red dot means he bowls.' })}
     ${V.nameErr ? `<p class="cku-err">${esc(V.nameErr)}</p>` : ''}
-    <div class="cku-times-row">${edited.length ? `<button type="button" class="uni-ctl" data-cact="talent-undo">Undo ${tn(V.tteam)} changes (${edited.length})</button>` : ''}<button type="button" class="uni-ctl${V.names ? ' uni-ctl-on' : ''}" data-cact="names">${V.names ? 'Names done' : 'Edit names'}</button><button type="button" class="uni-ctl" data-cact="talent">Done</button></div>
+    <div class="cku-times-row cku-sqf"><label>Keeper <select data-pkeep>${side.xi.map(p => `<option${p === side.keeper ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+      <label>New player <input class="cku-nin" type="text" maxlength="40" placeholder="Name" data-padd></label><button type="button" class="uni-ctl" data-cact="squad-add">Add</button></div>
+    <details class="cku-sties"${V.sties ? ' open' : ''}><summary>What each personality does</summary><dl>${Object.keys(STYLES).filter(id => !tests || !STYLES[id].t20).map(id => `<div><dt>${STYLES[id].name}</dt><dd>${esc(STYLES[id].blurb)}</dd></div>`).join('')}<div><dt>★ His own</dt><dd>The big names start with one made for them.</dd></div></dl></details>
+    <p class="uni-muted">50 is an average ${tests ? 'Test' : 'BBL'} player; the best are in the high 80s. Changes count from the next game to start, and ratings still move a little between ${tests ? 'cycles' : 'seasons'}.</p>
+    <div class="cku-times-row">${edits ? `<button type="button" class="uni-ctl" data-cact="talent-undo">Put ${esc(tn(code))} back to default</button>` : ''}<button type="button" class="uni-ctl${V.names ? ' uni-ctl-on' : ''}" data-cact="names">${V.names ? 'Names done' : 'Edit names'}</button><button type="button" class="uni-ctl" data-cact="talent">Done</button></div>
   </div>`;
 }
+const curX = () => (V.comp === 'tests' ? TS : U);
 function setTalent(p, k, v) {
-  const X = V.comp === 'tests' ? TS : U;
-  const pl = X && X.players[p];
-  if (!pl) return;
-  v = Math.round(clamp(Number(v) || 0, 15, 95));
+  const X = curX(), pl = X && X.players[p];
+  if (!pl || v === '' || !isFinite(v)) return;
+  v = Math.round(clamp(Number(v), 15, 95));
+  if (v === pl[k]) return;
   if (!pl.orig) pl.orig = { bat: pl.bat, bowl: pl.bowl, bat0: pl.bat0, bowl0: pl.bowl0 };
   pl[k] = v; pl[k + '0'] = v;
   if (pl.orig.bat === pl.bat && pl.orig.bowl === pl.bowl) { Object.assign(pl, pl.orig); delete pl.orig; }
   saveAny();
 }
-function talentUndo() {
-  const X = V.comp === 'tests' ? TS : U;
-  Object.values(X.players).forEach(pl => { if (pl.team === V.tteam && pl.orig) { Object.assign(pl, pl.orig); delete pl.orig; } });
+function setStyle(p, s) {
+  const pl = curX() && curX().players[p];
+  if (!pl) return;
+  if (s === (presetOf(p, pl) ? 'own' : 'none')) delete pl.style; else pl.style = s;
   saveAny();
 }
-function saveAny() { if (V.comp === 'tests') saveTests(); else save(); saveKickoffs(true); }
+function setSpin(p) {
+  const pl = curX() && curX().players[p];
+  if (!pl) return;
+  if (pl.spin0 === undefined) pl.spin0 = !!pl.spin;
+  pl.spin = !pl.spin;
+  if (pl.spin === pl.spin0) delete pl.spin0;
+  saveAny();
+}
+function setSide(code, change) {
+  const X = curX();
+  X.sides = X.sides || {};
+  X.sides[code] = Object.assign({}, X.sides[code], change);
+  saveAny();
+}
+// The squad list says who moved. Whoever comes in for the keeper takes the
+// gloves, unless he's a bowler.
+function onSquad(e) {
+  const d = e.detail, X = curX();
+  if (d.own !== 'universe' || d.comp !== V.comp || !X) return;
+  const tests = V.comp === 'tests', k = sideNow(X, tests, d.code).keeper;
+  setSide(d.code, d.out === k && X.players[d.inn].bowl < 45 ? { xi: d.xi, keeper: d.inn } : { xi: d.xi });
+  lastHTML = '';
+  api.render();
+}
+function squadAdd() {
+  const X = curX(), inp = document.querySelector('.cku [data-padd]');
+  const name = inp ? inp.value.replace(/\s+/g, ' ').trim() : '';
+  V.nameErr = '';
+  if (!X || !name) return;
+  if (X.players[name] || Object.values(X.players).some(pl => pl.was === name)) { V.nameErr = `There's already a ${name} in this Universe.`; return; }
+  X.players[name] = { team: V.tteam, bat: 50, bowl: 30, bat0: 50, bowl0: 30, spin: false, added: true };
+  saveAny();
+}
+function squadDel(p) {
+  const X = curX(), pl = X && X.players[p];
+  if (!pl || !pl.added) return;
+  delete X.players[p];
+  const s = X.sides && X.sides[pl.team];
+  if (s && s.xi) s.xi = s.xi.filter(x => x !== p);
+  if (X.follow && X.follow.players) X.follow.players = X.follow.players.filter(x => x !== p);
+  saveAny();
+}
+function talentUndo() {
+  const X = curX();
+  Object.values(X.players).forEach(pl => {
+    if (pl.team !== V.tteam) return;
+    if (pl.orig) { Object.assign(pl, pl.orig); delete pl.orig; }
+    if (pl.spin0 !== undefined) { pl.spin = pl.spin0; delete pl.spin0; }
+    delete pl.style;
+  });
+  if (X.sides) delete X.sides[V.tteam];
+  saveAny();
+}
+// The games looked ahead to for the alerts are worked out again: the change counts in them too.
+function saveAny() { simAhead.clear(); if (V.comp === 'tests') saveTests(); else save(); saveKickoffs(true); }
 
 // ---------- records ----------
 function recordsHTML(tests) {
@@ -2899,10 +3088,10 @@ function recordsHTML(tests) {
 
 // ---------- a player's page ----------
 function styleChips(p, tests) {
-  const tr = traitsOf(p, tests ? 'test' : 't20');
   const X = tests ? TS : U, pl = X.players[p];
+  const tr = traitsOf(p, tests ? 'test' : 't20', pl);
   const out = [];
-  if (tr.tag && !tr.auto) out.push(tr.tag);
+  if (tr.tag) out.push(tr.tag);
   if (bigWicket(p, pl, tests ? 'test' : 't20')) out.push('Prize wicket');
   if (tr.tempo >= 0.45) out.push('Attacking'); else if (tr.tempo <= -0.3) out.push('Patient');
   if (tr.solid >= 0.45) out.push('Hard to dislodge'); else if (tr.solid <= -0.3) out.push('Loose');
@@ -2917,7 +3106,6 @@ function styleChips(p, tests) {
     if (!tests && tr.death >= 0.5) out.push('Death bowler');
   }
   if (tr.golden >= 0.5) out.push('Golden arm');
-  if (tr.auto && tr.tag && !out.includes(tr.tag)) out.unshift(tr.tag);
   return [...new Set(out)];
 }
 function playerHTML(p) {
@@ -2945,7 +3133,7 @@ function playerHTML(p) {
     <div class="sc-head">
       <div class="sc-bar"><button class="sc-icon" data-cact="${V.back ? 'pback' : 'close'}" aria-label="${V.back ? 'Back' : 'Close'}">${V.back ? '‹' : '✕'}</button><span class="sc-label">${tests ? 'Tests' : 'BBL'} · ${esc(tn(pl.team))}</span><span class="sc-icon"></span></div>
       <div class="cku-phead">${tl(pl.team, 40)}<div><h2>${esc(p)}</h2><div class="cku-chips">${chips.map(x => `<span class="cku-chip on">${esc(x)}</span>`).join('')}</div></div></div>
-      <div class="cku-rate"><label>Bat ${talentInput(p, pl, 'bat')}</label><label>Bowl ${talentInput(p, pl, 'bowl')}</label>${pl.orig ? `<small>was ${pl.orig.bat} / ${pl.orig.bowl}</small>` : ''}<button class="uni-ctl${fol ? ' uni-ctl-on' : ''}" data-cact="follow-player" data-v="${esc(p)}">${fol ? '★ Following' : '☆ Follow'}</button></div>
+      <div class="cku-rate"><label>Bat ${talentInput(p, pl, 'bat')}</label><label>Bowl ${talentInput(p, pl, 'bowl')}</label>${styleSelect(p, pl, tests)}${pl.bowl >= 45 ? `<button type="button" class="uni-ctl cku-spin" data-cact="spin" data-v="${esc(p)}">Bowls ${pl.spin ? 'spin' : 'pace'}</button>` : ''}${pl.orig ? `<small>was ${pl.orig.bat} / ${pl.orig.bowl}</small>` : ''}<button class="uni-ctl${fol ? ' uni-ctl-on' : ''}" data-cact="follow-player" data-v="${esc(p)}">${fol ? '★ Following' : '☆ Follow'}</button></div>
     </div>
     <div class="sc-body">
       ${now1 ? `<h3 class="cku-h">${tests ? cycleName(cycleOf(TS).n) : label(seasonOf(U).n)} so far</h3><p class="cku-small">${esc(now1)}</p>` : ''}
@@ -3001,7 +3189,7 @@ function controlsHTML(tests) {
       <button type="button" class="uni-ctl${X.pause ? ' uni-ctl-go' : ''}" data-cact="${X.pause ? 'resume' : 'pause'}">${X.pause ? `Resume ${what}` : `Pause ${what}`}</button>
       ${timesBtn}
       <button type="button" class="uni-ctl${V.follow ? ' uni-ctl-on' : ''}" data-cact="follow">★ Following${(() => { const f = followOf(X), n = f.teams.length + f.players.length; return n ? ` (${n})` : ''; })()}</button>
-      <button type="button" class="uni-ctl${V.talent ? ' uni-ctl-on' : ''}" data-cact="talent">Talent</button>
+      <button type="button" class="uni-ctl${V.talent ? ' uni-ctl-on' : ''}" data-cact="talent">Squads</button>
       <button type="button" class="uni-ctl" data-cact="reset">Reset</button>
     </div>
     ${V.follow ? followHTML(tests) : ''}
@@ -3227,19 +3415,52 @@ function saveKickoffs(force) {
 
 const CSS = `
 .cku { --ck-card:#16213E; --ck-line:#2a2a4a; --ck-dim:#9a9ab8; --ck-acc:#7B4FD4; --ck-good:#3fbf7f; }
-.cku .ck-card { background:var(--ck-card); border:1px solid var(--ck-line); border-radius:12px; padding:10px 14px; }
 .cku .ck-card.go { cursor:pointer; }
-.cku .ck-card.go:hover { border-color:#3a4270; }
-.cku .ck-card.cku-on { border-color:#2f6b4f; box-shadow:0 0 0 1px #2f6b4f inset; }
+.cku .ck-card.cku-on { border-color:#3fbf7f99; }
+.cku .ck-card.cku-on .ck-mteam:not(.bat) { opacity:.75; }
 .cku .ck-meta { font-size:12px; color:var(--ck-dim); margin-bottom:6px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
 .cku .ck-meta b { color:#dcdcf0; }
 .cku .ck-foot { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px; font-size:12px; }
 .cku .ck-status { color:#bfe8d2; font-weight:700; }
 .cku .ck-status.todo { color:var(--ck-dim); }
 .cku .ck-link { color:#a98cf0; font-weight:700; }
-.cku .mc-team.bat .mc-name::after { content:' •'; color:#3fbf7f; }
+.cku .ck-mteam.bat .ck-mname::after { content:''; display:inline-block; width:8px; height:8px; margin-left:8px; border-radius:50%; background:#3fbf7f; vertical-align:middle; }
+.cku-mid { display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; margin-top:8px; padding:9px 11px; background:rgba(9,13,32,.55); border-radius:10px; font-size:13px; color:#c8cce4; }
+.cku-bats { display:flex; gap:14px; flex:1; white-space:nowrap; }
+.cku-bats .on { color:#fff; }
+.cku-bats .on::before { content:''; display:inline-block; width:0; height:0; margin-right:6px; border:4px solid transparent; border-left:6px solid #3fbf7f; border-right:0; }
+.cku-mid b { color:#fff; font-size:15px; }
+.cku-mid small { color:#9aa0c4; margin-left:4px; font-size:12px; }
+.cku-bwl { white-space:nowrap; }
+.cku-mid .cku-over { width:100%; margin:2px 0 0; gap:5px; }
+.cku-mid .cku-over i { min-width:22px; height:22px; font-size:11px; }
+.cku-dbar { display:flex; gap:4px; margin-top:10px; }
+.cku-dbar i { flex:1; height:5px; border-radius:3px; background:rgba(255,255,255,.13); overflow:hidden; }
+.cku-dbar u { display:block; height:100%; background:#3fbf7f; }
+.cku-race { display:flex; align-items:stretch; flex-wrap:wrap; gap:8px; margin:4px 0 6px; }
+.cku-race-t { width:100%; font-size:12px; font-weight:700; color:var(--ck-dim); }
+.cku-race-n { flex:1 1 190px; display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:12px; background:linear-gradient(100deg, color-mix(in srgb, var(--t) 38%, #16213E), #16213E 80%); }
+.cku-race-n > span:last-child { display:flex; flex-direction:column; min-width:0; }
+.cku-race-n b { font-size:14px; white-space:nowrap; }
+.cku-race-n small { color:#c8cce4; font-size:12px; font-variant-numeric:tabular-nums; }
+.cku-table tr.cku-trow td { padding:10px 6px; }
+.cku-trow td:first-child { box-shadow:inset 4px 0 0 var(--t); padding-left:12px !important; }
+.cku-trow .cku-tn { font-weight:700; font-size:15px; gap:10px; }
+.cku-form { display:inline-flex; gap:3px; }
+.cku-form i { width:20px; height:20px; border-radius:5px; display:inline-flex; align-items:center; justify-content:center; font-style:normal; font-size:11px; font-weight:800; color:#fff; background:#4a5178; }
+.cku-form i.W { background:#23804f; } .cku-form i.L { background:#a8323a; }
+.cku-table .cku-pct { min-width:74px; }
+.cku-pct i { display:block; height:4px; margin-top:4px; border-radius:2px; background:rgba(255,255,255,.12); overflow:hidden; }
+.cku-pct u { display:block; height:100%; background:var(--t); }
+.cku-lead { display:flex; align-items:center; gap:16px; width:100%; margin:4px 0 12px; padding:14px 18px; border:0; border-radius:14px; color:#fff; font:inherit; text-align:left; cursor:pointer; background:linear-gradient(100deg, color-mix(in srgb, var(--t) 48%, #16213E), #16213E 75%); }
+.cku-lead > span:nth-child(2) { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.cku-lead b { font-size:21px; }
+.cku-lead small { color:#d0d4ea; font-size:13px; }
+.cku-lead-n { font-family:'AFL Modern','DIN Next LT Pro',sans-serif; font-size:44px; line-height:1; text-align:center; }
+.cku-lead-n small { display:block; font-family:'DIN Next LT Pro',sans-serif; margin-top:3px; }
+.sc-head.cku-tint { background:linear-gradient(100deg, color-mix(in srgb, var(--h) 34%, transparent), transparent 46%), linear-gradient(280deg, color-mix(in srgb, var(--a) 34%, transparent), transparent 46%), #16213E; }
 .cku-live { background:#d9363e; color:#fff; font-weight:800; font-size:10px; border-radius:4px; padding:2px 6px; letter-spacing:.06em; }
-.cku-games { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:12px; }
+.cku-games { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap:12px; }
 .cku-top { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; }
 .cku-comp, .cku-subs, .cku-pills { display:flex; gap:4px; background:#121933; border:1px solid var(--ck-line); border-radius:999px; padding:3px; width:max-content; max-width:100%; overflow-x:auto; }
 .cku-comp button, .cku-subs button, .cku-pills button { background:none; border:0; color:var(--ck-dim); font-family:inherit; font-weight:700; font-size:13px; padding:7px 14px; border-radius:999px; cursor:pointer; white-space:nowrap; }
@@ -3265,7 +3486,7 @@ const CSS = `
 .cku-banner small { color:var(--ck-dim); }
 .cku-banner.cku-new { background:#211d3d; border-color:#7B4FD4; flex-wrap:wrap; }
 .cku-banner.cku-new > div { flex:1; min-width:240px; }
-.cku-h { font-size:14px; margin:18px 0 8px; }
+.cku-h { font-size:17px; margin:20px 0 10px; }
 .cku-titles { display:flex; flex-wrap:wrap; gap:12px; }
 .cku-titles span { display:inline-flex; align-items:center; gap:6px; }
 .cku-footer { margin-top:28px; text-align:center; }
@@ -3280,11 +3501,36 @@ const CSS = `
 .cku-tctl { display:flex; gap:8px; margin:6px 0 10px; }
 .cku-ctl { background:transparent; border:1px solid var(--ck-line); color:#c8c8dc; border-radius:8px; padding:6px 12px; font:inherit; font-size:13px; cursor:pointer; }
 .cku-tin { width:56px; background:#14142a; border:1px solid var(--ck-line); color:#fff; border-radius:6px; padding:4px 6px; font:inherit; text-align:center; }
+.cku-tin.t2 { color:#cfd6ff; }
+.cku-tin.t3 { background:#17392f; border-color:#2f7a5d; color:#a6f0cd; }
+.cku-tin.t4 { background:#4a3a10; border-color:#b98f1f; color:#ffe08a; }
+.cku-tin, .cku-rt { font-variant-numeric:tabular-nums; }
+.cku-squad .cku-tin { width:50px; padding:6px 2px; font-size:16px; font-weight:800; -moz-appearance:textfield; }
+.cku-squad .cku-tin::-webkit-inner-spin-button { display:none; }
+.cku-times .cku-rt { flex-direction:row; align-items:center; gap:5px; font-size:12px; color:#a9a9c6; font-weight:600; }
+.cku .cku-sty, .cku-panel .cku-sty { background:#14142a; border:1px solid #2a3560; color:#8f97bd; border-radius:8px; padding:7px 8px; font:inherit; font-size:13px; width:158px; min-width:0; color-scheme:dark; text-overflow:ellipsis; }
+.cku .cku-sty.on, .cku-panel .cku-sty.on { background:#3a2a66; border-color:#7B4FD4; color:#fff; font-weight:700; }
+.cku-squad { border-top:3px solid var(--t); background:linear-gradient(180deg, color-mix(in srgb, var(--t) 26%, transparent), transparent 260px), var(--ck-card); }
+.cku-sqh { display:flex; align-items:center; gap:14px; margin:14px 0 12px; }
+.cku-sqh b { font-size:22px; flex:1; line-height:1.1; }
+.cku-sqh span { text-align:center; font-size:12px; color:#c4c8e6; }
+.cku-sqh big { display:block; font-size:28px; font-weight:800; line-height:1; color:#fff; font-variant-numeric:tabular-nums; }
+.cku-squad .cksq-p .cku-pl { font-size:15px; font-weight:600; text-align:left; }
+.cku-squad .cku-sqf { align-items:flex-end; margin:12px 0; gap:10px; }
+.cku-sqf label:first-child { flex:1 0 100%; }
+.cku-sqf label + label { flex:1 1 150px; }
+.cku-sqf .cku-nin, .cku-sqf select { width:100%; box-sizing:border-box; min-width:0; }
+.cku-sties { margin:4px 0 10px; font-size:13px; color:#c4c8e6; }
+.cku-sties summary { cursor:pointer; font-weight:700; }
+.cku-sties dl { margin:8px 0 0; display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:8px 16px; }
+.cku-sties dt { font-weight:700; color:#fff; }
+.cku-sties dd { margin:0; color:#a9a9c6; }
+.cku-squad .cksq-c .cku-sty { flex:1 1 120px; width:auto; }
 .cku-nin { width:min(210px, 100%); background:#14142a; border:1px solid var(--ck-line); color:#fff; border-radius:6px; padding:4px 8px; font:inherit; }
 .cku-was { display:block; color:#8888aa; font-size:11px; margin-top:2px; }
 .cku-err { color:#ffb3b3; font-size:13px; margin:6px 0 0; }
 .cku-day { background:#2a3466; color:#dcdcf0; font-weight:800; font-size:10px; border-radius:4px; padding:2px 6px; letter-spacing:.06em; }
-.cku-series { border:1px solid var(--ck-line); border-radius:12px; margin-bottom:8px; background:var(--ck-card); }
+.cku-series { border:1px solid var(--ck-line); border-radius:14px; margin-bottom:8px; background:var(--ck-card); }
 .cku-series.open { padding-bottom:10px; }
 .cku-series .cku-games { padding:0 10px; }
 .cku-sline { display:flex; align-items:center; gap:12px; width:100%; background:none; border:0; color:#fff; font-family:inherit; padding:10px 14px; cursor:pointer; text-align:left; }
@@ -3354,7 +3600,13 @@ span.cku-chip { cursor:default; }
 .cku-player .cku-h { font-size:14px; margin:14px 0 6px; }
 div.cku-sline { cursor:default; }
 @media (max-width: 600px) {
-  .cku-games { grid-template-columns:1fr; }
+  .cku-games { grid-template-columns:minmax(0, 1fr); }
+  .cku-race-n { flex-basis:calc(50% - 4px); padding:8px 9px; gap:8px; }
+  .cku-race-n b { font-size:13px; }
+  .cku-fcol { display:none; }
+  .cku-lead { padding:12px 14px; gap:12px; }
+  .cku-lead-n { font-size:34px; }
+  .cku-lead b { font-size:18px; }
   .cku-brow { grid-template-columns:1fr 44px 36px; grid-template-areas:"name runs balls" "how runs balls"; row-gap:0; }
   .cku-brow .cku-x, .cku-wrow .cku-x { display:none; }
   .cku-wrow { grid-template-columns:1fr 40px 32px 40px 32px; }
@@ -3388,8 +3640,11 @@ function onClick(e) {
   switch (b.dataset.cact) {
     case 'comp': V.comp = v; V.open = null; V.times = false; V.follow = false; V.talent = false; break;
     case 'talent': V.talent = !V.talent; V.follow = false; V.times = false; break;
-    case 'talent-team': V.tteam = v; break;
+    case 'talent-team': V.tteam = v; V.nameErr = ''; break;
     case 'talent-undo': talentUndo(); break;
+    case 'squad-add': squadAdd(); break;
+    case 'squad-del': squadDel(v); break;
+    case 'spin': setSpin(v); break;
     case 'names': V.names = !V.names; V.nameErr = ''; break;
     case 'tround': V.tround = +v; V.tmanual = true; break;
     case 'rec': V.rec = v; break;
@@ -3451,12 +3706,33 @@ function onClick(e) {
       try { store() && store().removeItem(KEY); } catch (err) {}
       break;
   }
+  touched = 0;
   api.render();
 }
 function onKey(e) {
+  if (e.key === 'Enter' && e.target.matches && e.target.matches('.cku [data-padd]')) { e.preventDefault(); squadAdd(); redraw(); return; }
   if (e.key === 'Enter' && e.target.matches && e.target.matches('.cku [data-follow-input]')) { e.preventDefault(); followAdd(); api.render(); return; }
   if (e.key === 'Escape' && V.open) { V.open = null; V.back = null; drawModal(); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.cku [data-cact="open"], .cku [data-cact="topen"]')) { e.preventDefault(); e.target.click(); }
+}
+// While a player's being dragged, or a field's in use, the second-by-second
+// redraw waits: it would take the row or the list out of your hand.
+let touched = 0;
+function busy() {
+  if (window.Cricket.ui.dragging()) return true;
+  const a = document.activeElement;
+  return !!(a && a.matches && a.matches('.cku input, .cku select, #cku-modal input, #cku-modal select') && Date.now() - touched < 30000);
+}
+// Redraw after a change, and put the cursor back where it was.
+function redraw() {
+  const a = document.activeElement, d = a && a.dataset;
+  const k = d && (d.ptal != null ? ['ptal', d.ptal, d.k] : d.psty != null ? ['psty', d.psty] : d.pkeep != null ? ['pkeep', ''] : null);
+  const home = a && a.closest && a.closest('#cku-modal') ? '#cku-modal' : '.cku';
+  lastHTML = ''; touched = 0;
+  api.render();
+  if (!k) return;
+  const el = [...document.querySelectorAll(`${home} [data-${k[0]}]`)].find(x => x.dataset[k[0]] === k[1] && (!k[2] || x.dataset.k === k[2]));
+  if (el && el !== document.activeElement) { el.focus({ preventScroll: true }); touched = 0; }
 }
 let bound = false;
 function bind() {
@@ -3465,6 +3741,10 @@ function bind() {
   document.addEventListener('click', onClick);
   document.addEventListener('keydown', onKey);
   document.addEventListener('change', onTRate);
+  document.addEventListener('ck-squad', onSquad);
+  // Opening a list or typing holds the live redraw (see busy).
+  ['focusin', 'input', 'pointerdown'].forEach(k => document.addEventListener(k, e => { if (e.target.closest && e.target.closest('.cku input, .cku select, #cku-modal input, #cku-modal select')) touched = Date.now(); }));
+  document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('.cku-sties')) V.sties = e.target.open; }, true);
 }
 
 const api = {
@@ -3480,6 +3760,7 @@ const api = {
     if (al && al.on == null && !alertsAsked) { alertsAsked = true; al.check(); }
     const tests = V.comp === 'tests';
     const html = tests ? (TS ? testsScreenHTML() : testsIntroHTML()) : (U ? screenHTML() : introHTML());
+    if (lastHTML && busy() && root.querySelector('.cku')) return;
     if (html !== lastHTML || !root.querySelector('.cku')) { root.innerHTML = html; lastHTML = html; }
     if (tests ? TS : U) drawModal(); else if (V.open) { V.open = null; drawModal(); }
   },

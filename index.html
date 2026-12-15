@@ -6,6 +6,7 @@
   <button class="sport-btn active" data-sport="nrl">NRL</button>
   <button class="sport-btn" data-sport="afl">AFL</button>
   <button class="sport-btn" data-sport="nba">NBA</button>
+  <button class="sport-btn" data-sport="super">Super Rugby</button>
   <button class="sport-btn" data-sport="mens-wc">Men's WC</button>
   <button class="sport-btn" data-sport="cricket">Cricket</button>
   <button class="sport-btn" data-sport="records">Records</button>
@@ -1816,6 +1817,15 @@ input[type=number] {
   height: auto;
   display: block;
 }
+/* These Super Rugby logos have black or navy parts that disappear on the dark
+   background: a thin light edge brings them back. (:where keeps it weak, so
+   the newspaper's black-and-white photo still wins.) */
+img:where([src*="Crusaders%20Logo"], [src*="Crusaders Logo"], [src*="Force%20Logo"], [src*="Force Logo"],
+  [src*="Drua%20Logo"], [src*="Drua Logo"], [src*="Waratahs%20Logo"], [src*="Waratahs Logo"],
+  [src*="Rebels%20Logo"], [src*="Rebels Logo"], [src*="/Blues%20Logo"], [src*="/Blues Logo"]),
+.mc-hero .mc-logo.mc-logo-super {
+  filter: drop-shadow(0.6px 0 0 #e8ebf5) drop-shadow(-0.6px 0 0 #e8ebf5) drop-shadow(0 0.6px 0 #e8ebf5) drop-shadow(0 -0.6px 0 #e8ebf5);
+}
 .uni-abbr {
   font-family: 'AFL Modern', 'DIN Next LT Pro', sans-serif;
   font-size: 13px;
@@ -2141,6 +2151,8 @@ input[type=number] {
 .uni-lteam-full .uni-ltown, .uni-lteam-full .uni-lclub { overflow: hidden; text-overflow: ellipsis; }
 .uni-lpct { color: #c8c8dc; }
 .uni-lpts { font-weight: 700; }
+.uni-fpick { margin: 22px 0 14px; }
+.uni-fpick .uni-subtabs { margin: 8px 0; }
 .uni-cut-top6 { border-bottom: 2px solid #f0c040; }
 .uni-cut-wild { border-bottom: 2px dashed #7B4FD4; }
 /* The NBA's standings: a heading over each conference's table. */
@@ -3320,7 +3332,9 @@ transform-origin: left center;
     padding-left: 16px;
     padding-right: 16px;
     padding-top: 6px;
+    gap: 12px;          /* six sports have to fit */
   }
+  .uni-sport { font-size: 16px; line-height: 1.1; padding-left: 0; padding-right: 0; }
   .year-nav {
     padding: 8px 16px;
     flex-wrap: wrap;
@@ -4220,6 +4234,7 @@ transform-origin: left center;
 </div>
   <div id="cricket-content" style="display:none;"><div id="cricket-inner"></div></div>
   <div id="nba-content" style="display:none;"><div id="nba-inner"></div></div>
+  <div id="super-content" style="display:none;"><div id="super-inner"></div></div>
   <div id="records-panel" style="display:none;">
     <div class="records-container">
       <div class="records-sidebar">
@@ -4262,6 +4277,7 @@ transform-origin: left center;
   <!-- The Cricket tab (Tests + BBL), self-contained. Same cache-bust. -->
   <script>document.write('<script src="cricket.js?v=' + Date.now() + '"><\/script>');</script>
   <script>document.write('<script src="nba.js?v=' + Date.now() + '"><\/script>');</script>
+  <script>document.write('<script src="super.js?v=' + Date.now() + '"><\/script>');</script>
   <!-- The Cricket Universe (BBL seasons ball by ball), a tab of the Universe screen. -->
   <script>document.write('<script src="cricket-universe.js?v=' + Date.now() + '"><\/script>');</script>
   <!-- The top bar's height, for anything that sticks just under it (Universe's
@@ -4290,6 +4306,8 @@ window.uniSportTabsHTML = uniSportTabsHTML;
 window.uniSwitchSport = uniSwitchSport;
 // ...and the NBA clubs (abbreviations, arenas, colours) to nba.js, the NBA tab.
 window.nbaClubs = () => NBA_CLUBS;
+// ...and the Super Rugby clubs to super.js.
+window.superClubs = () => SUPER_CLUBS;
 // ...and this device's kick-off alerts (one switch for every sport).
 window.uniAlerts = { get on() { try { return uniAlertsOn; } catch (e) { return null; } }, toggle: () => uniToggleAlerts(), check: () => uniCheckAlerts() };
 
@@ -4326,7 +4344,7 @@ let activeSaveSlotId = '';
 
 // Keys that belong to the account, not to a save: the registry itself, and
 // the Universe, which sits alongside the saves rather than inside one.
-const UNSLOTTED_KEYS = new Set([SAVE_REGISTRY_KEY, 'lp_universe_afl', 'lp_universe_nrl', 'lp_kickoffs_afl', 'lp_kickoffs_nrl', 'lp_universe_rugby', 'lp_kickoffs_rugby', 'lp_universe_nba', 'lp_kickoffs_nba',
+const UNSLOTTED_KEYS = new Set([SAVE_REGISTRY_KEY, 'lp_universe_afl', 'lp_universe_nrl', 'lp_kickoffs_afl', 'lp_kickoffs_nrl', 'lp_universe_rugby', 'lp_kickoffs_rugby', 'lp_universe_nba', 'lp_kickoffs_nba', 'lp_universe_super', 'lp_kickoffs_super',
   'lp_universe_cricket', 'lp_universe_tests', 'lp_kickoffs_cricket']);
 function slotPrefixedKey(key) {
   if (UNSLOTTED_KEYS.has(key)) return key;
@@ -4613,7 +4631,7 @@ function appApplyMode() {
   document.body.classList.toggle('mode-universe', uni);
   renderSaveSlotMenu();
   if (uni) {
-    ['nrl-content', 'afl-content', 'wc-mens-content', 'cricket-content', 'nba-content', 'records-panel', 'nrl-year-nav', 'afl-year-nav']
+    ['nrl-content', 'afl-content', 'wc-mens-content', 'cricket-content', 'nba-content', 'super-content', 'records-panel', 'nrl-year-nav', 'afl-year-nav']
       .forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
     document.getElementById('universe-content').style.display = '';
     uniShow();
@@ -12442,9 +12460,9 @@ const NRL_WORM_COLOURS = {
 };
 function mcWormColours(sport, home, away) {
   const prim = t => sport === 'afl' ? AFL_TEAM_COLOURS[t] : sport === 'rugby' ? ((NORSK_CLUBS[t] || [])[2] || [])[0]
-    : sport === 'nba' ? ((NBA_CLUBS[t] || [])[2] || [])[0] : (NRL_WORM_COLOURS[t] || [])[0];
+    : sport === 'nba' ? ((NBA_CLUBS[t] || [])[2] || [])[0] : sport === 'super' ? ((SUPER_CLUBS[t] || [])[2] || [])[0] : (NRL_WORM_COLOURS[t] || [])[0];
   const alt = t => sport === 'afl' ? AFL_WORM_ALT_COLOURS[t] : sport === 'rugby' ? ((NORSK_CLUBS[t] || [])[2] || [])[1]
-    : sport === 'nba' ? ((NBA_CLUBS[t] || [])[2] || [])[1] : (NRL_WORM_COLOURS[t] || [])[1];
+    : sport === 'nba' ? ((NBA_CLUBS[t] || [])[2] || [])[1] : sport === 'super' ? ((SUPER_CLUBS[t] || [])[2] || [])[1] : (NRL_WORM_COLOURS[t] || [])[1];
   const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
   const hc = prim(home) || '#4CAF50';
   let ac = prim(away) || '#888888';
@@ -12460,6 +12478,7 @@ function mcHeroColour(sport, team) {
   const c = (sport === 'afl' ? AFL_TEAM_COLOURS[team]
     : sport === 'rugby' ? ((NORSK_CLUBS[team] || [])[2] || [])[0]
     : sport === 'nba' ? ((NBA_CLUBS[team] || [])[2] || [])[0]
+    : sport === 'super' ? ((SUPER_CLUBS[team] || [])[2] || [])[0]
     : (NRL_WORM_COLOURS[team] || [])[0]) || '#16213E';
   const rgb = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
   const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
@@ -12505,6 +12524,15 @@ const MC_SPORT = {
     detail: () => '',
     cellDetail: () => '',
     clock: (p, clock) => p.label + ' ' + mcClock(Math.max(0, p.len - clock)),
+  },
+  // Super Rugby (Universe only): halves and golden point, as Norsk Rugby.
+  super: {
+    seasons: () => ({}),
+    logoW: 30, logoH: 22,
+    periodName: p => ({ '1H': '1st half', '2H': '2nd half', GP: 'Golden pt' })[p.label] || p.label,
+    detail: () => '',
+    cellDetail: () => '',
+    clock: (p, clock) => p.label + ' ' + mcClock(p.offset + clock),
   },
 };
 
@@ -13296,12 +13324,36 @@ const NBA_SEASON = {
   teams: Object.keys(NBA_CLUBS),
   teamConfig: Object.fromEntries(Object.keys(NBA_CLUBS).map(t => [t, { abbr: NBA_CLUBS[t][0], logo: 'logos/' + t + ' Logo.png' }])),
 };
+// Super Rugby Pacific: the real 2026 clubs plus the Melbourne Rebels. Name:
+// [abbreviation, home ground, [main colour, second colour]].
+const SUPER_CLUBS = {
+  'Blues':            ['BLU', 'Eden Park',                ['#0A4DA2', '#7DBBE8']],
+  'Brumbies':         ['BRU', 'GIO Stadium',              ['#1D3F72', '#FFC324']],
+  'Chiefs':           ['CHI', 'FMG Stadium Waikato',      ['#D14545', '#F3B93A']],
+  'Crusaders':        ['CRU', 'One New Zealand Stadium',  ['#E41F2B', '#8A8A8A']],
+  'Fijian Drua':      ['DRU', 'HFC Bank Stadium',         ['#2A35E0', '#8FC3F0']],
+  'Highlanders':      ['HIG', 'Forsyth Barr Stadium',     ['#E0A80F', '#1D53A0']],
+  'Hurricanes':       ['HUR', 'Hnry Stadium',             ['#FFE11A', '#1E6FC0']],
+  'Melbourne Rebels': ['REB', 'AAMI Park',                ['#62799E', '#D31245']],
+  'Moana Pasifika':   ['MOA', 'North Harbour Stadium',    ['#0EACBC', '#F58220']],
+  'Reds':             ['RED', 'Suncorp Stadium',          ['#A60A3D', '#E7A3B6']],
+  'Waratahs':         ['WAR', 'Allianz Stadium',          ['#6CACE4', '#D30F3F']],
+  'Western Force':    ['FOR', 'HBF Park',                 ['#F08A1D', '#4A4A4A']],
+};
+const SUPER_SEASON = {
+  teams: Object.keys(SUPER_CLUBS),
+  teamConfig: Object.fromEntries(Object.keys(SUPER_CLUBS).map(t => [t, { abbr: SUPER_CLUBS[t][0], logo: 'logos/' + t + ' Logo.png' }])),
+};
+// Both rugby union leagues: Norsk Rugby and Super Rugby.
+function uniIsUnion(sport) { return sport === 'rugby' || sport === 'super'; }
 // The words a league uses where the NBA's differ from footy's.
 const UNI_WORDS = {
   footy: { start: 'Kick-off', end: 'Full time', champs: 'premiers', Champs: 'Premiers', gf: 'Grand Final',
     mp: 'Minor premiers', spoon: 'Wooden spoon', finals: 'Finals' },
   nba: { start: 'Tip-off', end: 'Final', champs: 'NBA champions', Champs: 'Champions', gf: 'NBA Finals',
     mp: 'Best record', spoon: 'Worst record', finals: 'Playoffs' },
+  super: { start: 'Kick-off', end: 'Full time', champs: 'champions', Champs: 'Champions', gf: 'Grand Final',
+    mp: 'Minor premiers', spoon: 'Wooden spoon', finals: 'Finals' },
 };
 function uniWord(sport, k) { return (UNI_WORDS[sport] || UNI_WORDS.footy)[k]; }
 // The NBA: which conference a club plays in, and its place in it.
@@ -13371,6 +13423,18 @@ const UNI_SPORTS = {
     showGB: false,
     noRealWorld: true,
   },
+  super: {
+    name: 'Super Rugby',
+    key: 'lp_universe_super',
+    seasonKey: null,           // no predictor season: its real ladder is in REAL_WORLD
+    clubs: () => SUPER_SEASON,
+    colour: t => (SUPER_CLUBS[t] || [])[2] && SUPER_CLUBS[t][2][0],
+    venue: t => (SUPER_CLUBS[t] || [])[1] || '',
+    schedule: ['3:05 · 5:35 · 8:05pm', '2:35 · 5:05 · 7:35pm'],
+    roundDays: 'two days, every club playing once',
+    blurb: '11 rounds, three Derby Rounds, then the top-six finals',
+    showGB: false,
+  },
 };
 let uniSport = 'afl';         // the Universe on screen
 const uniStates = {};         // loaded Universes, by sport
@@ -13380,6 +13444,7 @@ const UNI_FINALS_NAMES = {
   QF: 'Quarter Finals', FD: 'Grand Final Day',    // Norsk Rugby's knockout
   PI: 'Play-In', PI2: 'Play-In: Last Chance', R1: 'First Round', R2: 'Conference Semis',   // the NBA
   CF: 'Conference Finals', NF: 'NBA Finals',
+  QL: 'Qualifying Finals',                         // Super Rugby
 };
 const UNI_FINAL_LABELS = {
   WC1: 'Wildcard final', WC2: 'Wildcard final', QF1: 'Qualifying final', QF2: 'Qualifying final',
@@ -13403,6 +13468,7 @@ function nbaFinalLabel(id) {
 function uniFinalLabel(id, sport) {
   const sp = sport || (uniState && uniState.sport);
   if (sp === 'nba') return nbaFinalLabel(id);
+  if (sp === 'super') return id === 'GF' ? 'Grand Final' : id[0] === 'Q' ? 'Qualifying final' : 'Semi-final';
   return (sp === 'rugby' && NORSK_FINAL_LABELS[id]) || UNI_FINAL_LABELS[id];
 }
 
@@ -13412,6 +13478,12 @@ function uniFinalLabel(id, sport) {
 //   "From 6th to premiers: Fremantle stun Brisbane"
 // Seeded by the game, so it reads the same every time. '' for a draw.
 function uniFinalStory(season, id, home, away, hs, as, sport, u) {
+  const text = uniFinalStoryText(season, id, home, away, hs, as, sport, u);
+  // Super Rugby crowns champions, not premiers.
+  if ((sport || (uniState && uniState.sport)) !== 'super') return text;
+  return text.replace(/(Minor )?premiers/g, (m, minor) => (minor ? m : 'champions')).replace(/premiership/g, 'title').replace(/\bflag\b/g, 'title');
+}
+function uniFinalStoryText(season, id, home, away, hs, as, sport, u) {
   if (!home || !away || hs === as) return '';
   sport = sport || (uniState && uniState.sport);
   u = u || uniState;
@@ -13420,7 +13492,7 @@ function uniFinalStory(season, id, home, away, hs, as, sport, u) {
   const pick = arr => arr[Math.floor(rng() * arr.length)];
   const [w, l, ws, ls] = hs > as ? [home, away, hs, as] : [away, home, as, hs];
   const m = ws - ls;
-  const rugby = sport === 'rugby', afl = sport === 'afl';
+  const rugby = uniIsUnion(sport), afl = sport === 'afl';
   if (sport === 'nba') return nbaFinalStory(season, id, home, away, hs, as, rng, u);
   const [nail, close, big, huge] = afl ? [6, 12, 40, 60] : rugby ? [3, 7, 20, 35] : [2, 6, 18, 30];
   const size = m >= huge ? 'huge' : m >= big ? 'big' : m <= nail ? 'nail' : m <= close ? 'close' : 'normal';
@@ -13447,6 +13519,15 @@ function uniFinalStory(season, id, home, away, hs, as, sport, u) {
     if (size === 'huge') return pick([`${w} ${thrash} ${l} to storm into the Grand Final`, `${w} into the Grand Final after a ${pts} hiding of ${l}`]);
     if (size === 'nail' || size === 'close') return pick([`${w} ${edge} ${l} to reach the Grand Final`, `One game short: heartbreak for ${l} as ${w} reach the Grand Final`]);
     return pick([`${w} book a Grand Final spot, ending ${l}'s season`, `${w} beat ${l} to reach the Grand Final`, `${l}'s season ends a game short of the Grand Final`]);
+  }
+  // Super Rugby's qualifying finals: the winner is through to a semi, and the
+  // loser might be too, as the lucky loser, so nobody's season is over yet.
+  // (With the top two straight into the semis, they're plain knockouts.)
+  if (sport === 'super' && id[0] === 'Q' && season.finalsFormat !== 'top2') {
+    if (upset) return pick([`${w} stun ${l} to reach the semi-finals`, `Boilover: ${ord(pw)}-placed ${w} beat ${l} to make the semis`]);
+    if (size === 'huge') return pick([`${w} ${thrash} ${l} to storm into the semi-finals`, `${w} into the semis after a ${pts} hiding of ${l}`]);
+    if (size === 'nail' || size === 'close') return pick([`${w} ${edge} ${l} to reach the semi-finals`, `${w} into the semis by ${m}, ${l} left needing the lucky loser spot`]);
+    return pick([`${w} beat ${l} to book a semi-final`, `${w} through to the semis, beating ${l} by ${m}`]);
   }
   // Qualifying finals in the top eight: the loser lives on.
   if (!rugby && (id === 'QF1' || id === 'QF2')) {
@@ -13531,7 +13612,8 @@ function uniNow() {
 
 function uniReady() { return simEngineReady() && !!window.LadderUniverse; }
 function uniCfg() { return UNI_SPORTS[uniSport]; }
-function uniScfg() { return uniState.config[uniState.sport]; }
+// A season's settings (this one's, if none is given), its finals format included.
+function uniScfg(season) { return window.LadderUniverse.leagueOf(uniState, season); }
 function uniTeamCfg(team) {
   return (uniCfg().clubs().teamConfig[team]) || { abbr: team.slice(0, 4).toUpperCase(), logo: '' };
 }
@@ -13559,7 +13641,7 @@ const UNI_VAPID_PUBLIC = 'BOMMpIpV7_7vt8Oto9X35OG1ss_eE_NaA1Aggcd8GH_DBtVUnIfLOx
 // played, and nothing goes out before it happens.
 function uniKickoffItems(universe) {
   const U = window.LadderUniverse, LS = window.LadderSim;
-  const sport = universe.sport, sc = UNI_SPORTS[sport], scfg = universe.config[sport];
+  const sport = universe.sport, sc = UNI_SPORTS[sport], scfg = U.leagueOf(universe);
   const season = universe.seasons[universe.seasons.length - 1];
   const from = uniRealNow() - 10 * 60000;
   const maxMs = scfg.maxGameMins * 60000;
@@ -13630,10 +13712,10 @@ function uniKickoffItems(universe) {
 // ones its results decide), every final that has just found its sides.
 function uniFinalsSetItems(universe, pred, from) {
   const U = window.LadderUniverse;
-  const sport = universe.sport, sc = UNI_SPORTS[sport], scfg = universe.config[sport];
+  const sport = universe.sport, sc = UNI_SPORTS[sport], scfg = U.leagueOf(universe, pred);
   const last = pred.rounds.length - 1;
   if (!pred.finalLadder) return [];
-  const stages = U.finalsOf(universe);
+  const stages = U.finalsOf(universe, pred);
   const endOf = id => {
     const f = pred.finals[id];
     const tl = f && f.score && U.finalTimeline(universe, pred, id);
@@ -13736,7 +13818,7 @@ function uniGameAlertItems(universe, games, from, live) {
         const when = sport === 'afl' ? `Q${st.period + 1}` : `${st.minute}'`;
         const extra = sport === 'afl' && st.homeGoals != null
           ? ` · ${st.homeGoals}.${st.homeBehinds} – ${st.awayGoals}.${st.awayBehinds}` : '';
-        push(stepAt(st), scoreLine(st.home, st.away), `${team} ${PLAY[st.play] || 'score'} · ${when}${extra}`);
+        push(stepAt(st), scoreLine(st.home, st.away), `${team} ${sport === 'super' && st.play === 'dropGoal' ? 'drop goal' : PLAY[st.play] || 'score'} · ${when}${extra}`);
       });
       // The breaks (AFL quarter time to three-quarter time, half time), not golden point.
       tl.periods.forEach((p, i) => {
@@ -13774,7 +13856,7 @@ function uniRecapText(rec, sport) {
   else if (up && up.from - up.to >= 3) also = `${up.team} climb to ${uniOrdinal(up.to)}`;
   else if (rec.win && rec.win.team !== L.team) also = `${rec.win.team} make it ${rec.win.n} straight`;
   else if (rec.biggest) {
-    const big = rec.biggest.ws - rec.biggest.ls >= (sport === 'afl' ? 40 : sport === 'rugby' ? 25 : sport === 'nba' ? 25 : 18);
+    const big = rec.biggest.ws - rec.biggest.ls >= (sport === 'afl' ? 40 : uniIsUnion(sport) ? 25 : sport === 'nba' ? 25 : 18);
     // The leader's own win reads as how they got there, not a second club.
     if (rec.biggest.w === L.team) return `${top} after ${big ? 'thumping' : 'beating'} ${rec.biggest.l}. Check out the latest from Round ${rec.round}.`;
     also = `${rec.biggest.w} ${big ? 'thump' : 'beat'} ${rec.biggest.l}`;
@@ -13920,10 +14002,10 @@ function uniCountdown(ms) {
 }
 
 function uniSeason() { return uniState && uniState.seasons[uniState.seasons.length - 1]; }
-function uniStages() { return window.LadderUniverse.finalsOf(uniState); }
-function uniPageCount(season) { return season.rounds.length + uniStages().length; }
+function uniStages(season) { return window.LadderUniverse.finalsOf(uniState, season); }
+function uniPageCount(season) { return season.rounds.length + uniStages(season).length; }
 function uniPageLabel(season, page) {
-  return page < season.rounds.length ? 'Round ' + (page + 1) : UNI_FINALS_NAMES[uniStages()[page - season.rounds.length].stage];
+  return page < season.rounds.length ? 'Round ' + (page + 1) : UNI_FINALS_NAMES[uniStages(season)[page - season.rounds.length].stage];
 }
 
 // The page to open on: the round (or finals day) being played or next up.
@@ -13983,7 +14065,7 @@ function uniFinalDrawn(season, id, now) {
     if (!tl || U.gameStatusAt(tl, f.kickoff, now, uniScfg()).status !== 'final') return;
     results[k] = f.score.home > f.score.away ? { winner: f.home, loser: f.away } : { winner: f.away, loser: f.home };
   });
-  try { return U.finalMatchupFor(uniScfg(), id, season.finalLadder, results); } catch (e) { return null; }
+  try { return U.finalMatchupFor(uniScfg(season), id, season.finalLadder, results); } catch (e) { return null; }
 }
 
 // ---------- show / tick ----------
@@ -14044,12 +14126,12 @@ function uniStart(startNow) {
   // given; otherwise it's the start picked on this screen.
   const prev = uniState && uniSeason();
   const pick = prev ? {
-    seed: uniState.seed, preset: uniState.start, seeds: prev.seeds, consistency: prev.consistency,
+    seed: uniState.seed, preset: uniState.start, finalsFormat: uniState.finalsFormat, seeds: prev.seeds, consistency: prev.consistency,
     stages: Object.fromEntries(Object.entries(prev.clubs || {}).map(([t, c]) => [t, c.stage])),
   } : uniStartPick();
   uniState = uniStates[uniSport] = U.createUniverse({
     sport: uniSport, teams: uniCfg().clubs().teams, nowMs: uniNow(), startNow: !!startNow, test: startNow === 'test',
-    seed: pick.seed, start: pick.preset, seeds: pick.seeds, consistency: pick.consistency,
+    seed: pick.seed, start: pick.preset, seeds: pick.seeds, consistency: pick.consistency, finalsFormat: pick.finalsFormat,
     clubs: Object.fromEntries(Object.entries(pick.stages).map(([t, stage]) => [t, { stage }])),
   });
   uniStartState = null;
@@ -14611,7 +14693,7 @@ function uniRenderBracket(root, season, now) {
   const U = window.LadderUniverse;
   const scfg = uniScfg();
   const pages = uniStages().map((st, si) => ({ st, page: season.rounds.length + si, games: uniGames(season, season.rounds.length + si, now) }));
-  const sig = season.n + '|' + pages.map(p => p.games.map(g => g.key + (g.home || '') + (g.away || '') + g.status + g.kickoff).join(',')).join('/');
+  const sig = season.n + '|' + (uniState.finalsFormat || '') + '|' + pages.map(p => p.games.map(g => g.key + (g.home || '') + (g.away || '') + g.status + g.kickoff).join(',')).join('/');
   if (box.dataset.sig === sig && box.innerHTML) return;
   box.dataset.sig = sig;
   const side = (g, which, slot) => {
@@ -14648,7 +14730,9 @@ function uniRenderBracket(root, season, now) {
   const premier = champ ? (gf.score.home > gf.score.away ? gf.home : gf.away) : null;
   box.innerHTML = `${premier ? `<div class="ub-premier"><span class="uni-crest uni-crest-xs"><img src="${uniTeamCfg(premier).logo}" alt=""></span>${premier} are Season ${season.n} ${uniWord(uniState.sport, 'champs')}</div>` : ''}
     ${season.finalLadder ? '' : '<p class="uni-muted">The finals fill in once the home-and-away season is over. Until then, each spot shows where its sides will come from.</p>'}
-    <div class="ub-wrap">${cols}</div>`;
+    <div class="ub-wrap">${cols}</div>
+    ${uniState.sport === 'super' ? uniFinalsPickHTML(uniState.finalsFormat, uniState.finalsFormat === season.finalsFormat ? '' : `These finals have started, so it begins in Season ${season.n + 1}.`) : ''}`;
+  box.querySelectorAll('[data-act="finals-format"]').forEach(b => b.addEventListener('click', () => uniSetFinalsFormat(b.dataset.format)));
   box.querySelectorAll('[data-act="bracket-go"]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
     uniView = 'games'; uniPage = Number(b.dataset.page); uniPageManual = true; uniSig = ''; uniRender();
@@ -14663,12 +14747,14 @@ function uniRenderLadder(root, season, now) {
   // Norsk Rugby reads like the NRL ladder (points difference, top eight),
   // with bonus points (for leading at half time) in place of byes.
   const rugby = uniState.sport === 'rugby';
+  // Super Rugby too: its own bonus points, and a top six.
+  const sup = uniState.sport === 'super';
   // Finished games only, unless Live is on: then games in progress count as
   // they stand.
   const rows = window.LadderUniverse.ladderAt(uniState, season, now, { live: uniLadderLive });
   const streaks = {};
   rows.forEach(r => { streaks[r.team] = uniStreak(season, r.team, now); });
-  const sig = uniLadderFull + '|' + uniLadderLive + '|' + rows.map(r => r.team + r.p + r.b + r.pts + r.f + r.a + (r.bp != null ? 'b' + r.bp : '') + (r.live ? '*' : '') + streaks[r.team]).join(',');
+  const sig = uniLadderFull + '|' + uniLadderLive + '|' + (season.finalsFormat || '') + '|' + rows.map(r => r.team + r.p + r.b + r.pts + r.f + r.a + (r.bp != null ? 'b' + r.bp : '') + (r.live ? '*' : '') + streaks[r.team]).join(',');
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
 
@@ -14689,18 +14775,18 @@ function uniRenderLadder(root, season, now) {
   ];
   // Norsk Rugby spells its clubs out, so on the standard ladder draws (rare in
   // union) and the streak make room; Extended has them.
-  if (rugby && !uniLadderFull) cols.pop();
+  if ((rugby || sup) && !uniLadderFull) cols.pop();
   if (nrl) cols.push({ h: 'B', w: 22, v: r => r.b });
-  if (rugby) cols.push({ h: 'BP', w: 24, v: r => r.bp });
+  if (rugby || sup) cols.push({ h: 'BP', w: 24, v: r => r.bp });
   if (uniLadderFull) cols.push({ h: 'F', w: 38, v: r => r.f }, { h: 'A', w: 38, v: r => r.a });
-  cols.push(nrl || rugby ? { h: 'PD', w: 38, cls: 'uni-lpct', v: r => (r.p || r.b ? pd(r.diff) : '—') }
+  cols.push(nrl || rugby || sup ? { h: 'PD', w: 38, cls: 'uni-lpct', v: r => (r.p || r.b ? pd(r.diff) : '—') }
                 : { h: '%', w: 46, cls: 'uni-lpct', v: pct });
   if (!rugby || uniLadderFull) cols.push({ h: 'Streak', w: 40, v: streakCell });
   cols.push({ h: 'Pts', w: 30, cls: 'uni-lpts', v: r => r.pts });
   const grid = `grid-template-columns: 20px ${rugby ? 40 : 50}px minmax(44px, 1fr) ${cols.map(c => c.w + 'px').join(' ')};`;
 
   // AFL: top 6 straight in, 7-10 to the wildcard round. NRL: top 8.
-  const cut = i => nrl || rugby ? (i === 7 ? ' uni-cut-top6' : '') : (i === 5 ? ' uni-cut-top6' : i === 9 ? ' uni-cut-wild' : '');
+  const cut = i => sup ? (i === 5 ? ' uni-cut-top6' : i === 1 && season.finalsFormat === 'top2' ? ' uni-cut-wild' : '') : nrl || rugby ? (i === 7 ? ' uni-cut-top6' : '') : (i === 5 ? ' uni-cut-top6' : i === 9 ? ' uni-cut-wild' : '');
   box.innerHTML = `
     <div class="uni-ladder-bar">
       <button type="button" class="uni-ctl${uniLadderLive ? ' uni-ctl-live' : ''}" data-act="ladder-live" aria-pressed="${uniLadderLive}">${uniLadderLive ? '<span class="uni-r-dot"></span>Live' : 'Live'}</button>
@@ -14718,7 +14804,9 @@ function uniRenderLadder(root, season, now) {
             ${cols.map(c => `<span class="${c.cls || ''}">${c.v(r)}</span>`).join('')}</div>`;
         }).join('')}
       </div>
-      <div class="uni-lkey">${nrl || rugby
+      <div class="uni-lkey">${sup
+        ? (season.finalsFormat === 'top2' ? '<span class="uni-key-wild"></span>Top 2 straight to the semis ' : '') + '<span class="uni-key-top6"></span>Top 6 make the finals · BP: bonus points, for three more tries than the other side or losing by 7 or less'
+        : nrl || rugby
         ? '<span class="uni-key-top6"></span>Top 8 make the finals' + (rugby ? ' · BP: a bonus point for leading at half time' : '')
         : '<span class="uni-key-top6"></span>Top 6 straight into finals <span class="uni-key-wild"></span>7–10 wildcard round'}
         ${uniLadderLive ? '<span class="uni-ldot uni-ldot-key"></span>Playing now, counted as it stands' : ''}</div>
@@ -14922,7 +15010,7 @@ function uniStartTalentHTML() {
   let source = '';
   const rw = window.LadderUniverse.REAL_WORLD[uniSport];
   if (pick.preset === 'real' && rw) {
-    source = `<div class="uni-tsource"><span>Rated from the real ${rw.season} ${uniCfg().name} ladder: each club's points for and against a game, eased a little toward the pack for a new season. ${rw.season} premiers: ${rw.premiers}.</span></div>`;
+    source = `<div class="uni-tsource"><span>Rated from the real ${rw.season} ${uniCfg().name} ladder: each club's points for and against a game, eased a little toward the pack for a new season. ${rw.season} ${uniWord(uniSport, 'champs')}: ${rw.premiers}.${rw.note ? ' ' + rw.note : ''}</span></div>`;
   }
   const teams = uniCfg().clubs().teams.slice()
     .sort((a, b) => (pick.seeds[b].att + pick.seeds[b].def) - (pick.seeds[a].att + pick.seeds[a].def));
@@ -14964,7 +15052,7 @@ function uniStartTalentHTML() {
         ${pick.preset === 'random' ? '<button type="button" class="uni-ctl" data-act="talent-reroll">Re-roll</button>' : ''}
       </div>
       ${table}
-    </div>`;
+    </div>${uniSport === 'super' ? uniFinalsPickHTML(pick.finalsFormat) : ''}`;
 }
 
 // The Teams tab: the off-season's news, then every club's strength for the
@@ -15289,7 +15377,7 @@ function uniPaperHeadline(season, r, rec, heads, sport, u) {
   // AFL finals reach 10th through the wildcard round. (The NBA's races are
   // in each conference: race news tells those.)
   const nba = sport === 'nba';
-  const cut = afl ? 10 : 8, total = season.rounds.length, left = total - r - 1;
+  const cut = afl ? 10 : sport === 'super' ? 6 : 8, total = season.rounds.length, left = total - r - 1;
   const L = ladder[0], L2 = ladder[1];
   const cands = [];
   // The same story two weeks running is old news: it has to be much bigger
@@ -15300,7 +15388,7 @@ function uniPaperHeadline(season, r, rec, heads, sport, u) {
 
   // This round's games.
   const games = season.rounds[r].map((g, i) => ({ g, sc: season.scores[LS.scoreKey(r, i)] })).filter(x => x.sc);
-  const rugby = sport === 'rugby';
+  const rugby = uniIsUnion(sport), sup = sport === 'super';
   const close = games.filter(x => Math.abs(x.sc.home - x.sc.away) <= (afl ? 12 : rugby ? 7 : nba ? 5 : 6)).length;
   const upsets = heads.filter(h => h.kind === 'upset').length;
   const avgTotal = games.reduce((a, x) => a + x.sc.home + x.sc.away, 0) / Math.max(1, games.length);
@@ -15340,8 +15428,8 @@ function uniPaperHeadline(season, r, rec, heads, sport, u) {
   // The round itself.
   if (upsets >= 2) add('upsets', 54 + upsets * 5, [`Round of upsets: favourites fall`, `Boilover round shakes up the ladder`, `${upsets} upsets in a wild round`]);
   if (close >= Math.ceil(games.length / 2)) add('thrillers', 56 + close * 2, [`Thriller round: ${close} games go down to the wire`, `Nail-biters everywhere in Round ${r + 1}`, `${close} close finishes in a round of thrillers`]);
-  if (avgTotal >= (afl ? 185 : rugby ? 65 : nba ? 240 : 48)) add('highScoring', 50, [`Points flow in a high-scoring round`, `Shootouts across Round ${r + 1}`]);
-  else if (avgTotal <= (afl ? 135 : rugby ? 35 : nba ? 212 : 30)) add('lowScoring', 48, [`Defences rule in a low-scoring round`, `Points dry up in Round ${r + 1}`]);
+  if (avgTotal >= (afl ? 185 : sup ? 70 : rugby ? 65 : nba ? 240 : 48)) add('highScoring', 50, [`Points flow in a high-scoring round`, `Shootouts across Round ${r + 1}`]);
+  else if (avgTotal <= (afl ? 135 : sup ? 46 : rugby ? 35 : nba ? 212 : 30)) add('lowScoring', 48, [`Defences rule in a low-scoring round`, `Points dry up in Round ${r + 1}`]);
   if (rec.biggest && rec.biggest.ws - rec.biggest.ls >= (afl ? 80 : rugby ? 40 : nba ? 35 : 36)) add('hiding', 57, [`${rec.biggest.w} flatten ${rec.biggest.l} by ${rec.biggest.ws - rec.biggest.ls}`, `${rec.biggest.ws - rec.biggest.ls}-point hiding for ${rec.biggest.l}`]);
 
   // Nothing standing out: the ladder as it is.
@@ -15417,7 +15505,7 @@ function uniRecPaperHTML(now) {
       lines = order.map(side => {
         const f = ft[side];
         const bits = sport === 'nba' ? [`3PM ${f.threes}`, `FT ${f.ftm}`]
-          : sport === 'rugby'
+          : uniIsUnion(sport)
           ? [`T ${f.tries}`, `C ${f.conversions}`, `P ${f.penalties}`].concat(f.dropGoals ? [`DG ${f.dropGoals}`] : [])
           : [`T ${f.tries}`, `G ${f.goals}`].concat(f.fieldGoals ? [`FG ${f.fieldGoals}`] : []);
         return `<div class="pp-line pp-nrl${side === order[0] && sc.home !== sc.away ? ' pp-win' : ''}">
@@ -15434,7 +15522,7 @@ function uniRecPaperHTML(now) {
   // The full ladder as it stood after the round: place, club, points.
   // Rules under the finals cuts: the top 6 and, in the AFL, the wildcard
   // places down to 10th.
-  const cuts = afl ? [6, 10] : sport === 'nba' ? [] : [8];
+  const cuts = afl ? [6, 10] : sport === 'nba' ? [] : sport === 'super' ? (season.finalsFormat === 'top2' ? [2, 6] : [6]) : [8];
   const ladder = U.ladderAt(uniState, season, U.roundEndMs(uniState, season, r)).map((x, i) => `<li class="${cuts.includes(i + 1) ? 'pp-cut' : ''}">
     <span class="pp-lpos">${i + 1}</span><span class="pp-lteam">${uniTeamCfg(x.team).abbr}</span><span class="pp-lpts">${sport === 'nba' ? x.w + '–' + x.l : x.pts}</span></li>`).join('');
   const cfg = uniTeamCfg(cover);
@@ -15505,6 +15593,7 @@ function uniRoundLadders(season, now) {
   return out;
 }
 function uniCutClass(i) {
+  if (uniState.sport === 'super') return i === 5 ? ' uni-cut-top6' : '';
   const nrl = uniState.sport === 'nrl' || uniState.sport === 'rugby';
   return nrl ? (i === 7 ? ' uni-cut-top6' : '') : (i === 5 ? ' uni-cut-top6' : i === 9 ? ' uni-cut-wild' : '');
 }
@@ -15516,7 +15605,7 @@ function uniRecSeasonLadderHTML(season, now) {
     return `<div class="uni-ladder uni-ladder-full"><div class="uni-ladder-scroll">${nbaStandingsHTML(rows, { full: true })}</div></div>`;
   }
   const nrl = uniState.sport === 'nrl';
-  const rugby = uniState.sport === 'rugby';
+  const rugby = uniIsUnion(uniState.sport);
   const rows = window.LadderUniverse.ladderAt(uniState, season, now);
   if (!rows.some(r => r.p)) return '<div class="uni-rec-empty">No games finished yet this season.</div>';
   const cols = [['P', r => r.p], ['W', r => r.w], ['L', r => r.l], ['D', r => r.d]];
@@ -15612,10 +15701,11 @@ function uniRecResultsHTML(season, now) {
 // the grand final above the playoff.
 const UNI_BRACKET_ORDER = ['WC1', 'WC2', 'QF1', 'EF1', 'EF2', 'QF2', 'SF1', 'SF2', 'PF1', 'PF2', 'GF'];
 const NORSK_BRACKET_ORDER = ['QF1', 'QF4', 'QF2', 'QF3', 'SF1', 'SF2', 'GF', '3RD'];
+const SUPER_BRACKET_ORDER = ['QF1', 'QF2', 'QF3', 'SF1', 'SF2', 'GF'];
 // The NBA: East above West, each conference's bracket in feeder order.
 const NBA_BRACKET_ORDER = ['E', 'W'].flatMap(c => ['PI1', 'PI2', 'PI3', 'R1', 'R4', 'R2', 'R3', 'SF1', 'SF2', 'CF'].map(k => c + k)).concat(['GF']);
 function uniBracketOrder(games, idOf) {
-  const order = uniState.sport === 'rugby' ? NORSK_BRACKET_ORDER : uniState.sport === 'nba' ? NBA_BRACKET_ORDER : UNI_BRACKET_ORDER;
+  const order = uniState.sport === 'rugby' ? NORSK_BRACKET_ORDER : uniState.sport === 'super' ? SUPER_BRACKET_ORDER : uniState.sport === 'nba' ? NBA_BRACKET_ORDER : UNI_BRACKET_ORDER;
   const id = idOf || (g => g[0]);
   return games.slice().sort((a, b) => order.indexOf(id(a)) - order.indexOf(id(b)));
 }
@@ -15630,7 +15720,7 @@ function uniRecBracketHTML(season, games) {
       ${cfg ? `<span class="uni-crest uni-crest-xs"><img src="${cfg.logo}" alt=""></span><span class="uni-bk-abbr">${cfg.abbr}</span>` : '<span class="uni-bk-tbc">TBC</span>'}
       <span class="uni-bk-score">${score != null ? score : ''}</span></div>`;
   };
-  const cols = uniStages().map(stage => `<div class="uni-bk-col">
+  const cols = uniStages(season).map(stage => `<div class="uni-bk-col">
     <div class="uni-bk-stage">${UNI_FINALS_NAMES[stage.stage]}</div>
     <div class="uni-bk-games">${uniBracketOrder(stage.games).map(([id]) => {
       const f = season.finals[id] || {};
@@ -15780,6 +15870,26 @@ function uniRecH2HHTML(games) {
 }
 
 // ---------- actions ----------
+// Super Rugby's two finals formats, picked on the start screen and the Finals
+// tab. 'lucky' is the usual one, so it isn't stored.
+const SUPER_FINALS = [
+  { id: 'lucky', name: 'Lucky loser', blurb: '1v6, 2v5, 3v4. The three winners reach the semis, and so does the best-placed loser.' },
+  { id: 'top2', name: '2027 format', blurb: 'The top two go straight to the semis. 3v6 and 4v5 are knockouts for the other two spots.' },
+];
+function uniFinalsPickHTML(current, note) {
+  const on = SUPER_FINALS.find(f => f.id === current) || SUPER_FINALS[0];
+  return `<div class="uni-fpick"><div class="uni-eyebrow">Finals format</div>
+    <div class="uni-subtabs">${SUPER_FINALS.map(f => `<button type="button" class="uni-subtab${f === on ? ' active' : ''}" aria-pressed="${f === on}" data-act="finals-format" data-format="${f.id}">${f.name}</button>`).join('')}</div>
+    <p class="uni-muted">${on.blurb}${note ? ' ' + note : ''}</p></div>`;
+}
+function uniSetFinalsFormat(format) {
+  if (!uniState) { uniStartPick().finalsFormat = format; uniStartVer++; uniRender(); return; }
+  if (format === (uniState.finalsFormat || 'lucky')) return;
+  window.LadderUniverse.setFinalsFormat(uniState, format, uniNow());
+  uniSave();
+  uniSig = '';
+  uniRender();
+}
 function uniWire(root) {
   root.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', e => {
     const act = b.dataset.act;
@@ -15789,6 +15899,7 @@ function uniWire(root) {
     else if (act === 'talent-preset') uniStartSetPreset(b.dataset.preset);
     else if (act === 'talent-reroll') uniStartSetPreset('random', true);
     else if (act === 'talent-edit') { uniStartPick().editing = !uniStartPick().editing; uniStartVer++; uniRender(); }
+    else if (act === 'finals-format') uniSetFinalsFormat(b.dataset.format);
     else if (act === 'delete') uniDelete();
     else if (act === 'alerts') uniToggleAlerts();
     else if (act === 'alert-style') {
@@ -15882,7 +15993,7 @@ function uniLiveGames(sp, u, now) {
     if (now < g.kickoff - 7 * 86400000 || now > g.kickoff + maxMs) { if (now < g.kickoff && (!next || g.kickoff < next.kickoff)) next = { sp, page: r, key: 'R' + r + 'G' + i, home: g.home, away: g.away, kickoff: g.kickoff }; return; }
     look(r, 'R' + r + 'G' + i, g, g.kickoff, now >= g.kickoff ? U.timelineFor(u, season, r, i) : null);
   }));
-  scfg.finals.forEach((stage, si) => stage.games.forEach(([id]) => {
+  U.finalsOf(u, season).forEach((stage, si) => stage.games.forEach(([id]) => {
     const f = season.finals[id];
     if (f && f.home) look(season.rounds.length + si, id, f, f.kickoff, now >= f.kickoff ? U.finalTimeline(u, season, id) : null);
   }));
@@ -16003,7 +16114,7 @@ function uniOpenTeam(team, n) {
     const g = round[i];
     games.push({ label: 'R' + (r + 1), page: r, key: 'R' + r + 'G' + i, g, kickoff: g.kickoff, score: season.scores['R' + (r + 1) + 'G' + i] });
   });
-  scfg.finals.forEach((st, si) => st.games.forEach(([id]) => {
+  uniStages(season).forEach((st, si) => st.games.forEach(([id]) => {
     const f = season.finals[id];
     if (f && (f.home === team || f.away === team)) {
       games.push({ label: id, page: season.rounds.length + si, key: id, g: f, kickoff: f.kickoff, score: f.score, final: true });
@@ -16477,6 +16588,7 @@ document.querySelectorAll('.sport-btn[data-sport]').forEach(btn => {
     document.getElementById('wc-mens-content').style.display = 'none';
     document.getElementById('cricket-content').style.display = 'none';
     document.getElementById('nba-content').style.display = 'none';
+    document.getElementById('super-content').style.display = 'none';
     document.getElementById('records-panel').style.display = 'none';
     document.getElementById('nrl-year-nav').style.display = 'none';
     document.getElementById('afl-year-nav').style.display = 'none';
@@ -16509,6 +16621,9 @@ document.querySelectorAll('.sport-btn[data-sport]').forEach(btn => {
     } else if (sport === 'nba') {
       document.getElementById('nba-content').style.display = '';
       if (window.NBA) window.NBA.render();
+    } else if (sport === 'super') {
+      document.getElementById('super-content').style.display = '';
+      if (window.SuperRugby) window.SuperRugby.render();
     } else if (sport === 'afl') {
       document.getElementById('afl-content').style.display = '';
       document.getElementById('afl-year-nav').style.display = '';

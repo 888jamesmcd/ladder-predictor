@@ -390,6 +390,22 @@ const SIM_CONFIG = {
   },
 };
 
+// Super Rugby Pacific: rugby union like Norsk Rugby (same plays, same halves,
+// same golden point) but a higher-scoring one. Everything not listed here is
+// Norsk Rugby's. Set against the real 2026 season (77 games): 28.8 points and
+// 4.2 tries a side, so about 0.146 tries a point.
+SIM_CONFIG.super = Object.assign({}, SIM_CONFIG.rugby, {
+  AVG: 27, TEMPO: 9,
+});
+SIM_CONFIG.headlines.super = Object.assign({}, SIM_CONFIG.headlines.rugby, {
+  lowScore: 7, lowTotal: 38, highTotal: 75, bigScore: 60, pileOn: 55,
+});
+SIM_CONFIG.progression.super = Object.assign({}, SIM_CONFIG.progression.rugby, {
+  triesPerPoint: 0.146, penaltyBase: 0.6, penaltyPerPoint: 0.015,
+});
+// Both rugby union leagues share their scoring rules and their match shape.
+function isUnion(sport) { return sport === 'rugby' || sport === 'super'; }
+
 // ============================================================
 // RNG — injectable and seeded, so a sim is reproducible and a
 // re-roll is just "same inputs, fresh seed".
@@ -423,7 +439,7 @@ function hashKey(str) {
   return h >>> 0;
 }
 function num(v, fallback) { const n = Number(v); return Number.isFinite(n) ? n : fallback; }
-function sportCfg(config, sport) { return sport === 'afl' ? config.afl : sport === 'rugby' ? config.rugby : sport === 'nba' ? config.nba : config.nrl; }
+function sportCfg(config, sport) { return sport === 'afl' ? config.afl : isUnion(sport) ? config[sport] : sport === 'nba' ? config.nba : config.nrl; }
 
 // ============================================================
 // SCORE ACCESS — the app's flat "R{n}G{i}" keying
@@ -822,8 +838,8 @@ function poissonP(k, lambda) {
 // dropGoals }. Every way of making the total is weighed by how likely it is
 // (tries and penalty goals by Poisson, conversions by the conversion rate) and
 // one is drawn.
-function rugbyBreakdown(points, rng, config) {
-  const p = (config || SIM_CONFIG).progression.rugby;
+function rugbyBreakdown(points, rng, config, sport) {
+  const p = (config || SIM_CONFIG).progression[sport || 'rugby'];
   const P = Math.max(0, Math.round(points));
   const lt = Math.max(0.2, P * p.triesPerPoint);
   const lk = p.penaltyBase + P * p.penaltyPerPoint;
@@ -1477,7 +1493,7 @@ function buildProgression(opts) {
       opts.awaySplit || generateGoalsBehinds(away, rng, config),
       rng, config).steps;
   }
-  if (opts.sport === 'rugby') return buildRugbyTimeline(home, away, rng, config, opts.gp).steps;
+  if (isUnion(opts.sport)) return buildRugbyTimeline(home, away, rng, config, opts.gp, opts.sport).steps;
   if (opts.sport === 'nba') return buildNbaTimeline(home, away, rng, config, opts.ot | 0).steps;
   return buildNrlTimeline(home, away, rng, config).steps;
 }
@@ -1487,9 +1503,9 @@ function buildProgression(opts) {
 // Returns { steps, periods } like buildNrlTimeline. Steps carry each side's
 // running tries, conversions, penalties and drop goals (and goals: conversions
 // plus penalty goals); periods carry the same counts at each break.
-function buildRugbyTimeline(home, away, rng, config, gp) {
+function buildRugbyTimeline(home, away, rng, config, gp, sport) {
   const P = config.progression;
-  const n = P.rugby;
+  const n = P[sport || 'rugby'];
   const margin = home - away;
   const golden = !!gp && margin !== 0 && (Math.abs(margin) === 3 || Math.abs(margin) === 5);
   const winnerSide = margin > 0 ? 'home' : 'away';
@@ -1519,7 +1535,7 @@ function buildRugbyTimeline(home, away, rng, config, gp) {
     return w.map(x => x / sum);
   };
 
-  const breakdown = ['home', 'away'].map(team => [team, rugbyBreakdown(reg[team], rng, config)]);
+  const breakdown = ['home', 'away'].map(team => [team, rugbyBreakdown(reg[team], rng, config, sport)]);
   const gapAfter = e => e.play === 'convertedTry' || e.play === 'try' ? n.gapAfterTry : n.gapAfterGoal;
   // Lay the plays out; a half too crowded to keep every gap is dealt again
   // (a few tries at most), so the clock never squeezes two scores together.
@@ -1843,7 +1859,7 @@ function buildMatchTimeline(opts) {
     return tl;
   }
   // Rugby union: the score says whether golden point settled it (s.gp).
-  if (opts.sport === 'rugby') return buildRugbyTimeline(home, away, rng, config, !!s.gp);
+  if (isUnion(opts.sport)) return buildRugbyTimeline(home, away, rng, config, !!s.gp, opts.sport);
   // Basketball: the score says how many overtimes there were (s.ot).
   if (opts.sport === 'nba') return buildNbaTimeline(home, away, rng, config, s.ot | 0);
   if (br) {
@@ -1945,7 +1961,7 @@ function buildHeadlines(opts) {
   const config = opts.config || SIM_CONFIG;
   const { sport, teams, rounds, scores, seeds, roundIdx } = opts;
   const H = config.headlines;
-  const th = sport === 'afl' ? H.afl : sport === 'rugby' ? H.rugby : sport === 'nba' ? H.nba : H.nrl;
+  const th = sport === 'afl' ? H.afl : isUnion(sport) ? H[sport] : sport === 'nba' ? H.nba : H.nrl;
   const seasonKey = opts.seasonKey || '';
   const round = rounds[roundIdx] || [];
   if (!round.length) return [];
@@ -1996,7 +2012,7 @@ function buildHeadlines(opts) {
       // Comeback — rebuild the same play-by-play the card animated and look for
       // the largest deficit the winner came back from.
       tl = buildMatchTimeline({ sport, seasonKey, roundIdx, gameIdx: gi, game, config,
-        score: sport === 'rugby' && scores[scoreKey(roundIdx, gi)].gp ? Object.assign({ gp: true }, s)
+        score: isUnion(sport) && scores[scoreKey(roundIdx, gi)].gp ? Object.assign({ gp: true }, s)
           : sport === 'nba' && scores[scoreKey(roundIdx, gi)].ot ? Object.assign({ ot: scores[scoreKey(roundIdx, gi)].ot }, s) : s });
       // Basketball overtime: how many is in the timeline's periods.
       const otCount = sport === 'nba' ? tl.periods.length - 4 : 0;
@@ -2009,7 +2025,7 @@ function buildHeadlines(opts) {
         ], used, 'ot') });
       }
       // Rugby union golden point is in the score, not the margin.
-      const rugbyGolden = sport === 'rugby' && tl.periods.some(p => p.label === 'GP');
+      const rugbyGolden = isUnion(sport) && tl.periods.some(p => p.label === 'GP');
       if (rugbyGolden) {
         const gpPlay = tl.steps[tl.steps.length - 1].play;
         const how = gpPlay === 'try' ? 'try' : gpPlay === 'dropGoal' ? 'drop goal' : 'penalty';
@@ -2019,8 +2035,8 @@ function buildHeadlines(opts) {
           'A golden-point ' + how + ' wins it for ' + winner + ' against ' + loser,
         ], used, 'gp') });
       }
-      // Union: a try-fest, and the half-time bonus point.
-      if (sport === 'rugby') {
+      // Union: a try-fest, and the bonus points.
+      if (isUnion(sport)) {
         const ftR = tl.periods[tl.periods.length - 1].score;
         const wT = ftR[homeWon ? 'home' : 'away'].tries;
         if (wT >= 7) {
@@ -2034,11 +2050,27 @@ function buildHeadlines(opts) {
         // banked it went on to lose, or a winner had to come from behind.
         const htR = tl.periods[0].score;
         const htW = htR[homeWon ? 'home' : 'away'].points, htL = htR[homeWon ? 'away' : 'home'].points;
-        if (only != null && htL > htW) {
+        if (sport === 'rugby' && only != null && htL > htW) {
           cands.push({ kind: 'htBonus', minor: true, weight: 26 + (htL - htW) / 2, text: pickVariant(rng, [
             loser + ' bank a half-time bonus point but lose to ' + winner,
             loser + ' lead at the break for a bonus point, then fall to ' + winner + ' ' + ws + '–' + ls,
           ], used, 'htBonus') });
+        }
+        // Super Rugby's: three tries clear is a bonus-point win, and losing by
+        // seven or less earns one too.
+        if (sport === 'super' && only != null) {
+          const lT = ftR[homeWon ? 'away' : 'home'].tries;
+          if (wT - lT >= 3) {
+            cands.push({ kind: 'tryBonus', minor: true, weight: 34 + (wT - lT), text: pickVariant(rng, [
+              winner + ' take a bonus-point win over ' + loser + ', ' + ws + '–' + ls,
+              wT + ' tries to ' + lT + ': ' + winner + ' bank the bonus point against ' + loser,
+            ], used, 'tryBonus') });
+          } else if (margin <= 7) {
+            cands.push({ kind: 'losingBonus', minor: true, weight: 27, text: pickVariant(rng, [
+              loser + ' leave with a losing bonus point after going down to ' + winner + ' by ' + margin,
+              winner + ' beat ' + loser + ' ' + ws + '–' + ls + ', but the losers take a bonus point',
+            ], used, 'losingBonus') });
+          }
         }
       }
       let deficit = 0;
@@ -2407,7 +2439,7 @@ function buildHeadlines(opts) {
     // half). Every game has one, so they only ever feed the match centre.
     if (only != null) {
       const fmt = sp => sp.goals + '.' + sp.behinds;
-      if (!drawn && tl && (sport === 'nrl' || sport === 'rugby')) {
+      if (!drawn && tl && (sport === 'nrl' || isUnion(sport))) {
         const w = homeWon ? 'home' : 'away', l = homeWon ? 'away' : 'home';
         const ht = tl.periods[0].score, ft = tl.periods[1].score;
         const htLead = ht[w].points - ht[l].points;
@@ -2634,7 +2666,7 @@ function simulateGame(opts) {
   if (isDraw) {
     const level = sport === 'nrl'
       ? Math.min(nrlEvenScore(rawTotal / 2, cfg), cfg.SCORE_CEIL - 1)
-      : sport === 'rugby' ? Math.min(rugbyScore(rawTotal / 2, cfg), cfg.SCORE_CEIL - 5)
+      : isUnion(sport) ? Math.min(rugbyScore(rawTotal / 2, cfg), cfg.SCORE_CEIL - 5)
       : clamp(Math.round(rawTotal / 2), 0, cfg.SCORE_CEIL);
     // Golden point: a game level at full time is usually settled by a field goal
     // in extra time. That's why the NRL has far more 1-point margins than draws.
@@ -2654,7 +2686,7 @@ function simulateGame(opts) {
       const win = lose + Math.max(1, Math.round(Math.abs(gaussian(rng, 0, oc.margin))));
       const homeWins = rng() < 0.5 + clamp((expHome - expAway) / 40, -0.25, 0.25);
       if (homeWins) { hs = win; as = lose; } else { hs = lose; as = win; }
-    } else if (sport === 'rugby' && rng() < cfg.goldenPoint.settle) {
+    } else if (isUnion(sport) && rng() < cfg.goldenPoint.settle) {
       // Union golden point: the first score wins it, a try (5) or a kick (3).
       goldenPoint = true;
       const gpPts = rng() < cfg.goldenPoint.tryShare ? 5 : 3;
@@ -2677,7 +2709,7 @@ function simulateGame(opts) {
       if (winner <= loser) winner = loser + 2;
       const fg = nrlFieldGoals(winner, loser, rng, cfg);
       winner = fg.winner; loser = fg.loser;
-    } else if (sport === 'rugby') {
+    } else if (isUnion(sport)) {
       loser = rugbyScore(loser, cfg);
       winner = rugbyScore(winner, cfg);
       if (winner <= loser) winner = rugbyScore(loser + 1, cfg, loser + 1);
@@ -2710,7 +2742,7 @@ function simulateGame(opts) {
   // Rugby union: hardly any game has under minGameTotal between the two sides.
   // Top it up with penalty goals, keeping the result: the loser kicks one if
   // it still loses, otherwise the winner does; a draw gets one each.
-  if (sport === 'rugby' && !goldenPoint && hs + as < cfg.minGameTotal && rng() >= cfg.keepLowTotal) {
+  if (isUnion(sport) && !goldenPoint && hs + as < cfg.minGameTotal && rng() >= cfg.keepLowTotal) {
     for (let guard = 0; guard < 8 && hs + as < cfg.minGameTotal; guard++) {
       if (hs === as) { hs += 3; as += 3; continue; }
       const homeWon = hs > as;
@@ -2721,7 +2753,7 @@ function simulateGame(opts) {
   }
 
   // Last guard: 0-0 would read as "not played" everywhere downstream.
-  if (hs === 0 && as === 0) { hs = sport === 'nrl' ? 6 : sport === 'rugby' ? 3 : 30; as = hs; }
+  if (hs === 0 && as === 0) { hs = sport === 'nrl' ? 6 : isUnion(sport) ? 3 : 30; as = hs; }
 
   const res = { home: hs, away: as, expHome, expAway, actualMargin, total: hs + as, goldenPoint };
   if (ot) res.ot = ot;
@@ -2758,7 +2790,7 @@ function simulateRound(opts) {
     const res = simulateGame({
       home: round[g].home, away: round[g].away, ratings, volatility, config, sport, rng,
     });
-    out[key] = sport === 'rugby' && res.goldenPoint ? { home: res.home, away: res.away, gp: true }
+    out[key] = isUnion(sport) && res.goldenPoint ? { home: res.home, away: res.away, gp: true }
       : res.ot ? { home: res.home, away: res.away, ot: res.ot } : { home: res.home, away: res.away };
   }
   return out;
