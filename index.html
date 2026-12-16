@@ -16062,20 +16062,21 @@ function uniRenderLive(root, now) {
       ? (UNI_BREAK_NAMES[g.st.label] || g.st.label) : MC_SPORT[c.sp].clock(g.st.period, g.st.clock));
   }));
 }
-// The BBL and the Tests on the Live tab: a card a game, each side with its
-// score (a Test's runs both innings). The text is filled in every tick.
+// Cricket on the Live tab: the BBL and the Tests under one heading, a card a
+// game, each side with its score (a Test's runs both innings). The text is
+// filled in every tick. With nothing on, what's next in each.
 function uniLiveCricketHTML(comps) {
-  return comps.map(k => {
-    const name = 'Cricket · ' + k.name;
-    if (!k.has) return `<div class="lv-code-head">${name}</div><div class="uni-rec-empty">No ${k.name} Universe started yet.</div>`;
-    const cards = k.live.map(g => `<div class="lv-game lv-ck" data-act="live-cricket" data-comp="${k.comp}" data-key="${g.id}" role="button" tabindex="0">
+  const on = comps.filter(k => k.has);
+  const n = on.reduce((a, k) => a + k.live.length, 0);
+  const head = `<div class="lv-code-head">Cricket${n ? ` <span class="uni-live-pill">${n} live</span>` : ''}</div>`;
+  if (!on.length) return head + '<div class="uni-rec-empty">No Cricket Universe started yet.</div>';
+  if (n) return head + on.map(k => k.live.map(g => `<div class="lv-game lv-ck" data-act="live-cricket" data-comp="${k.comp}" data-key="${g.id}" role="button" tabindex="0">
         <div class="lv-clock"><span class="uni-r-dot"></span><span data-lv-ck-clock="${k.comp}-${g.id}"></span></div>
         <div class="lv-ck-row"><span class="lv-team">${g.tileH}${g.home}</span><span class="lv-ck-score" data-lv-ck-h="${k.comp}-${g.id}"></span></div>
         <div class="lv-ck-row"><span class="lv-team">${g.tileA}${g.away}</span><span class="lv-ck-score" data-lv-ck-a="${k.comp}-${g.id}"></span></div>
-      </div>`).join('');
-    return `<div class="lv-code-head">${name}${k.live.length ? ` <span class="uni-live-pill">${k.live.length} live</span>` : ''}</div>
-      ${cards || `<div class="uni-rec-empty">${k.paused ? (k.comp === 'tests' ? 'The Test cycle is paused.' : 'The BBL season is paused.') : `No ${k.name} games on right now.`}</div>`}${k.live.length || k.paused || !k.next ? '' : `<div class="lv-next">${k.next}</div>`}`;
-  }).join('');
+      </div>`).join('')).join('');
+  const idle = on.every(k => k.paused) ? 'Cricket is paused.' : 'No cricket on right now.';
+  return head + `<div class="uni-rec-empty">${idle}</div>` + on.filter(k => !k.paused && k.next).map(k => `<div class="lv-next">${k.name} · ${k.next}</div>`).join('');
 }
 // A tap on a live game: over to its code, its round, its match centre.
 function uniLiveGo(sp, page, key) {

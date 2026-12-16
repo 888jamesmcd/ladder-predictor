@@ -3782,6 +3782,7 @@ const api = {
   // on now ({ id, home, away, tileH, tileA, clock, sH, sA }) and, when none
   // are, the next one up. Plain text, so the tab can refill it every tick.
   live() {
+    window.Cricket.ui.styles();        // the flags and logos need their sizes here too
     if (!loaded) load();
     const out = [];
     if (!U) out.push({ comp: 'bbl', name: 'BBL', has: false, live: [] });
