@@ -349,6 +349,7 @@ function bigWicket(p, pl, fmt) {
 // CALENDAR (Brisbane)
 // ============================================================
 function bneMidnight(ms) { const off = BNE * MIN; return Math.floor((ms + off) / DAY) * DAY - off; }
+const bneHHMM = ms => new Date(ms + BNE * MIN).toISOString().slice(11, 16);
 function at(day0, dayIdx, hhmm) {
   const [h, m] = hhmm.split(':').map(Number);
   return day0 + dayIdx * DAY + (h * 60 + m) * MIN;
@@ -396,55 +397,121 @@ function planSeason(u, n, startMs) {
   const fixtures = [];
   const gap = (GAME_MINS + 5) * MIN;
   let day0 = bneMidnight(startMs);
+  const days = daysOf(u), slots = flatSlots(days);
   rounds.forEach((games, r) => {
     games.forEach(([home, away], g) => {
       let ko;
       if (test) ko = startMs + r * gap;
       else if (u.startNow && n === 1 && r === 0) ko = startMs + Math.floor(g / 2) * gap + (g % 2) * 0;
-      else ko = at(day0, r * 2 + Math.floor(g / 2), slotsOf(u)[g % 2]);
+      else ko = at(day0, r * days.length + slots[g][0], slots[g][1]);
       fixtures.push({ id: `r${r + 1}g${g + 1}`, r, home, away, ko, venue: VENUES[home] });
     });
   });
   const last = Math.max(...fixtures.map(f => f.ko));
   const finals = {};
   FINALS.forEach((f, i) => {
-    finals[f.id] = { id: f.id, ko: test ? last + (i + 1) * gap : at(bneMidnight(last), f.day, u.finalsTime || slotsOf(u)[1]) };
+    finals[f.id] = { id: f.id, ko: test ? last + (i + 1) * gap : at(bneMidnight(last), f.day, finalTimeOf(u, f.id)) };
   });
   const end = finals.F.ko + GAME_MINS * MIN;
   const next = test ? end + 5 * MIN : at(bneMidnight(end), BREAK_DAYS, '00:00');
   return { n, year: 2026 + n, fixtures, finals, games: {}, next, champion: null };
 }
 
-// A Universe's start times (Kick-off times): the early and late game.
+// A Universe's start times (Kick-off times). u.days: one list of times per
+// day of a round, four in all. u.finalTimes: { Q: 'HH:MM', ... }. (u.slots and
+// u.finalsTime are the older early/late pair and one time for every final.)
+const ROUND_GAMES = 4;
+const isTime = t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+const toMins = hhmm => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
 function slotsOf(u) { return (u && u.slots) || SLOTS; }
-// New start times from the next game not yet under way: each keeps its day.
-// Returns how many games moved.
-function setBBLTimes(u, slots, now, finalsTime) {
-  slots = slots.slice().sort();
-  u.slots = slots;
-  if (finalsTime) u.finalsTime = finalsTime;
-  const season = seasonOf(u);
-  let moved = 0;
-  const move = (f, slot) => {
-    if (season.games[f.id] || f.ko <= now) return;
-    const ko = at(bneMidnight(f.ko), 0, slot);
-    if (ko <= now + MIN || ko === f.ko) return;
-    f.ko = ko; moved++;
-  };
-  season.fixtures.forEach(f => move(f, slots[(Number(f.id.split('g')[1]) - 1) % 2]));
-  FINALS.forEach(fd => move(season.finals[fd.id], u.finalsTime || slots[1]));
-  if (!season.champion) season.next = at(bneMidnight(season.finals.F.ko + GAME_MINS * MIN), BREAK_DAYS, '00:00');
-  return moved;
+function daysOf(u) { return ((u && u.days) || [slotsOf(u), slotsOf(u)]).map(d => d.slice().sort()); }
+function finalTimeOf(u, id) { return (u.finalTimes && u.finalTimes[id]) || u.finalsTime || slotsOf(u)[1]; }
+const flatSlots = days => days.flatMap((d, i) => d.map(t => [i, t]));
+const seasonEnd = season => at(bneMidnight(season.finals.F.ko + GAME_MINS * MIN), BREAK_DAYS, '00:00');
+// What's wrong with a set of times, or null if they'll do.
+function bblProblem(days, finals) {
+  if (!days.length) return 'Add at least one day.';
+  for (let d = 0; d < days.length; d++) {
+    if (!days[d].length) return `Day ${d + 1} has no games. Add a time or remove the day.`;
+    if (!days[d].every(isTime)) return `Day ${d + 1} has a time that isn't a time.`;
+    if (new Set(days[d]).size !== days[d].length) return `Day ${d + 1} has the same time twice.`;
+  }
+  const flat = flatSlots(days), n = flat.length;
+  if (n < ROUND_GAMES) return `A round has four games, so it needs four start times. You have ${n}.`;
+  if (n > ROUND_GAMES) return `A round has only four games. Take out ${n - ROUND_GAMES} of the ${n} times.`;
+  const first = toMins(flat[0][1]), last = toMins(flat[n - 1][1]);
+  if (last + GAME_MINS > first + 1440) return 'The last game of a round would still be going when the next round starts. Start it earlier, or the first one later.';
+  if (!FINALS.every(f => isTime(finals[f.id]))) return 'A final is missing its time.';
+  let prev = last, name = 'last game of round 10';
+  for (const f of FINALS) {
+    const t = f.day * 1440 + toMins(finals[f.id]);
+    if (prev + GAME_MINS > t) return `The ${name} would still be going when the ${f.name} starts.`;
+    prev = t; name = f.name;
+  }
+  return null;
+}
+// Change a Universe's times: { days, finals: { id: 'HH:MM' }, one: { gameId: 'HH:MM' } }.
+// New days move every round from the next one not under way (and, when each
+// day keeps as many games, what's left of this one). Returns
+// { err } or { from: the first round moved, or null, ko: its first ball }.
+// On an error the universe may be half changed: try it on a copy first.
+function setBBLTimes(u, o, now) {
+  const days = o.days.map(d => d.slice().sort()), err = bblProblem(days, o.finals);
+  if (err) return { err };
+  const season = seasonOf(u), was = daysOf(u);
+  const open = f => !season.games[f.id] && f.ko > now;
+  const out = { from: null, ko: null };
+  FINALS.forEach(fd => { if (!season.games[fd.id]) u.finalTimes = Object.assign({}, u.finalTimes, { [fd.id]: o.finals[fd.id] }); });
+  if (JSON.stringify(days) !== JSON.stringify(was)) {
+    u.days = days;
+    const flat = flatSlots(days), same = days.length === was.length && days.every((d, i) => d.length === was[i].length);
+    const rounds = Array.from({ length: ROUNDS }, (_, r) => season.fixtures.filter(f => f.r === r));
+    const r0 = rounds.findIndex((fs, r) => fs.length && rounds.slice(r).every(x => x.every(open)));
+    if (same) rounds.slice(0, r0 < 0 ? ROUNDS : r0).forEach(fs => fs.forEach((f, g) => {
+      const ko = at(bneMidnight(f.ko), 0, flat[g][1]);
+      if (open(f) && ko > now + MIN) f.ko = ko;
+    }));
+    if (r0 >= 0) {
+      const before = Math.max(now + MIN, ...rounds.slice(0, r0).flat().map(f => f.ko + GAME_MINS * MIN));
+      let day0 = bneMidnight(Math.min(...rounds[r0].map(f => f.ko)));
+      while (at(day0, 0, days[0][0]) <= before) day0 += DAY;
+      rounds.slice(r0).forEach((fs, k) => fs.forEach((f, g) => (f.ko = at(day0, k * days.length + flat[g][0], flat[g][1]))));
+      const last = bneMidnight(Math.max(...season.fixtures.map(f => f.ko)));
+      FINALS.forEach(fd => (season.finals[fd.id].ko = at(last, fd.day, o.finals[fd.id])));
+      out.from = r0; out.ko = Math.min(...rounds[r0].map(f => f.ko));
+    }
+  }
+  for (const fd of FINALS) {
+    const f = season.finals[fd.id], ko = at(bneMidnight(f.ko), 0, o.finals[fd.id]);
+    if (season.games[fd.id] || ko === f.ko) continue;
+    if (ko <= now + MIN) return { err: `The ${fd.name} can't move to a time that has already gone.` };
+    f.ko = ko;
+  }
+  for (const id of Object.keys(o.one || {})) { const e = setGameTime(u, id, o.one[id], now); if (e) return { err: e }; }
+  // A game moved on its own, or a last round that kept its old times, can run
+  // later than the usual times say.
+  let prev = Math.max(...season.fixtures.map(f => f.ko)), name = 'last game of round 10';
+  for (const fd of FINALS) {
+    const f = season.finals[fd.id];
+    if (open(f) && prev + GAME_MINS * MIN > f.ko) return { err: `The ${name} would still be going when the ${fd.name} starts.` };
+    prev = f.ko; name = fd.name;
+  }
+  if (!season.champion) season.next = seasonEnd(season);
+  return out;
 }
 // One game to a new time of day (same day). Returns an error, or null.
 function setGameTime(u, id, hhmm, now) {
   const season = seasonOf(u);
-  const f = season.fixtures.find(x => x.id === id) || season.finals[id];
+  const f = season.fixtures.find(x => x.id === id);
   if (!f || season.games[id] || f.ko <= now) return 'That game has already started.';
-  const ko = at(bneMidnight(f.ko), 0, hhmm);
-  if (ko <= now + MIN) return 'That time has already gone.';
+  if (!isTime(hhmm)) return 'That isn\'t a time.';
+  const ko = at(bneMidnight(f.ko), 0, hhmm), name = `${D().BBL_TEAMS[f.home].short} v ${D().BBL_TEAMS[f.away].short}`;
+  if (ko <= now + MIN) return `${name} can't move to a time that has already gone.`;
+  // Neither side can be in another game, and the finals wait for round 10.
+  const clash = season.fixtures.some(x => x !== f && [x.home, x.away].some(c => c === f.home || c === f.away) && Math.abs(x.ko - ko) < GAME_MINS * MIN)
+    || ko + GAME_MINS * MIN > season.finals.Q.ko;
+  if (clash) return `${name} would still be going when the next game starts. Pick an earlier time.`;
   f.ko = ko;
-  if (id === 'F' && !season.champion) season.next = at(bneMidnight(ko + GAME_MINS * MIN), BREAK_DAYS, '00:00');
   return null;
 }
 // Pause: nothing new starts (games under way finish). Resume: everything
@@ -1495,7 +1562,6 @@ function seriesOf(n, r, i, home, away, rng) {
   return { id, round: r, home, away, trophy: home ? T_TROPHY[pairKey(home, away)] || '' : '',
     tests: [0, 1].map(k => ({ id: `${id}t${k + 1}`, day: r * T2_ROUND_DAYS + 3 * k, venue: grounds[k % grounds.length] || '' })) };
 }
-const toMins = hhmm => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
 function timesOf(T) { return Object.assign({ a: T2_START, b: T2_SECOND, pace: 'standard' }, T.times || {}); }
 // Ten rounds, two Tests a round (slots 0 and 1): every pair meets twice,
 // once at each end, so 16 Tests and 4 byes a nation. Each half is a round
@@ -1551,7 +1617,7 @@ function cycleShape(T, n, startMs, semiDay, finalDay) {
   const pace = test ? T2_TESTMODE : T2_PACE[tm.pace] || T2_PACE.standard;
   const dm = paceMins(pace);
   const gap = test ? dm + 1 : (toMins(tm.b) - toMins(tm.a) + 1440) % 1440;
-  return { fmt: 2, n, start: startMs, unit: test ? (2 * dm + 3) * MIN : DAY, gap: gap * MIN, pace: { om: pace.om, lunch: pace.lunch, tea: pace.tea },
+  return { fmt: 2, n, start: startMs, tw: !test && tm.rows ? { rows: tm.rows, ko: tm.ko, one: {} } : undefined, unit: test ? (2 * dm + 3) * MIN : DAY, gap: gap * MIN, pace: { om: pace.om, lunch: pace.lunch, tea: pace.tea },
     semis: [{ id: `c${n}sf1`, day: semiDay, seeds: [0, 3] }, { id: `c${n}sf2`, day: semiDay, seeds: [1, 2] }],
     final: { id: `c${n}final`, day: finalDay, venue: n % 2 ? "Lord's" : 'The Oval' },
     games: {}, nextDay: finalDay + 6, champion: null };
@@ -1624,6 +1690,74 @@ function setTestTimes(T, a, b, pace, now) {
   if (T.mode !== 'test') { c.gap = gap * MIN; c.pace = { om: pc.om, lunch: pc.lunch, tea: pc.tea }; }
   return null;
 }
+// The same for a one-Test-a-round cycle, Test by Test:
+// { rows: [[first, second] x 4], ko: { sf1, sf2, final }, pace, one: { testId: [first, second] } }.
+const T_KO = [['sf1', 'Semi-final 1'], ['sf2', 'Semi-final 2'], ['final', 'Final']];
+function roundTimesOf(T) {
+  const tm = timesOf(T), c = T.cycles && cycleOf(T);
+  let a = tm.a, b = tm.b;
+  // Started with "Start now": the cycle plays at the time it began.
+  if (c && c.fmt === 2 && !(c.tw && c.tw.rows)) { const t = cycleDay(c, c.final.day); a = bneHHMM(t); b = bneHHMM(t + c.gap); }
+  const d = () => [a, b];
+  return { rows: (tm.rows || [0, 1, 2, 3].map(d)).map(r => r.slice()), pace: tm.pace,
+    ko: Object.fromEntries(T_KO.map(([k]) => [k, tm.ko ? tm.ko[k].slice() : d()])) };
+}
+const hm = m => `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}`;
+function roundProblem(o) {
+  const pc = T2_PACE[o.pace] || T2_PACE.standard, dm = paceMins(pc);
+  const all = o.rows.map((r, i) => [`Test ${i + 1}`, r]).concat(T_KO.map(([k, n]) => [n, o.ko[k]]));
+  for (const [name, r] of all) { const e = pairProblem(name, r, pc, dm); if (e) return e; }
+  const inRound = all.slice(0, 6), late = inRound.reduce((p, x) => (x[1][0] > p[1][0] ? x : p)), soon = inRound.reduce((p, x) => (x[1][0] < p[1][0] ? x : p));
+  if (toMins(late[1][0]) + dm > toMins(soon[1][0]) + 1440) return `Day 5 of ${late[0]} would still be going when the next round starts. Start it earlier, or ${soon[0]} later.`;
+  return null;
+}
+function pairProblem(name, r, pc, dm) {
+  if (!r.every(isTime)) return `${name} is missing a time.`;
+  const gap = gapOf(r);
+  if (gap < dm + 5) return `${name}: the second Test day starts before the first one finishes. A ${pc.name.toLowerCase()} Test day takes ${hm(dm)}.`;
+  if (gap > 1440 - dm - 5) return `${name}: the second Test day would still be going when play starts the next morning.`;
+  return null;
+}
+const openStart = (c, d) => { const xs = allTests(c).filter(x => x.day === d && !c.games[x.id]); return xs.length ? Math.min(...xs.map(x => testStart(c, x))) : cycleDay(c, d); };
+// When everything that starts before day d is sure to be over.
+function overBy(c, d) {
+  return Math.max(0, ...allTests(c).filter(x => x.day < d && !(c.games[x.id] && c.games[x.id].slim)).map(x => {
+    const ds = testDayStart(c, x.day, c.games[x.id] || null, x.id);
+    return ds(4) + dayMinsOf(ds) * MIN;
+  }));
+}
+// Returns { err } or { day: the first day moved, ko: its first ball }. On an
+// error the universe may be half changed: try it on a copy first.
+function setRoundTimes(T, o, now) {
+  const err = roundProblem(o);
+  if (err) return { err };
+  const c = cycleOf(T), pc = T2_PACE[o.pace] || T2_PACE.standard, was = roundTimesOf(T);
+  const d0 = firstOpenDay(c, now), left = d0 !== c.nextDay;
+  if (JSON.stringify([o.rows, o.ko, o.pace]) !== JSON.stringify([was.rows, was.ko, was.pace])) {
+    T.times = { a: o.rows[0][0], b: o.rows[0][1], pace: o.pace, rows: o.rows, ko: o.ko };
+    c.tw = { rows: o.rows, ko: o.ko, one: {} };
+    c.pace = { om: pc.om, lunch: pc.lunch, tea: pc.tea };
+    // Already gone today, or the round before isn't over: from the next day.
+    [...new Set(allTests(c).filter(x => x.day >= d0 && !c.games[x.id]).map(x => x.day))].sort((p, q) => p - q).slice(0, 2).forEach(d => {
+      while (openStart(c, d) <= Math.max(now + MIN, overBy(c, d))) (c.shifts = c.shifts || []).push({ from: d, ms: DAY });
+    });
+  }
+  const dm = paceMins(pc);
+  for (const id of Object.keys(o.one || {})) {
+    const x = allTests(c).find(t => t.id === id), w = o.one[id];
+    const name = x && x.home ? `${x.home} v ${x.away}` : 'That Test';
+    if (!x || c.games[id] || testStart(c, x) <= now) return { err: `${name} has already started.` };
+    const e = pairProblem(name, w, pc, dm);
+    if (e) return { err: e };
+    if (!c.tw) c.tw = { rows: null, ko: null, one: {} };
+    c.tw.one = Object.assign({}, c.tw.one, { [id]: w });
+    if (testStart(c, x) <= now + MIN) return { err: `${name} can't move to a time that has already gone.` };
+    const later = allTests(c).filter(t => t.day > x.day && !c.games[t.id]).map(t => t.day), next = later.length ? Math.min(...later) : null;
+    if (testStart(c, x) < overBy(c, x.day)) return { err: `${name} would start before the round before it is over.` };
+    if (next != null && overBy(c, next) > openStart(c, next)) return { err: `Day 5 of ${name} would still be going when the next round starts.` };
+  }
+  return { day: left ? d0 : null, ko: left ? openStart(c, d0) : null };
+}
 // An old one-Test-a-day cycle, ended where it stands for the new format:
 // finished Tests go into the table and the records, ones under way are
 // dropped, and WTC n+1 starts at the next first-day time.
@@ -1643,15 +1777,28 @@ function switchFormat(T, now) {
 }
 // Kick-off times and pauses move a cycle's later days: c.shifts holds
 // { from: day, ms } and every day from `from` on moves by ms.
+// A one-Test-a-round cycle can have its own times for each Test of a round
+// and each knockout (c.tw, from setRoundTimes): [first, second] Test day of a
+// real day. A Test's id says which it is: c1r3s2t1, c1sf1, c1final.
+function ownTimes(c, id) {
+  if (!c.tw || !id) return null;
+  if (c.tw.one[id]) return c.tw.one[id];
+  if (!c.tw.rows) return null;
+  const m = /s(\d)t1$/.exec(id);
+  return m ? c.tw.rows[m[1] - 1] : c.tw.ko[id.replace(/^c\d+/, '')];
+}
+const gapOf = ([a, b]) => (toMins(b) - toMins(a) + 1440) % 1440;
+// The first ball of a Test not yet started.
+function testStart(c, x) { const w = ownTimes(c, x.id), t = cycleDay(c, x.day); return w ? at(bneMidnight(t), 0, w[0]) : t; }
 function cycleDay(c, d) { return c.start + d * c.unit + (c.shifts || []).reduce((a, x) => a + (d >= x.from ? x.ms : 0), 0); }
 // When each day of a Test starts. A Test under way keeps the times it
 // started with (g.ds), whatever happens to the calendar after.
-function testDayStart(c, startDay, g) {
+function testDayStart(c, startDay, g, id) {
   let f;
   if (g && g.ds) { f = k => g.ds[Math.min(k, g.ds.length - 1)]; Object.assign(f, g.pace); return f; }
-  const t0 = cycleDay(c, startDay);
+  const w = ownTimes(c, id), t0 = testStart(c, { id, day: startDay }), gap = w ? gapOf(w) * MIN : c.gap;
   if (c.fmt === 2) {
-    f = k => t0 + Math.floor(k / 2) * c.unit + (k % 2 ? c.gap : 0);
+    f = k => t0 + Math.floor(k / 2) * c.unit + (k % 2 ? gap : 0);
     Object.assign(f, c.pace);
     return f;
   }
@@ -1659,14 +1806,14 @@ function testDayStart(c, startDay, g) {
 }
 function freezeDays(c, x, g) {
   if (c.fmt !== 2) return;
-  const f = testDayStart(c, x.day);
+  const f = testDayStart(c, x.day, null, x.id);
   g.ds = [0, 1, 2, 3, 4, 5].map(f);
   g.pace = Object.assign({}, c.pace);
 }
 // The first day of a cycle with nothing started yet (its next Tests, or the
 // next cycle's start).
 function firstOpenDay(c, after) {
-  const days = allTests(c).filter(x => !c.games[x.id] && cycleDay(c, x.day) > after).map(x => x.day);
+  const days = allTests(c).filter(x => !c.games[x.id] && testStart(c, x) > after).map(x => x.day);
   return days.length ? Math.min(...days) : c.nextDay;
 }
 // A new start time of day ('HH:MM') from the next Tests not yet under way.
@@ -1688,7 +1835,7 @@ function resumeTests(T, now) {
   delete T.pause;
   const c = cycleOf(T);
   const d0 = firstOpenDay(c, from - 1);
-  const k = T.mode === 'test' ? 0 : daysToCatchUp(cycleDay(c, d0), now);
+  const k = T.mode === 'test' ? 0 : daysToCatchUp(openStart(c, d0), now);
   const ms = T.mode === 'test' ? Math.max(0, now - from) : k * DAY;
   if (ms) (c.shifts = c.shifts || []).push({ from: d0, ms });
 }
@@ -1776,7 +1923,7 @@ function advanceTests(T, now) {
     const c = cycleOf(T);
     if (fillDecider(c, now)) changed = true;
     allTests(c).forEach(x => {
-      if (c.games[x.id] || now < cycleDay(c, x.day)) return;
+      if (c.games[x.id] || now < testStart(c, x)) return;
       let g;
       if (x.semi) {
         const [h, a] = knockoutSides(c, x, Infinity);
@@ -2110,7 +2257,7 @@ function testMeta(seed, home, away) {
 function drawWTC(seed) {
   return roundRobin(rngOf(seed + '|wtc')).map(pairs => pairs.map(([home, away]) => Object.assign({ home, away }, testMeta(seed, home, away))));
 }
-const engine = { drawBBL, drawWTC, testMeta, isLegs, drawLegs, switchFormat, setGameTime, dayClose, dayMinsOf, roundOfNow, seriesSides, factsOf, addFacts, newRecords, cloneRec, bblFacts, testFacts, recordsBBL, recordsTests, matchStory, potmOf, sideOf, planCycle2, setTestTimes, timesOf, fillDecider, simFor, traitsOf, styleOf, STYLES, sideXI, sideKeeper, T2_PACE, T2_ROUNDS, testDone, _tune, testRatings, setBBLTimes, pauseBBL, resumeBBL, setTestStart, pauseTests, resumeTests, slotsOf, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
+const engine = { drawBBL, drawWTC, testMeta, isLegs, drawLegs, switchFormat, setGameTime, dayClose, dayMinsOf, roundOfNow, seriesSides, factsOf, addFacts, newRecords, cloneRec, bblFacts, testFacts, recordsBBL, recordsTests, matchStory, potmOf, sideOf, planCycle2, setTestTimes, timesOf, fillDecider, simFor, traitsOf, styleOf, STYLES, sideXI, sideKeeper, T2_PACE, T2_ROUNDS, testDone, _tune, testRatings, setBBLTimes, bblProblem, daysOf, finalTimeOf, setRoundTimes, roundTimesOf, roundProblem, testStart, pauseBBL, resumeBBL, setTestStart, pauseTests, resumeTests, slotsOf, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
   createUniverse, advance, gameAt, gameClock, replay, ladder, seasonStats, simGame, seedPlayers, planSeason,
   FINALS, OVERS, GAME_MINS, seasonOf, finalsTeams, scoreOf, allGames };
 if (typeof module === 'object' && module.exports) { module.exports = engine; return; }
@@ -2492,7 +2639,7 @@ const ORDN = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
 function testInfo(c, x) {
   const g = c.games[x.id];
-  const ds = testDayStart(c, x.day, g && !g.slim ? g : null);
+  const ds = testDayStart(c, x.day, g && !g.slim ? g : null, x.id);
   const st = g && !g.slim ? testAt(g, ds, now()) : g ? { phase: 'done', result: g.result } : { phase: 'pre' };
   const home = g ? g.home : x.home, away = g ? g.away : x.away;
   return { g, st, ds, home, away, ko: ds(0), semi: !!x.semi };
@@ -3281,12 +3428,14 @@ function controlsHTML(tests) {
     </div>
     ${V.follow ? followHTML(tests) : ''}
     ${V.talent ? talentHTML(tests) : ''}
-    ${V.times && X.mode !== 'test' ? timesHTML(tests) : ''}`;
+    ${V.times && tests && X.mode !== 'test' ? timesHTML() : ''}`;
 }
 // "16:00" -> "4:00pm"
 const hhmm12 = s => { const [h, m] = s.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; };
-function timesHTML(tests) {
-  if (tests && cycleOf(TS).fmt === 2) {
+// A Test cycle in one of the old formats: the panel under the buttons.
+// Everything else uses the popup (see openSched).
+function timesHTML() {
+  if (cycleOf(TS).fmt === 2) {
     const tmv = timesOf(TS), pc = T2_PACE[tmv.pace] || T2_PACE.standard;
     const dm = paceMins(pc);
     return `<div class="cku-times">
@@ -3296,46 +3445,183 @@ function timesHTML(tests) {
       <div class="cku-times-row"><button type="button" class="uni-ctl uni-ctl-go" data-cact="times-save">Save</button><button type="button" class="uni-ctl" data-cact="times">Cancel</button></div>
     </div>`;
   }
-  if (tests) {
-    const cur = TS.start || T_START;
-    return `<div class="cku-times">
-      <div class="cku-times-row"><label>Play starts <input type="time" step="300" value="${cur}" data-time="0"></label></div>
-      <p class="uni-muted">A Test runs six hours from here (now ${hhmm12(cur)} to ${hhmm12(addMins(cur, 360))}). The next Tests not yet under way move; any under way keep their times.</p>
-      <div class="cku-times-row"><button type="button" class="uni-ctl uni-ctl-go" data-cact="times-save">Save</button><button type="button" class="uni-ctl" data-cact="times">Cancel</button></div>
-    </div>`;
-  }
-  const [a, b] = slotsOf(U);
-  const season = seasonOf(U), t = now();
-  const soon = allGames(season).filter(x => !season.games[x.id] && x.ko > t).sort((p, q) => p.ko - q.ko).slice(0, 8);
-  const who = x => { const [h, aw] = x.f.final ? finalsTeams(season, x.id, t) : [x.f.home, x.f.away]; return `${h ? team(h).short : 'TBC'} v ${aw ? team(aw).short : 'TBC'}`; };
+  const cur = TS.start || T_START;
   return `<div class="cku-times">
-    <div class="cku-times-row"><label>Early game <input type="time" step="300" value="${a}" data-time="0"></label><label>Late game <input type="time" step="300" value="${b}" data-time="1"></label><label>Finals <input type="time" step="300" value="${U.finalsTime || b}" data-time="2"></label></div>
-    <p class="uni-muted">Two games a day. A game takes about three hours. Games already under way keep their times, everything after moves.</p>
-    ${soon.length ? `<div class="uni-eyebrow">Or move one game</div><div class="cku-gtimes">${soon.map(x => `<label><span>${esc(who(x))} · ${dy(x.ko)}</span><input type="time" step="300" value="${bneHHMM(x.ko)}" data-gtime="${x.id}" data-was="${bneHHMM(x.ko)}"></label>`).join('')}</div>` : ''}
+    <div class="cku-times-row"><label>Play starts <input type="time" step="300" value="${cur}" data-time="0"></label></div>
+    <p class="uni-muted">A Test runs six hours from here (now ${hhmm12(cur)} to ${hhmm12(addMins(cur, 360))}). The next Tests not yet under way move; any under way keep their times.</p>
     <div class="cku-times-row"><button type="button" class="uni-ctl uni-ctl-go" data-cact="times-save">Save</button><button type="button" class="uni-ctl" data-cact="times">Cancel</button></div>
   </div>`;
 }
 const addMins = (s, m) => { const [h, mm] = s.split(':').map(Number); const t = (h * 60 + mm + m) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
-const bneHHMM = ms => new Date(ms + BNE * MIN).toISOString().slice(11, 16);
 function saveTimes() {
-  const val = k => { const i = document.querySelector(`.cku [data-time="${k}"]`); return i && /^\d\d:\d\d$/.test(i.value) ? i.value : null; };
-  if (V.comp === 'tests') {
-    if (!val(0)) return;
-    if (cycleOf(TS).fmt === 2) {
-      const pace = (document.querySelector('.cku [data-tpace]') || {}).value || 'standard';
-      const err = setTestTimes(TS, val(0), val(1) || timesOf(TS).b, pace, now());
-      if (err) { alert(err); return; }
-    } else if (!setTestStart(TS, val(0), now())) { alert('That time has already gone for the next Test. Pick a later one.'); return; }
-    saveTests();
-  } else {
-    if (!val(0) || !val(1)) return;
-    const moved = [...document.querySelectorAll('.cku [data-gtime]')].filter(i => /^\d\d:\d\d$/.test(i.value) && i.value !== i.dataset.was).map(i => [i.dataset.gtime, i.value]);
-    setBBLTimes(U, [val(0), val(1)], now(), val(2));
-    const errs = moved.map(([id, v]) => setGameTime(U, id, v, now())).filter(Boolean);
-    save();
-    if (errs.length) alert(errs[0]);
-  }
+  const val = k => { const i = document.querySelector(`.cku [data-time="${k}"]`); return i && isTime(i.value) ? i.value : null; };
+  if (!val(0)) return;
+  if (cycleOf(TS).fmt === 2) {
+    const pace = (document.querySelector('.cku [data-tpace]') || {}).value || 'standard';
+    const err = setTestTimes(TS, val(0), val(1) || timesOf(TS).b, pace, now());
+    if (err) { alert(err); return; }
+  } else if (!setTestStart(TS, val(0), now())) { alert('That time has already gone for the next Test. Pick a later one.'); return; }
+  saveTests();
   V.times = false;
+}
+
+// ---------- the start times popup ----------
+// Set out like the other leagues' Kick-off times (its .uni-sched styles are in
+// index.html). Nothing changes until Save: the draft is tried on a copy, and
+// the foot says what it would do or what's wrong with it.
+let sched = null;             // { tests, d: the draft, was: it as opened, usual }
+const copyOf = x => JSON.parse(JSON.stringify(x));
+function openSched() {
+  const tests = V.comp === 'tests';
+  let d, usual;
+  if (tests) {
+    d = Object.assign(roundTimesOf(TS), { one: {} });
+    usual = Object.assign(roundTimesOf({}), { one: {} });
+  } else {
+    const season = seasonOf(U);
+    d = { days: daysOf(U), finals: Object.fromEntries(FINALS.map(f => [f.id, bneHHMM(season.finals[f.id].ko)])), one: {} };
+    usual = { days: daysOf(null), finals: Object.fromEntries(FINALS.map(f => [f.id, f.time])), one: {} };
+    FINALS.forEach(f => { if (season.games[f.id]) usual.finals[f.id] = d.finals[f.id]; });
+  }
+  sched = { tests, d, was: JSON.stringify(d), usual };
+  const wrap = document.createElement('div');
+  wrap.id = 'cku-sched';
+  wrap.className = 'mc-overlay';
+  wrap.innerHTML = '<div class="mc-panel uni-sched" role="dialog" aria-modal="true" aria-label="Kick-off times"></div>';
+  wrap.addEventListener('click', e => { if (e.target === wrap) closeSched(); });
+  // Only the foot is redrawn while a time's being picked: redrawing the field
+  // would shut the phone's time wheel.
+  wrap.addEventListener('change', e => { schedField(e.target); schedFoot(); });
+  document.body.appendChild(wrap);
+  document.body.classList.add('cku-noscroll');
+  drawSched();
+}
+function closeSched() {
+  sched = null;
+  const el = document.getElementById('cku-sched');
+  if (el) el.remove();
+  document.body.classList.remove('cku-noscroll');
+}
+const timeField = (attr, v, label, off) => `<input type="time" step="300" ${attr} value="${v}" aria-label="${esc(label)}"${off ? ' disabled title="Already started"' : ''}>`;
+function drawSched() {
+  const p = document.querySelector('#cku-sched .mc-panel');
+  if (!p || !sched) return;
+  p.innerHTML = `<button type="button" class="mc-close" aria-label="Close" data-cact="sched" data-v="close">×</button>
+    <div class="mc-meta">${sched.tests ? 'Tests' : 'BBL'} · kick-off times</div>
+    ${sched.tests ? schedTestsHTML() : schedBBLHTML()}
+    <div class="cku-sfoot" data-sfoot></div>`;
+  schedFoot();
+}
+function schedBBLHTML() {
+  const { d } = sched, season = seasonOf(U), t = bblClock(U, now());
+  const nextIn = day => (day.length ? addMins(bneMax(day), Math.min(195, 1435 - toMins(bneMax(day)))) : '16:00');
+  const soon = season.fixtures.filter(f => !season.games[f.id] && f.ko > t).sort((a, b) => a.ko - b.ko).slice(0, 8);
+  return `<p class="uni-sched-help">Times for each day of a round, Brisbane time. A round has four games, and each takes about three hours.</p>
+    ${d.days.map((day, i) => `<div class="uni-sched-day">
+      <div class="uni-sched-dhead"><span>Day ${i + 1}</span>${d.days.length > 1 ? `<button type="button" class="uni-sched-x" data-cact="sched" data-v="del-day" data-day="${i}">Remove day</button>` : ''}</div>
+      <div class="uni-sched-times">${day.slice().sort().map(x => `<span class="uni-sched-chip">${hhmm12(x)}<button type="button" aria-label="Remove ${hhmm12(x)}" data-cact="sched" data-v="del" data-day="${i}" data-t="${x}">×</button></span>`).join('')}
+        <span class="uni-sched-add">${timeField(`data-sadd="${i}"`, nextIn(day), `New time for day ${i + 1}`)}<button type="button" class="uni-ctl" data-cact="sched" data-v="add" data-day="${i}">Add</button></span></div>
+    </div>`).join('')}
+    ${d.days.length < ROUND_GAMES ? '<button type="button" class="uni-ctl" data-cact="sched" data-v="add-day">Add a day</button>' : ''}
+    <div class="uni-sched-finals"><div class="uni-sched-ftitle">Finals</div>
+      <div class="cku-srows">${FINALS.map(f => `<label class="cku-srow"><span>${f.name}<small>${dy(season.finals[f.id].ko)}</small></span>${timeField(`data-sfinal="${f.id}"`, d.finals[f.id], f.name, season.games[f.id])}</label>`).join('')}</div></div>
+    ${soon.length ? `<div class="uni-sched-finals"><div class="uni-sched-ftitle">Move one game</div>
+      <div class="cku-srows">${soon.map(f => `<label class="cku-srow"><span>${esc(team(f.home).short)} v ${esc(team(f.away).short)}<small>Round ${f.r + 1} · ${dy(f.ko)}</small></span>${timeField(`data-sone="${f.id}"`, d.one[f.id] || bneHHMM(f.ko), `${team(f.home).short} v ${team(f.away).short}`)}</label>`).join('')}</div></div>` : ''}`;
+}
+const bneMax = day => day.slice().sort()[day.length - 1];
+function schedTestsHTML() {
+  const { d } = sched, c = cycleOf(TS), t = testClock(TS, now());
+  const pair = (attr, r, name, off) => `<span class="cku-spair">${timeField(`${attr} data-k="0"`, r[0], `${name}, Test days 1, 3 and 5`, off)}${timeField(`${attr} data-k="1"`, r[1], `${name}, Test days 2 and 4`, off)}</span>`;
+  const head = '<div class="cku-srow cku-shead"><span></span><span class="cku-spair"><small>Days 1, 3, 5</small><small>Days 2, 4</small></span></div>';
+  const soon = allTests(c).filter(x => !x.semi && !x.final && !c.games[x.id] && testStart(c, x) > t).sort((a, b) => testStart(c, a) - testStart(c, b)).slice(0, 8);
+  const who = x => { if (x.home) return `${nation(x.home).name} v ${nation(x.away).name}`; const s = seriesSides(c, x.series, t).seeds; return `${ORDN[s[0]]} v ${ORDN[s[1]]}`; };
+  return `<p class="uni-sched-help">Brisbane time. Two Test days are played each real day, so a Test takes up to three days: days 1 and 2, then 3 and 4, then day 5.</p>
+    <label class="cku-srow"><span>Pace</span><select data-space>${Object.keys(T2_PACE).map(k => `<option value="${k}"${k === d.pace ? ' selected' : ''}>${T2_PACE[k].name}: ${T2_PACE[k].blurb}</option>`).join('')}</select></label>
+    <div class="uni-sched-finals"><div class="uni-sched-ftitle">Each round</div>${head}
+      <div class="cku-srows">${d.rows.map((r, i) => `<div class="cku-srow"><span>Test ${i + 1}</span>${pair(`data-srow="${i}"`, r, `Test ${i + 1}`)}</div>`).join('')}</div>
+      <button type="button" class="uni-ctl" data-cact="sched" data-v="same">Use Test 1's times for all</button></div>
+    <div class="uni-sched-finals"><div class="uni-sched-ftitle">Semi-finals and Final</div>${head}
+      <div class="cku-srows">${T_KO.map(([k, n]) => `<div class="cku-srow"><span>${n}</span>${pair(`data-sko="${k}"`, d.ko[k], n, c.games[`c${c.n}${k}`])}</div>`).join('')}</div></div>
+    ${soon.length ? `<div class="uni-sched-finals"><div class="uni-sched-ftitle">Move one Test</div>${head}
+      <div class="cku-srows">${soon.map(x => { const ds = testDayStart(c, x.day, null, x.id); return `<div class="cku-srow"><span>${esc(who(x))}<small>Round ${x.round + 1} · ${dy(ds(0))}</small></span>${pair(`data-sone="${x.id}"`, d.one[x.id] || [bneHHMM(ds(0)), bneHHMM(ds(1))], who(x))}</div>`; }).join('')}</div></div>` : ''}`;
+}
+// A field's new value into the draft. A Test's second day keeps its distance
+// from the first, and a slower pace pushes it back to fit.
+function schedField(el) {
+  if (!sched || !el.dataset) return;
+  const d = sched.d, s = el.dataset, v = (el.value || '').slice(0, 5);
+  if (s.sfinal) d.finals[s.sfinal] = v;
+  else if (s.space != null) {
+    d.pace = el.value;
+    const dm = paceMins(T2_PACE[d.pace]), need = Math.ceil((dm + 20) / 5) * 5;
+    d.rows.concat(Object.values(d.ko), Object.values(d.one)).forEach(r => { if (r.every(isTime) && gapOf(r) < dm + 5) r[1] = addMins(r[0], need); });
+    drawSched();
+  } else if (sched.tests && s.k != null) {
+    const [a, b] = [...el.parentNode.querySelectorAll('input')];
+    const r = s.srow != null ? d.rows[s.srow] : s.sko ? d.ko[s.sko] : d.one[s.sone] || (d.one[s.sone] = [a.defaultValue, b.defaultValue]);
+    if (s.k === '0' && isTime(v) && r.every(isTime)) { r[1] = addMins(v, gapOf(r)); b.value = r[1]; }
+    r[+s.k] = v;
+  } else if (s.sone) { if (v === el.defaultValue) delete d.one[s.sone]; else d.one[s.sone] = v; }
+}
+// What saving would do, tried on a copy with only what the calendar needs.
+function trySched() {
+  const { d, tests } = sched;
+  if (tests) {
+    const c = cycleOf(TS), t = testClock(TS, now()), games = {};
+    Object.keys(c.games).forEach(id => { const g = c.games[id]; games[id] = { ds: g.ds, pace: g.pace, slim: g.slim }; });
+    const T = { mode: TS.mode, times: TS.times, cycles: [copyOf(Object.assign({}, c, { games }))] };
+    const res = setRoundTimes(T, copyOf(d), t);
+    return res.err ? res : Object.assign(res, { c: T.cycles[0] });
+  }
+  const season = seasonOf(U), games = {};
+  Object.keys(season.games).forEach(id => (games[id] = 1));
+  const u = copyOf({ slots: U.slots, days: U.days, finalTimes: U.finalTimes, finalsTime: U.finalsTime, seasons: [Object.assign({}, season, { games, stats: null, table: null })] });
+  const res = setBBLTimes(u, copyOf(d), bblClock(U, now()));
+  return res.err ? res : Object.assign(res, { season: u.seasons[0] });
+}
+function schedFoot() {
+  const box = document.querySelector('#cku-sched [data-sfoot]');
+  if (!box || !sched) return;
+  const { d, tests } = sched, changed = JSON.stringify(d) !== sched.was;
+  const res = changed ? trySched() : {};
+  let say = '';
+  if (changed && !res.err) {
+    const moves = (a, b, name) => (dy(a) === dy(b) ? `${name} stays on ${dy(a)}, at ${tm(b)}.` : `${name} moves to ${dy(b)}, ${tm(b)} (was ${dy(a)}).`);
+    const was = JSON.parse(sched.was);
+    if (tests) {
+      const c = cycleOf(TS), usual = JSON.stringify([d.rows, d.ko, d.pace]) !== JSON.stringify([was.rows, was.ko, was.pace]);
+      say = res.day == null ? `Nothing left to move in ${cycleName(c.n)}: the new times start with ${cycleName(c.n + 1)}.`
+        : `${usual ? `From ${dy(res.ko)} at ${tm(res.ko)}. ` : ''}${moves(testStart(c, c.final), testStart(res.c, res.c.final), 'The Final')} Tests under way keep their times.`;
+    } else {
+      const s = seasonOf(U);
+      const part = JSON.stringify(d.days) !== JSON.stringify(was.days) ? res.from == null ? `No full rounds left to move this season: the new round times start with ${label(s.n + 1)}. ` : `From Round ${res.from + 1}, ${dy(res.ko)} at ${tm(res.ko)}. ` : '';
+      say = `${part}${moves(s.finals.F.ko, res.season.finals.F.ko, 'The Final')} Games under way keep their times.`;
+    }
+  }
+  const usual = JSON.stringify(Object.assign({}, d, { one: {} })) === JSON.stringify(sched.usual);
+  box.innerHTML = `${res.err ? `<div class="uni-sched-bad" role="alert">${esc(res.err)}</div>` : say ? `<div class="uni-sched-effect">${esc(say)}</div>` : ''}
+    <div class="uni-sched-btns"><button type="button" class="uni-ctl uni-ctl-go" data-cact="sched" data-v="save"${changed && !res.err ? '' : ' disabled'}>Save</button>
+      ${usual ? '' : '<button type="button" class="uni-ctl" data-cact="sched" data-v="usual">Back to the usual times</button>'}
+      <button type="button" class="uni-ctl" data-cact="sched" data-v="close">Cancel</button></div>`;
+}
+function schedAct(act, b) {
+  if (!sched) return;
+  const d = sched.d, i = +b.dataset.day;
+  if (act === 'close') return closeSched();
+  if (act === 'add') {
+    const el = document.querySelector(`#cku-sched [data-sadd="${i}"]`), v = el ? el.value.slice(0, 5) : '';
+    if (isTime(v) && !d.days[i].includes(v)) d.days[i] = d.days[i].concat(v).sort();
+  } else if (act === 'del') d.days[i] = d.days[i].filter(x => x !== b.dataset.t);
+  else if (act === 'del-day') d.days.splice(i, 1);
+  else if (act === 'add-day') d.days.push([]);
+  else if (act === 'same') { d.rows = d.rows.map(() => d.rows[0].slice()); T_KO.forEach(([k]) => { if (!cycleOf(TS).games[`c${cycleOf(TS).n}${k}`]) d.ko[k] = d.rows[0].slice(); }); }
+  else if (act === 'usual') sched.d = copyOf(sched.usual);
+  else if (act === 'save') {
+    if (trySched().err) return schedFoot();
+    if (sched.tests) { setRoundTimes(TS, d, testClock(TS, now())); saveTests(); } else { setBBLTimes(U, d, bblClock(U, now())); save(); }
+    return closeSched();
+  }
+  drawSched();
 }
 
 // The alerts list (lp_kickoffs_cricket), worked out ahead from the same
@@ -3403,7 +3689,7 @@ function testItems(t, items) {
   const starts = new Map();    // first-ball round-ups
   allTests(c).forEach(x => {
     let g = c.games[x.id];
-    const ds = testDayStart(c, x.day, g && !g.slim ? g : null);
+    const ds = testDayStart(c, x.day, g && !g.slim ? g : null, x.id);
     if (ds(0) > t + 7 * DAY || ds(5) + DAY < t) return;
     if (!g) {
       if (x.semi || x.final || !x.home) return;     // who plays isn't settled yet
@@ -3688,7 +3974,21 @@ span.cku-chip { cursor:default; }
 .cku-pl { background:none; border:0; padding:0; color:inherit; font:inherit; cursor:pointer; display:inline-flex; align-items:center; gap:8px; text-align:left; white-space:nowrap; }
 .cku-pl:hover { color:#c9b6ff; text-decoration:underline; }
 .cku-list { list-style:none; padding:0; display:flex; flex-direction:column; gap:6px; }
-.cku-gtimes { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:10px; margin:8px 0 12px; }
+body.cku-noscroll { overflow:hidden; }
+.cku-srows { margin:4px 0 8px; }
+.cku-srow { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:7px 0; font-size:14px; font-weight:700; }
+.cku-srows .cku-srow + .cku-srow { border-top:1px solid #22304f; }
+.cku-srow > span:first-child { min-width:0; }
+.cku-srow small { display:block; color:#a8a8c4; font-size:12px; font-weight:400; }
+.cku-spair { display:flex; gap:6px; flex:none; }
+.cku-spair > * { width:116px; box-sizing:border-box; }
+.cku-srow .cku-spair input { font-size:13px; padding:6px 4px 6px 6px; }
+.cku-shead { padding:8px 0 0; }
+.cku-srow input, .cku-srow select { background:#0f1830; color:#fff; border:1px solid #2a2a4a; border-radius:6px; padding:6px; font:inherit; font-size:14px; color-scheme:dark; min-height:34px; box-sizing:border-box; }
+.cku-srow select { min-width:0; max-width:100%; }
+.cku-srow input:disabled { opacity:.45; }
+.cku-sfoot { position:sticky; bottom:-14px; margin:14px -18px -14px; padding:10px 18px 14px; background:#16213E; border-top:1px solid #2a2a4a; }
+.cku-sfoot .uni-sched-btns { margin-top:0; }
 .cku-gtimes label span { color:#c8c8dc; }
 .cku-phead { display:flex; align-items:center; gap:14px; margin:10px 0 6px; }
 .cku-phead h2 { margin:0 0 4px; font-size:22px; }
@@ -3742,7 +4042,7 @@ function start(mode) {
 }
 
 function onClick(e) {
-  const inside = e.target.closest('.cku, #cku-modal');
+  const inside = e.target.closest('.cku, #cku-modal, #cku-sched');
   if (!inside) return;
   const sport = e.target.closest('[data-act="sport"]');
   if (sport && inside.classList.contains('cku')) { if (typeof window.uniSwitchSport === 'function') window.uniSwitchSport(sport.dataset.sportKey); return; }
@@ -3771,8 +4071,11 @@ function onClick(e) {
     case 'alerts': { const al = alertsApi(); if (al) { al.toggle(); return; } break; }
     case 'pause': if (V.comp === 'tests') { pauseTests(TS, now()); saveTests(); } else { pauseBBL(U, now()); save(); } break;
     case 'resume': if (V.comp === 'tests') { resumeTests(TS, now()); saveTests(); } else { resumeBBL(U, now()); save(); } break;
-    case 'times': V.times = !V.times; V.follow = false; V.talent = false; break;
+    case 'times':
+      if (V.comp !== 'tests' || isOne(cycleOf(TS))) { openSched(); return; }
+      V.times = !V.times; V.follow = false; V.talent = false; break;
     case 'times-save': saveTimes(); break;
+    case 'sched': schedAct(v, b); if (sched) return; break;
     case 'reset':
       if (V.comp === 'tests') {
         if (!confirm('Reset the Test Universe? Every cycle so far goes with it.')) return;
@@ -3825,6 +4128,7 @@ function onClick(e) {
 function onKey(e) {
   if (e.key === 'Enter' && e.target.matches && e.target.matches('.cku [data-padd]')) { e.preventDefault(); squadAdd(); redraw(); return; }
   if (e.key === 'Enter' && e.target.matches && e.target.matches('.cku [data-follow-input]')) { e.preventDefault(); followAdd(); api.render(); return; }
+  if (e.key === 'Escape' && sched) { closeSched(); return; }
   if (e.key === 'Escape' && V.open) { V.open = null; V.back = null; drawModal(); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.cku [data-cact="open"], .cku [data-cact="topen"]')) { e.preventDefault(); e.target.click(); }
 }
@@ -3878,9 +4182,9 @@ const api = {
     if (tests ? TS : U) drawModal(); else if (V.open) { V.open = null; drawModal(); }
   },
   // Re-read storage: when the Universe screen opens, or cloud data arrives.
-  reload() { load(); lastHTML = ''; },
+  reload() { closeSched(); load(); lastHTML = ''; },
   // Leaving the Cricket tab: take the scorecard down.
-  hide() { V.open = null; if (document.getElementById('cku-modal')) drawModal(); lastHTML = ''; },
+  hide() { closeSched(); V.open = null; if (document.getElementById('cku-modal')) drawModal(); lastHTML = ''; },
   // "Cricket S1 R3", for the save menu.
   summary() {
     if (!loaded) load();
