@@ -2665,29 +2665,30 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
 .ub-full-head .ub-premier { margin: 0; font-size: 14px; }
 .ub-full-x { width: 40px; height: 40px; flex-shrink: 0; background: #1d1d33; border: 1px solid #2a2a4a; border-radius: 50%; color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
 .ub-full .ub-wrap { width: 100%; max-width: calc(var(--ub-cols) * 260px); margin: auto; grid-auto-columns: minmax(0, 1fr); overflow: visible; padding: 0; cursor: default; }
-.ub-short { display: none; }
 .ub-tight .ub-full-head h2:has(+ .ub-premier) { display: none; }
 .ub-tight .ub-full-head .ub-premier { flex: 1; min-width: 0; }
-/* A phone: crest beside the short name, with the score under it. */
-.ub-tight { padding-left: 6px; padding-right: 6px; }
+/* A phone: the rounds run down the page, two games across. Each half of the
+   draw keeps its own side, and the last game has the full width. */
+.ub-tight { padding-left: 12px; padding-right: 12px; }
+.ub-tight .ub-wrap { display: flex; flex-direction: column; gap: 14px; margin: 0 auto auto; max-width: 560px; }
+.ub-tight .ub-col { display: block; }
+.ub-tight .ub-stage { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.ub-tight .ub-stage i { font-size: 12px; }
+.ub-tight .ub-games, .ub-tight .ub-games.uni-gf-day { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--ub-rows), auto); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ub-tight .ub-games.ub-one, .ub-tight .ub-games.uni-gf-day { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); }
+.ub-tight .uni-gf-day > *, .ub-tight .uni-gf-day > .ub-gf { grid-row: auto; }
+.ub-tight .ub-game { padding: 7px 9px; }
+.ub-tight .ub-label { margin-bottom: 2px; }
+.ub-short { display: none; }
 .ub-tight .ub-long { display: none; }
 .ub-tight .ub-short { display: inline; }
-.ub-tight .ub-wrap { column-gap: 4px; }
-.ub-tight .ub-games { gap: 5px; }
-.ub-tight .ub-stage { font-size: 9px; letter-spacing: 0; }
-.ub-tight .ub-stage i { font-size: 9px; }
-.ub-tight .ub-game { padding: 3px 4px; border-radius: 6px; }
-.ub-tight .ub-label { flex-wrap: wrap; gap: 0 4px; margin-bottom: 1px; font-size: 8px; line-height: 1.2; }
-.ub-tight .ub-team { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 4px; align-items: center; min-height: 22px; padding: 2px 0; line-height: 1.05; }
-.ub-tight .ub-team + .ub-team { border-top: 1px solid #2f2f50; }
-.ub-tight .ub-team .uni-crest { grid-row: 1 / 3; width: 20px; height: 18px; }
-.ub-tight .ub-team .ub-name { font-size: 11px; font-weight: 700; text-overflow: clip; }
+.ub-tight .ub-team { min-height: 27px; padding: 1px 0; font-size: 14.5px; }
 .ub-tight .ub-team .ub-name small { display: none; }
-.ub-tight .ub-team .ub-pts { min-width: 0; text-align: left; font-size: 11px; }
+.ub-tight .ub-team .uni-crest { width: 32px; height: 20px; }
+.ub-tight .ub-team .ub-pts { min-width: 0; }
 .ub-tight .ub-team .ub-pts:empty { display: none; }
-.ub-tight .ub-team:has(.ub-pts:empty) .ub-name { grid-row: 1 / 3; }
-.ub-tight .ub-tbd { display: flex; }
-.ub-tight .ub-tbd .ub-name { padding-left: 0; font-size: 9px; font-weight: 400; white-space: normal; }
+.ub-tight .ub-tbd .ub-name { padding-left: 0; font-size: 13px; }
+.ub-tight .ub-gf .ub-team { font-size: 17px; min-height: 32px; }
 .ub-premier { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; color: #f2c14e; margin: 6px 0 12px; }
 .rr-news.rr-race { border-left-color: #f2c14e; font-weight: 700; }
 .mc-q-input {
@@ -14786,18 +14787,14 @@ function uniStreak(season, team, now) {
 // Every finals week side by side: who's in each final (or where they'll come
 // from: '1st', 'Winner QF1'), then its time, the score once it's over, or
 // LIVE while it's on. A tap opens that finals day on the Games tab.
-// A bracket on a phone has about 60px a round, so its words come in two sizes.
-const UNI_FINALS_SHORT = { WC: 'Wild card', W1: 'Week 1', SF: 'Semis', PF: 'Prelims', GF: 'Final', QF: 'Quarters', FD: 'Final day',
-  PI: 'Play-in', PI2: 'Last chance', R1: 'Round 1', R2: 'Conf semis', CF: 'Conf finals', NF: 'Finals', QL: 'Quals' };
-const uniTwoSizes = (long, short) => `<span class="ub-long">${long}</span><span class="ub-short">${short}</span>`;
-function uniShortSlot(s) {
-  return s.replace(/^Winner of (\d+) v (\d+)$/, 'W $1v$2').replace(/^Loser of (\d+) v (\d+)$/, 'L $1v$2').replace(/^Winner /, 'W ').replace(/^Loser /, 'L ')
-    .replace(/^(East|West) champion$/, '$1 champ').replace(/^(East|West) (\d) seed \(play-in\)$/, '$2 seed')
-    .replace(/^(East|West) (\d+\w\w)$/, '$2').replace(/^(East|West) semi winner$/, 'W semi');
-}
-function uniShortFinal(id) {
-  if (uniState.sport === 'nba') return id === 'GF' ? 'Final' : id[0] === 'E' ? 'East' : 'West';
-  return id === 'GF' ? 'Final' : id === '3RD' ? '3rd' : id;
+// Two games side by side on a phone leave a name about 90px, so the long ones
+// have a shorter form there. Norsk Rugby goes by nickname.
+const UNI_TIGHT_NAMES = { 'Brisbane Lions': 'Brisbane', 'Geelong Cats': 'Geelong', 'Gold Coast Suns': 'Gold Coast', 'North Melbourne': 'North Melb', 'Port Adelaide': 'Port',
+  'West Coast Eagles': 'West Coast', 'Western Bulldogs': 'Bulldogs', 'Melbourne Rebels': 'Rebels', 'Moana Pasifika': 'Moana', 'Western Force': 'Force' };
+function uniTightName(team) {
+  if (uniState.sport === 'nba') return team.match(/Trail Blazers$|\S+$/)[0];
+  if (uniState.sport === 'rugby') return team.match(/Sea Eagles$|\S+$/)[0];
+  return UNI_TIGHT_NAMES[team] || team;
 }
 
 // The whole bracket on one screen, from a tap on the space around the games.
@@ -14871,29 +14868,32 @@ function uniRenderBracket(root, season, now) {
     const done = g.status === 'final' && f && f.score;
     const pts = done ? f.score[which] : null;
     const won = done && pts > f.score[which === 'home' ? 'away' : 'home'];
-    if (!team) return `<div class="ub-team ub-tbd"><span class="ub-name">${uniTwoSizes(slot, uniShortSlot(slot))}</span></div>`;
+    if (!team) return `<div class="ub-team ub-tbd"><span class="ub-name">${slot}</span></div>`;
     const cfg = uniTeamCfg(team);
     const pos = !season.finalLadder ? 0 : uniState.sport === 'nba'
       ? uniConfGroups(season.finalLadder).find(gr => gr.name === uniConf(team)).rows.indexOf(team) + 1
       : season.finalLadder.indexOf(team) + 1;
     return `<div class="ub-team${done ? (won ? ' ub-won' : ' ub-lost') : ''}">
       <span class="uni-crest uni-crest-xs"><img src="${cfg.logo}" alt=""></span>
-      <span class="ub-name">${pos ? `<small>${pos}</small>` : ''}${uniTwoSizes(uniState.sport === 'nba' ? team.match(/Trail Blazers$|\S+$/)[0] : team, cfg.abbr)}</span>
+      <span class="ub-name">${pos ? `<small>${pos}</small>` : ''}<span class="ub-long">${uniState.sport === 'nba' ? uniTightName(team) : team}</span><span class="ub-short">${uniTightName(team)}</span></span>
       <span class="ub-pts">${pts != null ? pts : ''}</span></div>`;
   };
   const cols = pages.map(({ st, page, games }) => {
     const day = uniDay(U.finalsStageStart(uniState, season, page - season.rounds.length));
     const cards = uniBracketOrder(games, g => g.finalId).map(g => {
       const slots = U.finalSlots(scfg, g.finalId);
-      const when = g.status === 'final' ? uniTwoSizes(uniWord(uniState.sport, 'end'), 'FT')
+      // Numbered, so 'Winner QF1' can be found: 'Qualifying final 1'.
+      const num = uniState.sport !== 'nba' && /^(WC|QF|EF|SF|PF)(\d)$/.exec(g.finalId);
+      const label = uniFinalLabel(g.finalId) + (num && !/\d/.test(uniFinalLabel(g.finalId)) ? ' ' + num[2] : '');
+      const when = g.status === 'final' ? uniWord(uniState.sport, 'end')
         : g.status === 'live' || g.status === 'break' ? '<span class="ub-live">LIVE</span>'
-        : uniTwoSizes(uniTime(g.kickoff), uniTime(g.kickoff).replace(':00', ''));
+        : uniTime(g.kickoff);
       return `<button type="button" class="ub-game${g.finalId === 'GF' ? ' ub-gf' : ''}" data-act="bracket-go" data-page="${page}">
-        <div class="ub-label"><span>${uniTwoSizes(uniFinalLabel(g.finalId), uniShortFinal(g.finalId))}</span><span>${when}</span></div>
+        <div class="ub-label"><span>${label}</span><span>${when}</span></div>
         ${side(g, 'home', slots[0])}${side(g, 'away', slots[1])}
       </button>`;
     }).join('');
-    return `<div class="ub-col"><div class="ub-stage"><b>${uniTwoSizes(UNI_FINALS_NAMES[st.stage], UNI_FINALS_SHORT[st.stage])}</b><i>${uniTwoSizes(day, day.replace(/^(\w{3})\w*,? (\d+) (\w{3}).*$/, '$1 $2 $3'))}</i></div><div class="ub-games${games.length > 1 && games.some(g => g.finalId === 'GF') ? ' uni-gf-day' : ''}">${cards}</div></div>`;
+    return `<div class="ub-col"><div class="ub-stage"><b>${UNI_FINALS_NAMES[st.stage]}</b><i>${day}</i></div><div class="ub-games${games.length > 1 && games.some(g => g.finalId === 'GF') ? ' uni-gf-day' : ''}${games.length === 1 ? ' ub-one' : ''}" style="--ub-rows:${Math.ceil(games.length / 2)}">${cards}</div></div>`;
   }).join('');
   const champ = season.finals.GF && season.finals.GF.score && pages[pages.length - 1].games.find(g => g.finalId === 'GF' && g.status === 'final');
   const gf = season.finals.GF;

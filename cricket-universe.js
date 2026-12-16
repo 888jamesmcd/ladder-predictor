@@ -1077,8 +1077,24 @@ let T_EARLY = 1.12, T_SET = 0.95;      // wicket chances for a new batter, and o
 let T_PULL = 0.55, T_FORM = 1, T_HOME = 1.8;
 // Rain: a washed-out day, a day that loses some overs. Chasing: give up and
 // bat for the draw above this rate (or the second, five down). Fight: a
-// side well behind digs in (and the pitch is flatter by then).
-let T_RAIN = [0.03, 0.2], T_BLOCK = [4, 2.8], T_FIGHT = 5, T_SURFACE = 0.3;
+// side well behind digs in, but not in the last innings.
+let T_RAIN = [0.03, 0.2], T_BLOCK = [5.4, 4.2], T_FIGHT = 5, T_SURFACE = 0.3;
+// The last innings is the hardest: the pitch wears from day 3 on (per day),
+// and a big target brings its own pressure (the most it adds, and the target
+// it starts from).
+let T_WEAR = 0.06, T_CHASE = [0.22, 130];
+// The lead a captain wants before declaring, by the overs left. Enough to be
+// safe, with time to take ten wickets; short of both, they bat on.
+const T_DECLARE = [[40, 230], [60, 270], [80, 310], [100, 350], [130, 390], [170, 430], [250, 480]];
+function declareLead(left) {
+  const t = T_DECLARE;
+  if (left < t[0][0]) return Infinity;   // too late to bowl anyone out
+  for (let i = 1; i < t.length; i++) if (left <= t[i][0]) {
+    const [x0, y0] = t[i - 1], [x1, y1] = t[i];
+    return y0 + (y1 - y0) * (left - x0) / (x1 - x0);
+  }
+  return t[t.length - 1][1];
+}
 function testBallProbs(bat, bowl, ctx) {
   const d = (bat - bowl) / 20;
   const p = Object.assign({}, T_BASE);
@@ -1140,6 +1156,8 @@ function simTest(players, seed, home, away, opts) {
   const inns = [];
   const totals = [];
   let followOn = false;
+  // Some captains are braver than others, and all of them want more on a road.
+  const nerve = clamp(gauss(rngOf(seed + '|declare')) * 15, -25, 35) + clamp((1 - surface) * 180, -40, 90);
 
   function innings(k, bat, target) {
     const bowl = other(bat);
@@ -1190,18 +1208,20 @@ function simTest(players, seed, home, away, opts) {
         const rpo = need / Math.max(1, remaining);
         // Out of reach: bat for the draw.
         aggro = rpo > T_BLOCK[0] || (wkts >= 5 && rpo > T_BLOCK[1]) ? -0.9 : rpo > 4.2 ? 0.8 : rpo > 3.2 ? 0.5 : rpo > 2.4 ? 0.15 : 0;
-      } else if (k === 2 && lead() > 120) aggro = 0.6;
+      } else if (k === 2 && lead() > 250) aggro = 0.9;   // quick runs before a declaration
+      else if (k === 2 && lead() > 120) aggro = 0.5;
       else if (k === 0 && runs > 380) aggro = 0.35;
       const wt = traitsOf(bowler, 'test', players[bowler]);
       const fightNow = lead() < -150;
       const wf = (players[bowler].spin ? spin * 0.92 * (1 + 0.05 * day) : pace) * (newBall ? 1.3 * (1 + 0.15 * wt.newBall) : ballAge > 50 && !players[bowler].spin ? 0.85 : 0.95)
-        * (players[bowler].bowl < 50 ? 1 + 0.35 * wt.golden : 1) * surface;
+        * (players[bowler].bowl < 50 ? 1 + 0.35 * wt.golden : 1) * surface
+        * (1 + T_WEAR * Math.max(0, day - 1)) * (target != null ? 1 + clamp((target - T_CHASE[1]) / 250, 0, 1) * T_CHASE[0] : 1);
       let inOver = 0;
       while (inOver < 6 && wkts < 10) {
         if (target != null && runs >= target) break;
         const x = rng();
         const ctx = { aggro, wf, bt: traitsOf(batXI[s], 'test', players[batXI[s]]), wt, bf: bf[s] };
-        const lift = k > 0 && fightNow ? T_FIGHT : 0;
+        const lift = k > 0 && target == null && fightNow ? T_FIGHT : 0;
         if (x < 0.006) { balls += 'w'; runs += 1; continue; }
         if (x < 0.011) {
           const r = pick(testBallProbs(rating(batXI[s], 'bat', bat) + lift, rating(bowler, 'bowl', bowl), ctx), rng);
@@ -1233,7 +1253,7 @@ function simTest(players, seed, home, away, opts) {
       const L = lead();
       if (k === 0 && wkts < 9 && (runs >= opts.dec1 || (runs >= 400 && o >= 150))) { dec = true; break; }
       if (k === 1 && wkts < 9 && L >= 150 && runs >= 520) { dec = true; break; }
-      if (k === 2 && L >= 150 && ((L >= 450) || (L >= 350 && left <= 170) || (L >= 280 && left <= 125) || (L >= 220 && left <= 95) || (L >= 180 && left <= 70))) { dec = true; break; }
+      if (k === 2 && wkts < 9 && L >= declareLead(left) + nerve) { dec = true; break; }
     }
     const inn = { team: bat, s0: start, bat: batXI, bw: bowlers, plan: plan.join(''), z: packBalls(balls), wk, dec };
     inns.push(inn);
@@ -2077,7 +2097,7 @@ function bankCycle(T, c) {
 }
 
 
-function _tune(o) { if ('early' in o) T_EARLY = o.early; if ('set' in o) T_SET = o.set; if ('pull' in o) T_PULL = o.pull; if ('form' in o) T_FORM = o.form; if ('home' in o) T_HOME = o.home; if ('rain' in o) T_RAIN = o.rain; if ('block' in o) T_BLOCK = o.block; if ('fight' in o) T_FIGHT = o.fight; if ('surface' in o) T_SURFACE = o.surface; }
+function _tune(o) { if ('early' in o) T_EARLY = o.early; if ('set' in o) T_SET = o.set; if ('pull' in o) T_PULL = o.pull; if ('form' in o) T_FORM = o.form; if ('home' in o) T_HOME = o.home; if ('rain' in o) T_RAIN = o.rain; if ('block' in o) T_BLOCK = o.block; if ('fight' in o) T_FIGHT = o.fight; if ('wear' in o) T_WEAR = o.wear; if ('chase' in o) T_CHASE = o.chase; if ('surface' in o) T_SURFACE = o.surface; }
 // Draws for the Cricket tab (cricket.js), made the same way as the seasons here.
 function drawBBL(seed) {
   return makeFixture(D().BBL_CODES, rngOf(seed + '|bbl')).map(games => games.map(([home, away]) => ({ home, away, venue: VENUES[home] })));
@@ -2312,11 +2332,12 @@ function howText(o, live) {
   return '';
 }
 // One innings' batting and bowling, shared by the BBL and Test scorecards.
-function inningsBody(s, inn, batName, bowlName, live, upto, stillToBat) {
+function inningsBody(s, inn, batName, bowlName, live, upto, stillToBat, batCol, bowlCol) {
+    const top = Math.max(1, ...s.bat.map(b => b.r));
     const rows = s.bat.filter(b => b.in).map((b, i) => {
       const atCrease = live && !b.out && (s.bat.indexOf(b) === s.striker || s.bat.indexOf(b) === s.nonStriker);
       const onStrike = live && s.bat.indexOf(b) === s.striker;
-      return `<div class="sc-brow cku-brow${atCrease ? ' crease' : ''}"><span class="sc-name"><button class="cku-pl" data-cact="player" data-v="${esc(b.p)}">${esc(b.p)}</button>${onStrike ? ' <i class="cku-strike">●</i>' : ''}</span>
+      return `<div class="sc-brow cku-brow${atCrease ? ' crease' : ''}" style="--w:${Math.round(b.r * 100 / top)}%"><span class="sc-name"><button class="cku-pl" data-cact="player" data-v="${esc(b.p)}">${esc(b.p)}</button>${onStrike ? ' <i class="cku-strike">●</i>' : ''}</span>
         <span class="sc-how"><span>${esc(howText(b.out, live))}</span></span><span class="sc-runs"><b>${b.r}${b.out ? '' : '*'}</b></span><span class="sc-balls">${b.b}</span>
         <span class="cku-x">${b.f4}</span><span class="cku-x">${b.f6}</span><span class="cku-x">${b.b ? (b.r * 100 / b.b).toFixed(1) : '–'}</span></div>`;
     }).join('');
@@ -2325,7 +2346,7 @@ function inningsBody(s, inn, batName, bowlName, live, upto, stillToBat) {
     const bowl = s.bowl.map(b => `<div class="sc-wrow cku-wrow${live && b.p === s.bowler ? ' crease' : ''}"><span class="sc-name"><button class="cku-pl" data-cact="player" data-v="${esc(b.p)}">${esc(b.p)}</button>${live && b.p === s.bowler ? ' <i class="cku-strike">●</i>' : ''}</span>
       <span>${ov(b.balls)}</span><span>${b.m}</span><span>${b.r}</span><span class="w"><b>${b.w}</b></span><span class="cku-x">${b.balls ? (b.r * 6 / b.balls).toFixed(2) : '–'}</span></div>`).join('');
     const thisOver = live ? overSoFar(inn, upto) : [];
-    return `${live && thisOver.length ? `<div class="cku-over"><span>This over</span>${thisOver.map(c => `<i class="${c === 'W' ? 'w' : c === '4' || c === '6' ? 'b' : ''}">${c}</i>`).join('')}</div>` : ''}
+    return `<div style="--t:${batCol};--o:${bowlCol}">${live && thisOver.length ? `<div class="cku-over"><span>This over</span>${thisOver.map(c => `<i class="${c === 'W' ? 'w' : c === '4' || c === '6' ? 'b' : ''}">${c}</i>`).join('')}</div>` : ''}
       <div class="sc-sect sc-brow cku-brow"><span class="sc-name">${esc(batName)} batting</span><span class="sc-how"></span><span class="sc-runs">R</span><span class="sc-balls">B</span><span class="cku-x">4s</span><span class="cku-x">6s</span><span class="cku-x">SR</span></div>
       ${rows}
       <div class="sc-brow cku-brow sc-ex"><span class="sc-name">Extras</span><span class="sc-how"><span>w ${s.ex.w}, nb ${s.ex.nb}, lb ${s.ex.lb}</span></span><span class="sc-runs"><b>${s.extras}</b></span><span class="sc-balls"></span></div>
@@ -2333,7 +2354,7 @@ function inningsBody(s, inn, batName, bowlName, live, upto, stillToBat) {
       ${yet.length ? `<p class="cku-small"><b>${stillToBat ? 'Yet to bat' : 'Did not bat'}:</b> ${yet.join(', ')}</p>` : ''}
       ${fow ? `<p class="cku-small"><b>Fall of wickets:</b> ${fow}</p>` : ''}
       <div class="sc-sect sc-wrow cku-wrow bowl"><span class="sc-name">${esc(bowlName)} bowling</span><span>O</span><span>M</span><span>R</span><span>W</span><span class="cku-x">Econ</span></div>
-      ${bowl}`;
+      ${bowl}</div>`;
 }
 function modalHTML() {
   if (V.open && V.open[0] === '@') return playerHTML(V.open.slice(1));
@@ -2353,14 +2374,14 @@ function modalHTML() {
     const s = st.inn && st.inn[k];
     const has = s && (k === 0 || st.cur === 1);
     return `<div class="sc-team${(st.cur === k && st.phase === 'live') ? ' now' : ''}">${tile(c, 30)}<span class="sc-tn">${team(c).short}</span>
-      <span class="sc-ts">${has ? scoreTxt(s) : '<span class="dim">Yet to bat</span>'}${has ? `<small>(${ov(s.legal)}/${OVERS} ov)</small>` : ''}</span></div>`;
+      <span class="sc-ts">${has ? `<small>${ov(s.legal)} ov</small>${scoreTxt(s)}` : '<span class="dim">Yet to bat</span>'}</span></div>`;
   };
   const live = st.phase === 'live' && st.cur === shown;
   const s = st.inn && st.inn[shown];
   let body = '';
   if (!s || (shown === 1 && st.cur === 0)) body = `<p class="uni-muted" style="padding:16px 2px">${team(sides[shown]).short} haven't batted yet.</p>`;
   else {
-    body = inningsBody(s, g.inn[shown], team(sides[shown]).name, team(oppOf(g, sides[shown])).name, live, live ? countUpto(st, shown) : 0, live || st.phase === 'pre');
+    body = inningsBody(s, g.inn[shown], team(sides[shown]).name, team(oppOf(g, sides[shown])).name, live, live ? countUpto(st, shown) : 0, live || st.phase === 'pre', tintOf(sides[shown]), tintOf(oppOf(g, sides[shown])));
   }
   if (st.phase === 'done') body = storyBox(matchStory('t20', g, st.inn, st.result)) + body;
   let status = st.phase === 'pre' ? `Starts ${dy(x.ko)}, ${tm(x.ko)}` : statusOf(g, st, x);
@@ -2838,7 +2859,7 @@ function testModalHTML() {
   const line = cd => {
     const sc = testScores(g, st, cd);
     const bat = st.phase === 'live' && st.cur >= 0 && g.inn[st.cur].team === cd;
-    return `<div class="sc-team${bat ? ' now' : ''}">${flag(cd, 40)}<span class="sc-tn">${nm(cd)}</span><span class="sc-ts">${sc || '<span class="dim">Yet to bat</span>'}</span></div>`;
+    return `<div class="sc-team${bat ? ' now' : ''}">${flag(cd, 40)}<span class="sc-tn">${nm(cd)}</span><span class="sc-ts">${sc ? sc.replace(/^(.*) & /, '<em>$1 &amp;</em> ') : '<span class="dim">Yet to bat</span>'}</span></div>`;
   };
   const innN = j => g.inn.slice(0, j + 1).filter(n => n.team === g.inn[j].team).length;
   // Only innings that have started: the rest would give the game away.
@@ -2850,17 +2871,19 @@ function testModalHTML() {
   const inn = g.inn[shown];
   const story = st.phase === 'done' ? storyBox(matchStory('test', g, g.inn.map(z => replay(z)), g.result, x.venue)) : '';
   const days = dayByDay(c, x, g, i.ds, st);
-  const body = story + (days ? `<div class="cku-days"><b>Day by day</b>${days}</div>` : '') + (s ? inningsBody(s, inn, nm(inn.team), nm(inn.team === g.home ? g.away : g.home), live, upto, st.phase !== 'done' && !s.done)
+  const body = story + (days ? `<div class="cku-days"><b>Stumps, day by day</b>${days}</div>` : '') + (s ? inningsBody(s, inn, nm(inn.team), nm(inn.team === g.home ? g.away : g.home), live, upto, st.phase !== 'done' && !s.done, tintOf(inn.team), tintOf(inn.team === g.home ? g.away : g.home))
     + (inn.dec && s.done ? '<p class="cku-small"><b>Declared.</b></p>' : '')
     : '<p class="uni-muted" style="padding:16px 2px">Play hasn\'t started.</p>');
   const what = koLabel(c, x, false);
   const toss = `${nm(g.toss)} won the toss and ${g.toss === g.batFirst ? 'batted' : 'bowled'}${g.followOn && started[2] ? ` · ${nm(g.inn[2].team)} followed on` : ''}`;
+  const full = testStatus(i), stand = st.phase === 'pre' || st.phase === 'done' ? '' : testLead(g, st);
+  const when = stand ? full.replace(': ' + stand, '') : '';
   const rain = g.lost.map((l, d) => (l && (st.phase === 'done' || d < st.day || (d === st.day && st.phase === 'stumps')) ? `day ${d + 1}: ${l === 90 ? 'washed out' : l + ' overs lost'}` : null)).filter(Boolean);
   return `<div class="sc-panel cku-panel" role="dialog" aria-modal="true" aria-label="Scorecard">
     <div class="sc-head cku-tint" style="${tints(g.home, g.away)}">
       <div class="sc-bar"><button class="sc-icon" data-cact="close" aria-label="Close">✕</button><span class="sc-label">${esc(what)} · ${esc(x.venue)}</span><span class="sc-icon"></span></div>
       ${line(g.home)}${line(g.away)}
-      <div class="sc-status">${esc(testStatus(i))}<small class="cku-toss">${esc(toss)}${rain.length ? ' · Rain: ' + esc(rain.join(', ')) : ''}</small></div>
+      <div class="sc-status">${esc(stand || full)}${when ? `<small class="cku-when">${esc(when)}</small>` : ''}<small class="cku-toss">${esc(toss)}${rain.length ? ' · Rain: ' + esc(rain.join(', ')) : ''}</small></div>
       <div class="sc-tabs">${tabs}</div>
     </div>
     <div class="sc-body">${body}</div>
@@ -2888,10 +2911,10 @@ function dayByDay(c, x, g, ds, st) {
     if (d === 5 && !g.caps[5]) break;
     const close = dayClose(g, ds, d);
     if (ds(d) > t) break;
-    if (!g.caps[d]) { rows.push(`<li><span>Day ${d + 1}</span>Washed out</li>`); continue; }
-    if (end <= t && (end <= close || close > t)) { rows.push(`<li><span>Day ${d + 1}</span>${esc(testStatus({ g, st: { phase: 'done', result: g.result }, ds, semi: !!x.semi }))}</li>`); break; }
-    if (close > t) { rows.push(`<li class="now"><span>Day ${d + 1}</span>Play under way</li>`); break; }
-    rows.push(`<li><span>Day ${d + 1}</span>${g.lost[d] ? '<i>rain</i> ' : ''}Stumps: ${esc(testLine(g, testAt(g, ds, close - 1)))}</li>`);
+    if (!g.caps[d]) { rows.push(`<li><span>Day ${d + 1}</span><p>Washed out</p></li>`); continue; }
+    if (end <= t && (end <= close || close > t)) { rows.push(`<li><span>Day ${d + 1}</span><p>${esc(testStatus({ g, st: { phase: 'done', result: g.result }, ds, semi: !!x.semi }))}</p></li>`); break; }
+    if (close > t) { rows.push(`<li class="now"><span>Day ${d + 1}</span><p>Play under way</p></li>`); break; }
+    rows.push(`<li><span>Day ${d + 1}</span><p>${esc(testLine(g, testAt(g, ds, close - 1)))}${g.lost[d] ? ' <i>Rain</i>' : ''}</p></li>`);
   }
   return rows.length ? `<ul>${rows.join('')}</ul>` : '';
 }
@@ -3603,14 +3626,32 @@ const CSS = `
 .cku-sname small { color:var(--ck-dim); font-size:12px; }
 .cku-sstate { font-size:13px; font-weight:700; color:#bfe8d2; text-align:right; }
 @media (max-width: 600px) { .cku-sline { flex-wrap:wrap; } .cku-sstate { width:100%; text-align:left; padding-left:64px; } }
-.cku-panel .sc-status small.cku-toss { display:block; color:var(--ck-dim); font-weight:400; font-size:11px; margin-top:2px; }
-.cku-brow { grid-template-columns:minmax(150px,1.3fr) 1.7fr 48px 40px 36px 36px 52px; }
-.cku-panel .sc-sect .sc-name { overflow:visible; }
-.cku-wrow { grid-template-columns:1fr 44px 36px 44px 36px 52px; }
-.cku-brow .sc-runs, .cku-brow .sc-balls { justify-content:center; }
-.cku-brow .sc-runs b { font-size:16px; }
-.cku-brow .sc-balls, .cku-x { color:#b8b8d4; text-align:center; font-size:14px; font-variant-numeric:tabular-nums; }
-.cku-wrow > span:not(.sc-name) { text-align:center; font-variant-numeric:tabular-nums; }
+/* The scorecard. It borrows the frame from cricket.js's entry screen; its own
+   rows and scoreboard are set out here, under .cku-panel, so a change to that
+   screen can't move them. */
+.cku-panel .sc-team { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px; padding:6px 4px; }
+.cku-panel .sc-team .sc-tn { font-size:17px; }
+.cku-panel .sc-team .sc-ts { font-size:34px; text-align:right; }
+.cku-panel .sc-team .sc-ts small { font-family:'DIN Next LT Pro',sans-serif; font-size:13px; color:#c3c7df; margin-right:9px; }
+.cku-panel .sc-team .sc-ts .dim { font-family:'DIN Next LT Pro',sans-serif; font-size:14px; color:#b4b8d4; }
+.cku-panel .sc-team.now .sc-tn::after { content:''; display:inline-block; width:7px; height:7px; margin-left:8px; border-radius:50%; background:#3fbf7f; vertical-align:2px; }
+.cku-panel .sc-status { width:auto; margin:6px 0 10px; border-radius:12px; padding:8px 12px; font-size:15px; line-height:1.3; }
+.cku-panel .sc-status small { display:block; margin-top:2px; font-weight:400; font-size:12px; color:#c3c7df; }
+.cku-panel .cku-brow { grid-template-columns:minmax(150px,1.1fr) minmax(0,1.5fr) 52px 44px 36px 36px 54px; gap:0 8px; cursor:default; }
+.cku-panel .cku-brow:hover { box-shadow:none; }
+.cku-panel .cku-brow .sc-runs, .cku-panel .cku-brow .sc-balls, .cku-panel .cku-x { text-align:right; font-variant-numeric:tabular-nums; }
+.cku-panel .cku-x { font-size:14px; color:#c3c7df; }
+.cku-panel .cku-brow.crease { box-shadow:inset 0 0 0 1px #3fbf7f88; }
+.cku-panel .cku-brow.crease .sc-how { color:#bfe8d2; }
+.cku-panel .cku-brow.sc-ex { display:grid; background:none; }
+.cku-panel .cku-brow.sc-ex .sc-runs { font-size:17px; }
+.cku-panel .cku-wrow { grid-template-columns:minmax(0,1fr) 46px 36px 44px 36px 54px; min-height:38px; padding-right:10px; }
+.cku-panel .cku-wrow > span:not(.sc-name) { text-align:right; font-variant-numeric:tabular-nums; }
+.cku-panel .cku-wrow .w { font-size:17px; }
+.cku-panel .sc-sect.sc-brow, .cku-panel .sc-sect.sc-wrow { background:none; min-height:0; padding-top:4px; padding-bottom:6px; margin:10px 0 0; border-radius:0; }
+.cku-panel .sc-sect.sc-wrow { margin-top:18px; }
+.cku-panel .sc-sect > span:not(.sc-name) { font-size:12px; font-weight:700; color:#b4b8d4; }
+.cku-panel .sc-name .cku-pl { display:inline; }
 .cku-brow.crease .sc-name, .cku-wrow.crease .sc-name { color:#bfe8d2; }
 .cku-strike { color:#3fbf7f; font-style:normal; font-size:9px; vertical-align:middle; }
 .cku-small { font-size:12px; color:var(--ck-dim); line-height:1.5; margin:6px 2px; }
@@ -3634,7 +3675,8 @@ const CSS = `
 .cku-days { margin:10px 0 6px; font-size:13px; }
 .cku-days ul { list-style:none; padding:0; margin:6px 0 0; display:flex; flex-direction:column; gap:4px; }
 .cku-days li { display:flex; gap:10px; color:#c8c8dc; line-height:1.35; }
-.cku-days li span { color:#9a9ab8; min-width:44px; font-weight:700; }
+.cku-days li span { color:#9a9ab8; flex:0 0 40px; font-weight:700; }
+.cku-days li p { margin:0; min-width:0; }
 .cku-days li.now { color:#bfe8d2; }
 .cku-days li i { color:#7fb0ff; font-style:normal; font-size:11px; }
 .cku-chips { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 10px; }
@@ -3670,9 +3712,16 @@ div.cku-sline { cursor:default; }
   .cku-lead { padding:12px 14px; gap:12px; }
   .cku-lead-n { font-size:34px; }
   .cku-lead b { font-size:18px; }
-  .cku-brow { grid-template-columns:1fr 44px 36px; grid-template-areas:"name runs balls" "how runs balls"; row-gap:0; }
-  .cku-brow .cku-x, .cku-wrow .cku-x { display:none; }
-  .cku-wrow { grid-template-columns:1fr 40px 32px 40px 32px; }
+  .cku-panel .sc-team { gap:10px; padding:5px 0; }
+  .cku-panel .sc-team .sc-ts { font-size:28px; }
+  .cku-panel .cku-brow { grid-template-columns:minmax(0,1fr) 46px 40px; grid-template-areas:"name runs balls" "how runs balls"; min-height:50px; }
+  .cku-panel .cku-brow .sc-name { grid-area:name; align-self:end; }
+  .cku-panel .cku-brow .sc-how { grid-area:how; align-self:start; white-space:nowrap; }
+  .cku-panel .cku-brow .sc-runs { grid-area:runs; }
+  .cku-panel .cku-brow .sc-balls { grid-area:balls; }
+  .cku-panel .sc-sect.sc-brow { grid-template-areas:"name runs balls"; }
+  .cku-panel .sc-sect.sc-brow .sc-how, .cku-panel .cku-brow .cku-x, .cku-panel .cku-wrow .cku-x { display:none; }
+  .cku-panel .cku-wrow { grid-template-columns:minmax(0,1fr) 42px 32px 42px 32px; }
   .cku-table table { font-size:13px; }
 }`;
 let styled = false;
