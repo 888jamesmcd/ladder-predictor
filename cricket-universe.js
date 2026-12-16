@@ -320,12 +320,15 @@ function traitsOf(name, fmt, pl) {
 }
 // The eleven who play, in batting order: the side picked in Squads
 // (sides[code] = { xi, keeper }), or the squad list's first eleven. Short a
-// player, the next on the list fills in.
+// player, the next on the list fills in. A deleted player (gone) never plays.
 function sideXI(sides, players, code, list) {
-  const all = list.map(p => nameIn(players, p)).filter(p => players[p]);
+  const all = list.map(p => nameIn(players, p)).filter(p => players[p] && !players[p].gone);
   const mine = sides && sides[code] && sides[code].xi;
-  const xi = [...new Set((mine || all).filter(p => players[p] && players[p].team === code))].slice(0, 11);
-  for (let i = 0; i < all.length && xi.length < 11; i++) if (!xi.includes(all[i])) xi.push(all[i]);
+  const xi = [...new Set((mine || all).filter(p => players[p] && players[p].team === code && !players[p].gone))].slice(0, 11);
+  const fill = p => { if (xi.length < 11 && !xi.includes(p)) xi.push(p); };
+  all.forEach(fill);
+  // Still short (men on the list deleted): anyone added to the squad since.
+  if (xi.length < 11) Object.keys(players).forEach(p => { if (players[p].team === code && !players[p].gone) fill(p); });
   return xi;
 }
 // Who keeps: the one picked, the usual one, or the eleven's worst bowler.
@@ -2890,7 +2893,7 @@ function followHTML(tests) {
   const X = tests ? TS : U, f = followOf(X);
   const codes = tests ? T_CODES : D().BBL_CODES;
   const tl = tests ? flag : tile, tn = tests ? c => nation(c).name : c => team(c).short;
-  const names = Object.keys(X.players).sort((a, b) => a.localeCompare(b));
+  const names = Object.keys(X.players).filter(p => !X.players[p].gone).sort((a, b) => a.localeCompare(b));
   return `<div class="cku-times cku-follow">
     <div class="uni-eyebrow">Your ${tests ? 'nations' : 'teams'}</div>
     <div class="cku-chips">${codes.map(c => `<button class="cku-chip${f.teams.includes(c) ? ' on' : ''}" data-cact="follow-team" data-v="${c}">${tl(c, 20)} ${tn(c)}</button>`).join('')}</div>
@@ -2936,10 +2939,11 @@ const squadLists = tests => (tests ? D().TEST_SQUADS : D().BBL_SQUADS);
 function sideNow(X, tests, code) {
   const list = squadLists(tests)[code] || [], xi = sideXI(X.sides, X.players, code, list);
   const keeper = sideKeeper(X.sides, X.players, code, (tests ? D().TEST_KEEPERS : D().BBL_KEEPERS)[code], xi);
-  const all = list.map(p => nameIn(X.players, p)).filter(p => X.players[p] && X.players[p].team === code);
-  Object.keys(X.players).forEach(p => { if (X.players[p].team === code && !all.includes(p)) all.push(p); });
+  const all = list.map(p => nameIn(X.players, p)).filter(p => X.players[p] && X.players[p].team === code && !X.players[p].gone);
+  const gone = [];
+  Object.keys(X.players).forEach(p => { const pl = X.players[p]; if (pl.team !== code) return; if (pl.gone) gone.push(p); else if (!all.includes(p)) all.push(p); });
   const bowls = xi.filter(p => p !== keeper).sort((a, b) => X.players[b].bowl - X.players[a].bowl).slice(0, 6);
-  return { xi, keeper, bench: all.filter(p => !xi.includes(p)), bowls };
+  return { xi, keeper, bench: all.filter(p => !xi.includes(p)), bowls, gone };
 }
 const changed = pl => !!pl.orig || pl.style !== undefined || pl.spin0 !== undefined;
 function talentHTML(tests) {
@@ -2948,11 +2952,10 @@ function talentHTML(tests) {
   const tl = tests ? flag : tile, tn = tests ? c => nation(c).name : c => team(c).name;
   if (!codes.includes(V.tteam)) V.tteam = codes[0];
   const code = V.tteam, side = sideNow(X, tests, code), P = X.players;
-  const edits = side.xi.concat(side.bench).filter(p => changed(P[p])).length + (X.sides && X.sides[code] ? 1 : 0);
+  const edits = side.xi.concat(side.bench).filter(p => changed(P[p])).length + side.gone.length + (X.sides && X.sides[code] ? 1 : 0);
   const mean = (list, k, n) => { const v = list.map(p => P[p][k]).sort((a, b) => b - a).slice(0, n); return Math.round(v.reduce((a, b) => a + b, 0) / Math.max(1, v.length)); };
   const os = tests ? 0 : side.xi.filter(p => D().BBL_OVERSEAS.has(P[p].was || p)).length;
   const real = side.bowls.filter(p => P[p].bowl >= 45).length;
-  const played = V.names ? null : (tests ? recordsTests(TS, now()) : recordsBBL(U, now())).car;
   const row = p => {
     const pl = P[p];
     return { p, bowls: side.bowls.includes(p),
@@ -2960,7 +2963,7 @@ function talentHTML(tests) {
         : `<button type="button" class="cku-pl" data-cact="player" data-v="${esc(p)}">${esc(p)}</button>`,
       tags: `${p === side.keeper ? '<em>WK</em>' : ''}${!tests && D().BBL_OVERSEAS.has(pl.was || p) ? '<em class="os">OS</em>' : ''}${changed(pl) ? '<span class="cku-star" title="Changed">●</span>' : ''}`,
       ctl: `<label class="cku-rt">Bat ${talentInput(p, pl, 'bat')}</label><label class="cku-rt">Bowl ${talentInput(p, pl, 'bowl')}</label>${styleSelect(p, pl, tests)}`,
-      end: pl.added && played && !played[p] ? `<button type="button" class="cksq-x" data-cact="squad-del" data-v="${esc(p)}" aria-label="Remove ${esc(p)}">✕</button>` : '' };
+      end: V.names ? '' : `<button type="button" class="cksq-x" data-cact="squad-del" data-v="${esc(p)}" aria-label="Delete ${esc(p)}" title="Delete">✕</button>` };
   };
   return `<div class="cku-times cku-follow cku-squad" style="--t:${tintOf(code)}">
     <div class="cku-chips">${codes.map(c => `<button class="cku-chip${c === code ? ' on' : ''}" data-cact="talent-team" data-v="${c}" aria-pressed="${c === code}">${tl(c, 20)} ${tests ? tn(c) : team(c).short}</button>`).join('')}</div>
@@ -2968,6 +2971,7 @@ function talentHTML(tests) {
     ${window.Cricket.ui.squadList({ own: 'universe', comp: V.comp, code, xi: side.xi.map(row), bench: side.bench.map(row),
       note: [os > 3 ? `${os} overseas (max 3)` : '', real < 5 ? `Only ${real} proper bowler${real === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '),
       hint: 'Drag to set the batting order. Drop a player from the bench onto someone to take his place. A red dot means he bowls.' })}
+    ${window.Cricket.ui.goneHTML(side.gone, p => `data-cact="squad-back" data-v="${esc(p)}"`)}
     ${V.nameErr ? `<p class="cku-err">${esc(V.nameErr)}</p>` : ''}
     <div class="cku-times-row cku-sqf"><label>Keeper <select data-pkeep>${side.xi.map(p => `<option${p === side.keeper ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
       <label>New player <input class="cku-nin" type="text" maxlength="40" placeholder="Name" data-padd></label><button type="button" class="uni-ctl" data-cact="squad-add">Add</button></div>
@@ -3022,23 +3026,48 @@ function squadAdd() {
   const name = inp ? inp.value.replace(/\s+/g, ' ').trim() : '';
   V.nameErr = '';
   if (!X || !name) return;
+  if (X.players[name] && X.players[name].gone && X.players[name].team === V.tteam) { squadBack(name); return; }
   if (X.players[name] || Object.values(X.players).some(pl => pl.was === name)) { V.nameErr = `There's already a ${name} in this Universe.`; return; }
   X.players[name] = { team: V.tteam, bat: 50, bowl: 30, bat0: 50, bowl0: 30, spin: false, added: true };
   saveAny();
 }
+// Out of the squad. A man who's played keeps his scorecards and records, so
+// he's only marked gone (and can come back); one you added who never played
+// goes for good. In the XI, the most similar player on the bench takes his
+// spot, and a side can't drop below eleven.
 function squadDel(p) {
   const X = curX(), pl = X && X.players[p];
-  if (!pl || !pl.added) return;
-  delete X.players[p];
-  const s = X.sides && X.sides[pl.team];
-  if (s && s.xi) s.xi = s.xi.filter(x => x !== p);
+  if (!pl || pl.gone) return;
+  const tests = V.comp === 'tests', code = pl.team, side = sideNow(X, tests, code), P = X.players;
+  V.nameErr = '';
+  if (side.xi.length + side.bench.length <= 11) { alert('A side needs eleven. Add a player first, then delete this one.'); return; }
+  const played = (tests ? recordsTests(TS, now()) : recordsBBL(U, now())).car[p]
+    || (tests ? Object.values(cycleOf(TS).games) : Object.values(seasonOf(U).games)).some(g => (g.inn || []).some(i => i.bat.includes(p)));
+  if (pl.added && !played && !confirm(`Delete ${p}? He hasn't played yet, so he can't be brought back.`)) return;
+  const i = side.xi.indexOf(p);
+  if (i >= 0) {
+    const far = q => Math.abs(P[q].bat - pl.bat) + Math.abs(P[q].bowl - pl.bowl);
+    const xi = side.xi.slice(), sub = side.bench.slice().sort((a, b) => far(a) - far(b))[0];
+    xi[i] = sub;
+    X.sides = X.sides || {};
+    X.sides[code] = Object.assign({}, X.sides[code], { xi }, side.keeper === p && P[sub].bowl < 45 ? { keeper: sub } : null);
+  }
+  if (pl.added && !played) delete P[p]; else pl.gone = true;
   if (X.follow && X.follow.players) X.follow.players = X.follow.players.filter(x => x !== p);
+  saveAny();
+}
+function squadBack(p) {
+  const X = curX(), pl = X && X.players[p];
+  if (!pl) return;
+  delete pl.gone;
+  V.nameErr = '';
   saveAny();
 }
 function talentUndo() {
   const X = curX();
   Object.values(X.players).forEach(pl => {
     if (pl.team !== V.tteam) return;
+    delete pl.gone;
     if (pl.orig) { Object.assign(pl, pl.orig); delete pl.orig; }
     if (pl.spin0 !== undefined) { pl.spin = pl.spin0; delete pl.spin0; }
     delete pl.style;
@@ -3644,6 +3673,7 @@ function onClick(e) {
     case 'talent-undo': talentUndo(); break;
     case 'squad-add': squadAdd(); break;
     case 'squad-del': squadDel(v); break;
+    case 'squad-back': squadBack(v); break;
     case 'spin': setSpin(v); break;
     case 'names': V.names = !V.names; V.nameErr = ''; break;
     case 'tround': V.tround = +v; V.tmanual = true; break;

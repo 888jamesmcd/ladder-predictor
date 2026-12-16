@@ -180,14 +180,15 @@ function sheetsOf(comp) {
 }
 function squadOf(code, comp = 'bbl') {
   const sheet = sheetsOf(comp)[code] || {};
-  return baseSquad(comp, code).concat(sheet.added || []);
+  const gone = sheet.gone || [];
+  return baseSquad(comp, code).concat(sheet.added || []).filter(p => !gone.includes(p));
 }
 // The side's current XI in batting order.
 function xiOf(code, comp = 'bbl') {
   const sheet = sheetsOf(comp)[code];
   const all = squadOf(code, comp);
   if (sheet && Array.isArray(sheet.xi) && sheet.xi.length) return sheet.xi.filter(p => all.includes(p));
-  return baseSquad(comp, code).slice(0, 11);
+  return all.slice(0, 11);
 }
 function teamName(comp, code) { return comp === 'tests' ? TEST_TEAMS[code].name : BBL_TEAMS[code].name; }
 function teamShort(comp, code) { return comp === 'tests' ? TEST_TEAMS[code].name : BBL_TEAMS[code].short; }
@@ -966,18 +967,19 @@ function renderSquads(comp) {
   const bench = squadOf(code, comp).filter(p => !xi.includes(p));
   const os = tests ? 0 : xi.filter(p => BBL_OVERSEAS.has(p)).length;
   const cap = (tests ? TEST_CAPTAINS : BBL_CAPTAINS)[code], keeper = keeperOf(code, comp);
-  const added = (sheetsOf(comp)[code] || {}).added || [];
+  const gone = (sheetsOf(comp)[code] || {}).gone || [];
   const bowls = xi.filter(p => p !== keeper).slice(-5);
   const d = `data-comp="${comp}"`;
   const clubBtns = codes.map(c => `<button data-act="squad" ${d} data-v="${c}" class="${c === code ? 'on' : ''}" aria-pressed="${c === code}" title="${teamName(comp, c)}">${teamTile(comp, c, 30)}</button>`).join('');
   const row = p => ({ p, name: esc(p), tags: `${p === cap ? '<em>C</em>' : ''}${p === keeper ? '<em>WK</em>' : ''}${!tests && BBL_OVERSEAS.has(p) ? '<em class="os">OS</em>' : ''}`, bowls: bowls.includes(p),
-    end: added.includes(p) ? `<button class="cksq-x" data-act="drop-player" ${d} data-v="${esc(p)}" aria-label="Remove ${esc(p)}">✕</button>` : '' });
+    end: `<button class="cksq-x" data-act="drop-player" ${d} data-v="${esc(p)}" aria-label="Delete ${esc(p)}" title="Delete">✕</button>` });
   return `
     <div class="ck-clubs">${clubBtns}</div>
     <div class="ck-sheet" style="--t:${tintOf(code)}">
       <div class="ck-sheet-h">${teamTile(comp, code, 46)}<div><b>${teamName(comp, code)}</b><small>New scorecards start from this side.${tests && !TEST_SQUAD_CHECKED.has(code) ? ' This squad is a best guess, so check it.' : ''}</small></div></div>
       ${squadList({ own: 'predictor', comp, code, xi: xi.map(row), bench: bench.map(row), note: os > 3 ? `${os} overseas (max 3)` : xi.length < 11 ? `${xi.length} of 11` : '',
         hint: 'Drag to set the batting order. Drop a player from the bench onto someone to take his place. The last five bowl (red dot).' })}
+      ${goneHTML(gone, p => `data-act="back-player" ${d} data-v="${esc(p)}"`)}
       <div class="ck-add"><label>Keeper <select data-ckkeep="${comp}">${keeper ? '' : '<option value="">Pick one</option>'}${xi.map(p => `<option${p === keeper ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
         <input id="ck-add-name" placeholder="Add a player" aria-label="Add a player"><button data-act="add-player" ${d}>Add</button></div>
       <button class="ck-ghost" data-act="sheet-reset" ${d}>Back to default XI</button>
@@ -1015,6 +1017,10 @@ function squadList(o) {
     <div class="cksq-t">Bench</div>
     <div class="cksq-g" data-g="bench">${o.bench.map((r, i) => row(r, i, 'bench')).join('') || '<p class="cksq-hint">Nobody on the bench.</p>'}</div>
   </div>`;
+}
+// The deleted, each a tap from coming back. attrs(p) is the button's action.
+function goneHTML(list, attrs) {
+  return list.length ? `<div class="cksq-t">Deleted</div><div class="cksq-gone">${list.map(p => `<button type="button" ${attrs(p)} aria-label="Bring back ${esc(p)}">${esc(p)} <b>Bring back</b></button>`).join('')}</div>` : '';
 }
 const rowsIn = (box, g) => [...box.querySelectorAll(`.cksq-r[data-g="${g}"]`)].map(r => r.dataset.p);
 // how: 'before' or 'after' the target (a drag in the order), or 'swap'.
@@ -1657,8 +1663,17 @@ function onClick(e) {
       break;
     case 'drop-player': {
       const code = squadCode(comp), sheets = sheetsOf(comp), sh = sheets[code] = Object.assign({}, sheets[code]);
-      sh.added = (sh.added || []).filter(p => p !== v);
-      if (sh.xi) sh.xi = sh.xi.filter(p => p !== v);
+      const was = xiOf(code, comp), bench = squadOf(code, comp).filter(p => !was.includes(p)), i = was.indexOf(v);
+      // The first man on the bench takes his spot.
+      if (i >= 0) sh.xi = was.map(p => (p === v ? bench[0] : p)).filter(Boolean);
+      if ((sh.added || []).includes(v)) sh.added = sh.added.filter(p => p !== v);
+      else sh.gone = (sh.gone || []).concat([v]);
+      save(); render();
+      break;
+    }
+    case 'back-player': {
+      const code = squadCode(comp), sheets = sheetsOf(comp);
+      sheets[code] = Object.assign({}, sheets[code], { xi: xiOf(code, comp), gone: ((sheets[code] || {}).gone || []).filter(p => p !== v) });
       save(); render();
       break;
     }
@@ -1668,8 +1683,10 @@ function onClick(e) {
       const code = squadCode(comp);
       if (name && !squadOf(code, comp).includes(name)) {
         const sheets = sheetsOf(comp);
-        const sh = sheets[code] = Object.assign({}, sheets[code]);
-        sh.added = (sh.added || []).concat([name]);
+        const sh = sheets[code] = Object.assign({ xi: xiOf(code, comp) }, sheets[code]);
+        // A deleted player's name brings him back.
+        if ((sh.gone || []).includes(name)) sh.gone = sh.gone.filter(p => p !== name);
+        else sh.added = (sh.added || []).concat([name]);
         save(); render();
       }
       break;
@@ -1858,6 +1875,10 @@ function injectStyles() {
 .cksq-r2 .cksq-p { flex:1000 1 170px; }
 .cksq-c { display:flex; align-items:center; gap:10px; flex:1 1 345px; min-width:0; max-width:100%; padding:0 0 3px 8px; box-sizing:border-box; }
 .cksq-x { flex:none; background:none; border:0; color:#8f97bd; font-size:14px; width:30px; height:30px; cursor:pointer; }
+.cksq-x:hover { color:#ff9b8a; }
+.cksq-gone { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.cksq-gone button { background:none; border:1px dashed #3a4570; border-radius:8px; color:#a9a9c6; font:inherit; font-size:13px; padding:7px 10px; cursor:pointer; }
+.cksq-gone b { color:#fff; margin-left:6px; }
 .cksq-r.lift { opacity:.3; }
 .cksq-r.pick { border:1px solid #f2c94c; background:#2c2f4c; }
 .cksq-r.to-swap { border:1px solid #f2c94c; background:#3a3650; }
@@ -2041,7 +2062,7 @@ window.Cricket = {
   reload() { load(); if (root() && root().offsetParent) render(); },
   // Shared with the Cricket Universe (cricket-universe.js).
   data: { BBL_TEAMS, BBL_CODES, BBL_SQUADS, BBL_KEEPERS, BBL_CAPTAINS, BBL_OVERSEAS, TEST_TEAMS, TEST_SQUADS, TEST_KEEPERS, TEST_CAPTAINS },
-  ui: { tile, ttile, tints, tintOf, esc, ballsToOvers, styles: injectStyles, squadList, dragging: () => !!(drag && drag.on) },
+  ui: { tile, ttile, tints, tintOf, esc, ballsToOvers, styles: injectStyles, squadList, goneHTML, dragging: () => !!(drag && drag.on) },
   // For tests.
   _debug: { get state() { return S; }, bblLadder, finalsTeams, inningsTotals, bowlingFigures, cardResult, BBL_FIXTURES },
 };
