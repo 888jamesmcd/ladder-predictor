@@ -2385,6 +2385,15 @@ function drawModal() {
 // ---------- Tests screens ----------
 let TS = null;                // the Test universe, or null before it starts
 function loadTests() { TS = null; try { const raw = store() && store().getItem(TKEY); if (raw) TS = mendBench(JSON.parse(raw), D().TEST_SQUADS, [T_BAT_STAR, T_BOWL_STAR]); } catch (e) { console.warn('Tests Universe load failed', e); } }
+// A name that used to be someone else's is free to use again. The squad list
+// still says it, so his side is written down first and he keeps his place.
+function holdSide(X, tests, name, not) {
+  const p = Object.keys(X.players).find(k => k !== not && X.players[k].was === name);
+  if (!p) return;
+  const code = X.players[p].team, side = sideNow(X, tests, code);
+  X.sides = X.sides || {};
+  X.sides[code] = Object.assign({}, X.sides[code], { xi: side.xi, keeper: side.keeper });
+}
 // A new name for a player, everywhere in this Universe: squads, scorecards,
 // records, history and follows. He keeps his talent and his style. Returns an
 // error to show, or null.
@@ -2395,6 +2404,7 @@ function renamePlayer(tests, from, to) {
   if (!to) return 'A player needs a name.';
   if (to.length > 40) return 'That name is too long.';
   if (X.players[to]) return `There's already a ${to} in this Universe.`;
+  holdSide(X, tests, to, from);
   const was = X.players[from].was || from;
   const json = JSON.stringify(X).split(JSON.stringify(from)).join(JSON.stringify(to));
   const Y = JSON.parse(json);
@@ -2959,7 +2969,7 @@ function talentHTML(tests) {
   const row = p => {
     const pl = P[p];
     return { p, bowls: side.bowls.includes(p),
-      name: V.names ? `<input class="cku-nin" type="text" maxlength="40" value="${esc(p)}" data-pren="${esc(p)}" aria-label="Rename ${esc(p)}">${pl.was ? `<small class="cku-was">was ${esc(pl.was)}</small>` : ''}`
+      name: V.names ? `<input class="cku-nin" type="text" maxlength="40" value="${esc(p)}" data-pren="${esc(p)}" aria-label="Rename ${esc(p)}">`
         : `<button type="button" class="cku-pl" data-cact="player" data-v="${esc(p)}">${esc(p)}</button>`,
       tags: `${p === side.keeper ? '<em>WK</em>' : ''}${!tests && D().BBL_OVERSEAS.has(pl.was || p) ? '<em class="os">OS</em>' : ''}${changed(pl) ? '<span class="cku-star" title="Changed">●</span>' : ''}`,
       ctl: `<label class="cku-rt">Bat ${talentInput(p, pl, 'bat')}</label><label class="cku-rt">Bowl ${talentInput(p, pl, 'bowl')}</label>${styleSelect(p, pl, tests)}`,
@@ -3027,7 +3037,8 @@ function squadAdd() {
   V.nameErr = '';
   if (!X || !name) return;
   if (X.players[name] && X.players[name].gone && X.players[name].team === V.tteam) { squadBack(name); return; }
-  if (X.players[name] || Object.values(X.players).some(pl => pl.was === name)) { V.nameErr = `There's already a ${name} in this Universe.`; return; }
+  if (X.players[name]) { V.nameErr = `There's already a ${name} in this Universe.`; return; }
+  holdSide(X, V.comp === 'tests', name);
   X.players[name] = { team: V.tteam, bat: 50, bowl: 30, bat0: 50, bowl0: 30, spin: false, added: true };
   saveAny();
 }
@@ -3162,7 +3173,7 @@ function playerHTML(p) {
     <div class="sc-head">
       <div class="sc-bar"><button class="sc-icon" data-cact="${V.back ? 'pback' : 'close'}" aria-label="${V.back ? 'Back' : 'Close'}">${V.back ? '‹' : '✕'}</button><span class="sc-label">${tests ? 'Tests' : 'BBL'} · ${esc(tn(pl.team))}</span><span class="sc-icon"></span></div>
       <div class="cku-phead">${tl(pl.team, 40)}<div><h2>${esc(p)}</h2><div class="cku-chips">${chips.map(x => `<span class="cku-chip on">${esc(x)}</span>`).join('')}</div></div></div>
-      <div class="cku-rate"><label>Bat ${talentInput(p, pl, 'bat')}</label><label>Bowl ${talentInput(p, pl, 'bowl')}</label>${styleSelect(p, pl, tests)}${pl.bowl >= 45 ? `<button type="button" class="uni-ctl cku-spin" data-cact="spin" data-v="${esc(p)}">Bowls ${pl.spin ? 'spin' : 'pace'}</button>` : ''}${pl.orig ? `<small>was ${pl.orig.bat} / ${pl.orig.bowl}</small>` : ''}<button class="uni-ctl${fol ? ' uni-ctl-on' : ''}" data-cact="follow-player" data-v="${esc(p)}">${fol ? '★ Following' : '☆ Follow'}</button></div>
+      <div class="cku-rate"><label>Bat ${talentInput(p, pl, 'bat')}</label><label>Bowl ${talentInput(p, pl, 'bowl')}</label>${styleSelect(p, pl, tests)}${pl.bowl >= 45 ? `<button type="button" class="uni-ctl cku-spin" data-cact="spin" data-v="${esc(p)}">Bowls ${pl.spin ? 'spin' : 'pace'}</button>` : ''}<button class="uni-ctl${fol ? ' uni-ctl-on' : ''}" data-cact="follow-player" data-v="${esc(p)}">${fol ? '★ Following' : '☆ Follow'}</button></div>
     </div>
     <div class="sc-body">
       ${now1 ? `<h3 class="cku-h">${tests ? cycleName(cycleOf(TS).n) : label(seasonOf(U).n)} so far</h3><p class="cku-small">${esc(now1)}</p>` : ''}
@@ -3556,7 +3567,6 @@ const CSS = `
 .cku-sties dd { margin:0; color:#a9a9c6; }
 .cku-squad .cksq-c .cku-sty { flex:1 1 120px; width:auto; }
 .cku-nin { width:min(210px, 100%); background:#14142a; border:1px solid var(--ck-line); color:#fff; border-radius:6px; padding:4px 8px; font:inherit; }
-.cku-was { display:block; color:#8888aa; font-size:11px; margin-top:2px; }
 .cku-err { color:#ffb3b3; font-size:13px; margin:6px 0 0; }
 .cku-day { background:#2a3466; color:#dcdcf0; font-weight:800; font-size:10px; border-radius:4px; padding:2px 6px; letter-spacing:.06em; }
 .cku-series { border:1px solid var(--ck-line); border-radius:14px; margin-bottom:8px; background:var(--ck-card); }
