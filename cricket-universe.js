@@ -355,7 +355,7 @@ function at(day0, dayIdx, hhmm) {
 }
 
 // Every pair once (7 rounds), then three of those rounds again with the
-// grounds swapped: ten games each.
+// grounds swapped: ten games each, five at home.
 function makeFixture(codes, rng) {
   const t = shuffle(codes, rng);
   const n = t.length, rr = [];
@@ -364,12 +364,24 @@ function makeFixture(codes, rng) {
     const ring = [t[0]].concat(t.slice(1).slice(r).concat(t.slice(1).slice(0, r)));
     const games = [];
     for (let i = 0; i < n / 2; i++) {
-      const a = ring[i], b = ring[n - 1 - i];
-      games.push((r + i) % 2 ? [a, b] : [b, a]);
+      games.push([ring[i], ring[n - 1 - i]]);
     }
     rr.push(games);
   }
-  const extra = shuffle(rr, rng).slice(0, ROUNDS - rr.length).map(g => g.map(([h, a]) => [a, h]));
+  // A pair who meet twice get one home game each. The pairs who meet once are
+  // walked in loops, each side hosting the next, so every side hosts half.
+  const order = shuffle(rr, rng), twice = ROUNDS - rr.length;
+  const left = order.slice(twice).flat();
+  while (left.length) {
+    for (let v = left[0][0]; ;) {
+      const i = left.findIndex(g => g.includes(v));
+      if (i < 0) break;
+      const g = left.splice(i, 1)[0];
+      if (g[0] !== v) g.reverse();
+      v = g[1];
+    }
+  }
+  const extra = order.slice(0, twice).map(g => g.map(([h, a]) => [a, h]));
   // Keep a rematch away from its first meeting: first half, then the rest.
   return shuffle(rr, rng).concat(shuffle(extra, rng)).map(g => shuffle(g, rng));
 }
@@ -2066,7 +2078,19 @@ function bankCycle(T, c) {
 
 
 function _tune(o) { if ('early' in o) T_EARLY = o.early; if ('set' in o) T_SET = o.set; if ('pull' in o) T_PULL = o.pull; if ('form' in o) T_FORM = o.form; if ('home' in o) T_HOME = o.home; if ('rain' in o) T_RAIN = o.rain; if ('block' in o) T_BLOCK = o.block; if ('fight' in o) T_FIGHT = o.fight; if ('surface' in o) T_SURFACE = o.surface; }
-const engine = { isLegs, drawLegs, switchFormat, setGameTime, dayClose, dayMinsOf, roundOfNow, seriesSides, factsOf, addFacts, newRecords, cloneRec, bblFacts, testFacts, recordsBBL, recordsTests, matchStory, potmOf, sideOf, planCycle2, setTestTimes, timesOf, fillDecider, simFor, traitsOf, styleOf, STYLES, sideXI, sideKeeper, T2_PACE, T2_ROUNDS, testDone, _tune, testRatings, setBBLTimes, pauseBBL, resumeBBL, setTestStart, pauseTests, resumeTests, slotsOf, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
+// Draws for the Cricket tab (cricket.js), made the same way as the seasons here.
+function drawBBL(seed) {
+  return makeFixture(D().BBL_CODES, rngOf(seed + '|bbl')).map(games => games.map(([home, away]) => ({ home, away, venue: VENUES[home] })));
+}
+// Where a Test between these two is played, and what for.
+function testMeta(seed, home, away) {
+  const grounds = T_GROUNDS[home];
+  return { venue: grounds[Math.floor(rngOf(`${seed}|${home}>${away}`)() * grounds.length)], trophy: T_TROPHY[pairKey(home, away)] || '' };
+}
+function drawWTC(seed) {
+  return roundRobin(rngOf(seed + '|wtc')).map(pairs => pairs.map(([home, away]) => Object.assign({ home, away }, testMeta(seed, home, away))));
+}
+const engine = { drawBBL, drawWTC, testMeta, isLegs, drawLegs, switchFormat, setGameTime, dayClose, dayMinsOf, roundOfNow, seriesSides, factsOf, addFacts, newRecords, cloneRec, bblFacts, testFacts, recordsBBL, recordsTests, matchStory, potmOf, sideOf, planCycle2, setTestTimes, timesOf, fillDecider, simFor, traitsOf, styleOf, STYLES, sideXI, sideKeeper, T2_PACE, T2_ROUNDS, testDone, _tune, testRatings, setBBLTimes, pauseBBL, resumeBBL, setTestStart, pauseTests, resumeTests, slotsOf, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
   createUniverse, advance, gameAt, gameClock, replay, ladder, seasonStats, simGame, seedPlayers, planSeason,
   FINALS, OVERS, GAME_MINS, seasonOf, finalsTeams, scoreOf, allGames };
 if (typeof module === 'object' && module.exports) { module.exports = engine; return; }

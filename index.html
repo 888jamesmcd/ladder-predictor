@@ -2461,8 +2461,10 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
   margin-bottom: 12px;
 }
 
+/* The stage names sit above their columns (two lines for the longest). */
 .finals-grid {
   position: relative;
+  margin-top: 34px;
   height: 485.4px;
 }
 .finals-week-title {
@@ -2474,6 +2476,7 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
   text-align: center;
   margin-bottom: 6px;
 }
+.finals-week .finals-week-title { position: absolute; left: 0; right: 0; bottom: 100%; line-height: 1.2; }
 .finals-week-1 { left: 0px; }
 .finals-week-2 { left: 162px; }
 .finals-week-3 { left: 324px; }
@@ -3139,7 +3142,8 @@ transform-origin: left center;
 }
 
 .records-sport-toggle {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   margin-bottom: 8px;
 }
@@ -3677,6 +3681,14 @@ transform-origin: left center;
     padding: 12px 16px;
     gap: 8px;
   }
+  .records-sport-toggle {
+    width: 100%;
+    margin-bottom: 0;
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .records-sport-btn {
+    padding: 8px 2px;
+  }
   .records-sidebar {
     width: 100%;
     flex-shrink: 0;
@@ -3792,7 +3804,7 @@ transform-origin: left center;
         <div class="finals-grid">
           <!-- WEEK 1 -->
           <div class="finals-week finals-week-1">
-            <div class="finals-week-title">Week 1</div>
+            <div class="finals-week-title">Qualifying/<wbr>Elimination Finals</div>
             <div class="finals-card" id="qf1">
               <div class="finals-card-label">1ST QF · 1 V 4</div>
               <div class="finals-team-row" id="qf1-home">
@@ -3852,7 +3864,7 @@ transform-origin: left center;
           </div>
           <!-- WEEK 2 -->
           <div class="finals-week finals-week-2">
-            <div class="finals-week-title">Week 2</div>
+            <div class="finals-week-title">Semi Finals</div>
             <div class="finals-card" id="sf1">
               <div class="finals-card-label">1ST SF · L QF1 V W EF1</div>
               <div class="finals-team-row" id="sf1-home">
@@ -3884,7 +3896,7 @@ transform-origin: left center;
           </div>
           <!-- WEEK 3 -->
           <div class="finals-week finals-week-3">
-            <div class="finals-week-title">Week 3</div>
+            <div class="finals-week-title">Preliminary Finals</div>
             <div class="finals-card" id="pf1">
               <div class="finals-card-label">1ST PF · W QF1 V W SF1</div>
               <div class="finals-team-row" id="pf1-home">
@@ -3916,7 +3928,7 @@ transform-origin: left center;
           </div>
           <!-- WEEK 4 -->
           <div class="finals-week finals-week-4">
-            <div class="finals-week-title">Week 4</div>
+            <div class="finals-week-title">Grand Final</div>
             <div class="finals-card" id="gf">
               <div class="finals-card-label">GRAND FINAL · W PF1 V W PF2</div>
               <div class="finals-team-row" id="gf-home">
@@ -4044,7 +4056,7 @@ transform-origin: left center;
         <div class="finals-grid">
           <!-- WEEK 1 -->
           <div class="finals-week finals-week-1">
-            <div class="finals-week-title">Week 1</div>
+            <div class="finals-week-title">Qualifying/<wbr>Elimination Finals</div>
             <div class="finals-card" id="afl-qf1">
               <div class="finals-card-label">1ST QF · 1 V 4</div>
               <div class="finals-team-row" id="afl-qf1-home">
@@ -4104,7 +4116,7 @@ transform-origin: left center;
           </div>
           <!-- WEEK 2 -->
           <div class="finals-week finals-week-2">
-            <div class="finals-week-title">Week 2</div>
+            <div class="finals-week-title">Semi Finals</div>
             <div class="finals-card" id="afl-sf1">
               <div class="finals-card-label">1ST SF · L QF1 V W EF1</div>
               <div class="finals-team-row" id="afl-sf1-home">
@@ -4136,7 +4148,7 @@ transform-origin: left center;
           </div>
           <!-- WEEK 3 -->
           <div class="finals-week finals-week-3">
-            <div class="finals-week-title">Week 3</div>
+            <div class="finals-week-title">Preliminary Finals</div>
             <div class="finals-card" id="afl-pf1">
               <div class="finals-card-label">1ST PF · W QF1 V W SF1</div>
               <div class="finals-team-row" id="afl-pf1-home">
@@ -4168,7 +4180,7 @@ transform-origin: left center;
           </div>
           <!-- WEEK 4 -->
           <div class="finals-week finals-week-4">
-            <div class="finals-week-title">Week 4</div>
+            <div class="finals-week-title">Grand Final</div>
             <div class="finals-card" id="afl-gf">
               <div class="finals-card-label">GRAND FINAL · W PF1 V W PF2</div>
               <div class="finals-team-row" id="afl-gf-home">
@@ -4239,8 +4251,12 @@ transform-origin: left center;
     <div class="records-container">
       <div class="records-sidebar">
         <div class="records-sport-toggle">
-          <button class="records-sport-btn active">NRL</button>
-          <button class="records-sport-btn">AFL</button>
+          <button class="records-sport-btn active" data-rec="nrl">NRL</button>
+          <button class="records-sport-btn" data-rec="afl">AFL</button>
+          <button class="records-sport-btn" data-rec="nba">NBA</button>
+          <button class="records-sport-btn" data-rec="super">Super</button>
+          <button class="records-sport-btn" data-rec="bbl">BBL</button>
+          <button class="records-sport-btn" data-rec="tests">Tests</button>
         </div>
         <div class="records-categories">
           <button class="records-cat-btn active">General</button>
@@ -4276,8 +4292,12 @@ transform-origin: left center;
   <script>document.write('<script src="universe.js?v=' + Date.now() + '"><\/script>');</script>
   <!-- The Cricket tab (Tests + BBL), self-contained. Same cache-bust. -->
   <script>document.write('<script src="cricket.js?v=' + Date.now() + '"><\/script>');</script>
+  <!-- The page the NBA and Super Rugby tabs share; load it before them. -->
+  <script>document.write('<script src="league-tab.js?v=' + Date.now() + '"><\/script>');</script>
   <script>document.write('<script src="nba.js?v=' + Date.now() + '"><\/script>');</script>
   <script>document.write('<script src="super.js?v=' + Date.now() + '"><\/script>');</script>
+  <!-- The Records tab for everything but the NRL and AFL. -->
+  <script>document.write('<script src="records-more.js?v=' + Date.now() + '"><\/script>');</script>
   <!-- The Cricket Universe (BBL seasons ball by ball), a tab of the Universe screen. -->
   <script>document.write('<script src="cricket-universe.js?v=' + Date.now() + '"><\/script>');</script>
   <!-- The top bar's height, for anything that sticks just under it (Universe's
@@ -4308,6 +4328,8 @@ window.uniSwitchSport = uniSwitchSport;
 window.nbaClubs = () => NBA_CLUBS;
 // ...and the Super Rugby clubs to super.js.
 window.superClubs = () => SUPER_CLUBS;
+// ...and the match centre to league-tab.js, which draws both tabs.
+window.lpMatchCentre = mcOpen;
 // ...and this device's kick-off alerts (one switch for every sport).
 window.uniAlerts = { get on() { try { return uniAlertsOn; } catch (e) { return null; } }, toggle: () => uniToggleAlerts(), check: () => uniCheckAlerts() };
 
@@ -11188,7 +11210,10 @@ function getAFLSeasonLadder(seasonKey) {
   }).map(team => ({ team, ...ladder[team] }));
 }
 
-function getAFLSeasonLadderAtRound(seasonKey, upToRound) {
+function getAFLSeasonLadderAtRound(seasonKey, upToRound, opts) {
+  // opts.skip leaves one game (its score key) out; opts.rows gives { team, pts }
+  // rather than names.
+  const { skip, rows } = opts || {};
   const season = aflSeasons[seasonKey];
   const ladder = {};
   season.teams.forEach(team => {
@@ -11198,7 +11223,7 @@ function getAFLSeasonLadderAtRound(seasonKey, upToRound) {
     if (roundIndex > upToRound) return;
     round.forEach((game, gameIndex) => {
       const key = `R${roundIndex + 1}G${gameIndex}`;
-      const score = season.scores[key];
+      const score = key === skip ? null : season.scores[key];
       if (!score) return;
       const hs = parseInt(score.home) || 0;
       const as = parseInt(score.away) || 0;
@@ -11212,7 +11237,7 @@ function getAFLSeasonLadderAtRound(seasonKey, upToRound) {
       else { home.d++; home.pts += 2; away.d++; away.pts += 2; }
     });
   });
-  return season.teams.slice().sort((a, b) => {
+  const order = season.teams.slice().sort((a, b) => {
     const A = ladder[a], B = ladder[b];
     if (B.pts !== A.pts) return B.pts - A.pts;
     const pctA = A.a === 0 ? 0 : (A.f / A.a) * 100;
@@ -11220,6 +11245,7 @@ function getAFLSeasonLadderAtRound(seasonKey, upToRound) {
     if (pctB !== pctA) return pctB - pctA;
     return a.localeCompare(b);
   });
+  return rows ? order.map(team => ({ team, pts: ladder[team].pts })) : order;
 }
 
 function getAFLSortedLadder() {
@@ -11227,6 +11253,8 @@ function getAFLSortedLadder() {
 }
 
 function populateRecordsSidebar() {
+  // NBA, Super Rugby, BBL and Tests: records-more.js.
+  if (window.MoreRecords.has(currentRecordsSport)) { window.MoreRecords.open(currentRecordsSport); return; }
   if (currentRecordsSport === 'afl') {
     populateAFLRecordsSidebar();
     return;
@@ -11380,7 +11408,8 @@ document.querySelectorAll('.year-btn').forEach(btn => {
   });
 });
 document.addEventListener('click', function(e) {
-  if (e.target.classList.contains('round-btn')) {
+  // The NRL and AFL rounds only: league-tab.js handles its own (the NBA, Super Rugby).
+  if (e.target.classList.contains('round-btn') && !e.target.closest('.lt')) {
     document.querySelectorAll('.round-btn').forEach(b => b.classList.remove('active'));
     e.target.classList.add('active');
     currentRound = parseInt(e.target.dataset.round);
@@ -12289,6 +12318,32 @@ function refreshSeedDisplays(sport) {
   });
 }
 
+// The season around round r for its headlines (see SEASON STORY in sim.js).
+// With a game index: the ladder with and without that one result.
+function headlineContext(sport, seasonKey, r, gameIdx) {
+  const afl = sport === 'afl', LS = window.LadderSim;
+  const season = (afl ? aflSeasons : seasons)[seasonKey];
+  const ladderAt = afl ? getAFLSeasonLadderAtRound : getSeasonLadderAtRound;
+  const at = (upTo, skip) => ({
+    rows: ladderAt(seasonKey, upTo, { rows: true, skip }),
+    done: (k, i) => k <= upTo && LS.scoreKey(k, i) !== skip && LS.hasScore(season.scores, k, i),
+  });
+  const races = window.LadderUniverse ? window.LadderUniverse.RACES : null;
+  if (!races) return null;
+  // The season before's winner, from its grand final.
+  const prev = (afl ? aflSeasons : seasons)[sport + (parseInt(seasonKey.replace(sport, ''), 10) - 1)];
+  const gf = prev && prev.finalsData && prev.finalsData.gf, sc = finalsMcScore(gf);
+  return {
+    before: gameIdx != null ? at(r, LS.scoreKey(r, gameIdx)) : r > 0 ? at(r - 1) : null,
+    after: at(r),
+    points: afl ? { win: 4, draw: 2, bye: 0 } : { win: 2, draw: 1, bye: 2 },
+    // The AFL's finals cut is the eight, or the ten where the season has it.
+    races: afl && !(aflTop10(season) || season.ladderTop10) ? races.nrl : races[sport],
+    groupOf: () => null,
+    champion: sc && sc.home !== sc.away ? (sc.home > sc.away ? gf.home : gf.away) : null,
+  };
+}
+
 // ============================================================
 // ROUND HEADLINES
 // ============================================================
@@ -12323,6 +12378,7 @@ function renderHeadlines(sport) {
     // upToRound is inclusive on both helpers, so "before" is the round prior.
     ladderBefore: currentRound > 0 ? ladderAt(currentSeason, currentRound - 1) : null,
     ladderAfter: ladderAt(currentSeason, currentRound),
+    context: headlineContext(sport, currentSeason, currentRound),
   });
 
   if (!items.length) {
@@ -12674,6 +12730,7 @@ function openMatchCentre(sport, roundIdx, gameIdx) {
         teams: season.teams, rounds: season.rounds, scores: season.scores,
         seeds: window.LadderSim.computeSeeds({ sport, seasonKey: currentSeason, archive: simArchive(sport), config }),
         config, roundIdx, onlyGame: gameIdx,
+        context: headlineContext(sport, currentSeason, roundIdx, gameIdx),
       })[0];
       return hl ? hl.text : '';
     },
@@ -13113,20 +13170,26 @@ const MC_WORM = { w: 480, h: 240, padL: 46, padR: 46, padT: 30, padB: 30 };
 // axisEnd is where the x axis stops: the full game, or the end of the second
 // half while a live game that will go to golden point hasn't got there yet.
 // The worm's height steps up through these as the margin grows: the smallest
-// one the biggest margin so far fits inside.
-const MC_WORM_SCALES = [6, 9, 18, 30, 50, 75, 100, 150, 200];
+// one the biggest margin so far fits inside. Each is [height, gap between the
+// numbered lines]: sixes in the NRL (a converted try), tens everywhere else,
+// starting smaller so an early score still shows.
+const MC_WORM_SCALES = {
+  nrl: [[6, 6], [12, 6], [18, 6], [24, 6], [36, 12], [48, 12], [72, 24], [96, 24]],
+  other: [[4, 2], [10, 5], [20, 10], [30, 10], [40, 10], [60, 20], [80, 20], [100, 50], [150, 50], [200, 50]],
+};
 
 function mcWormScale(sport, steps, axisEnd) {
   let peak = 0;
   steps.forEach(s => { peak = Math.max(peak, Math.abs(s.home - s.away)); });
-  const yMax = MC_WORM_SCALES.find(v => v >= peak) || Math.ceil(peak / 50) * 50;
+  const scales = MC_WORM_SCALES[sport] || MC_WORM_SCALES.other;
+  const [yMax, step] = scales.find(v => v[0] >= peak) || (sport === 'nrl' ? [Math.ceil(peak / 48) * 48, 48] : [Math.ceil(peak / 100) * 100, 100]);
   const { w, h, padL, padR, padT, padB } = MC_WORM;
   const innerW = w - padL - padR, innerH = h - padT - padB;
   const mid = padT + innerH / 2;
   // The scale's top line sits a little in from the frame.
   const half = innerH / 2 - 12;
   return {
-    yMax, mid,
+    yMax, step, mid,
     x: t => padL + (t / axisEnd) * innerW,
     y: m => mid - (m / yMax) * half,
   };
@@ -13161,12 +13224,11 @@ function mcWormSVG(c, upTo, live, periods) {
   // Dashed lines across the plot at the scale's steps, numbered at the left
   // (all but the zero line).
   const grid = [];
-  [-1, -0.5, 0, 0.5, 1].forEach(f => {
-    const m = f * sc.yMax;
+  for (let m = -sc.yMax; m <= sc.yMax; m += sc.step) {
     const y = sc.y(m).toFixed(1);
-    grid.push(`<line x1="${padL}" x2="${w - padR}" y1="${y}" y2="${y}" class="${f === 0 ? 'mc-w-zero' : 'mc-w-grid'}"/>`);
-    if (f !== 0) grid.push(`<text x="${padL + 4}" y="${y}" class="mc-w-ylab">${Math.abs(m)}</text>`);
-  });
+    grid.push(`<line x1="${padL}" x2="${w - padR}" y1="${y}" y2="${y}" class="${m === 0 ? 'mc-w-zero' : 'mc-w-grid'}"/>`);
+    if (m !== 0) grid.push(`<text x="${padL + 4}" y="${y}" class="mc-w-ylab">${Math.abs(m)}</text>`);
+  }
 
   // Alternate periods shaded, each one's name watermarked behind the worm.
   // Golden point is too narrow for the big watermark, so it gets a small one.
@@ -13440,7 +13502,7 @@ let uniSport = 'afl';         // the Universe on screen
 const uniStates = {};         // loaded Universes, by sport
 const UNI_TZ = 'Australia/Brisbane';
 const UNI_FINALS_NAMES = {
-  WC: 'Wildcard Round', W1: 'Finals Week 1', SF: 'Semi Finals', PF: 'Preliminary Finals', GF: 'Grand Final',
+  WC: 'Wildcard Round', W1: 'Qualifying/Elimination Finals', SF: 'Semi Finals', PF: 'Preliminary Finals', GF: 'Grand Final',
   QF: 'Quarter Finals', FD: 'Grand Final Day',    // Norsk Rugby's knockout
   PI: 'Play-In', PI2: 'Play-In: Last Chance', R1: 'First Round', R2: 'Conference Semis',   // the NBA
   CF: 'Conference Finals', NF: 'NBA Finals',
@@ -13890,18 +13952,14 @@ function uniRoundRecapHTML(season, r) {
     rec.high && `<div class="rr-line">${crest(rec.high.team)}<span>Top score</span><span></span><span class="rr-dim">${rec.high.team} ${rec.high.pts} v ${rec.high.opp}</span></div>`].filter(Boolean).join('');
   let news = '';
   try {
-    news = window.LadderSim.buildHeadlines({
-      sport: uniState.sport, seasonKey: U.seasonKeyOf(uniState, season.n), teams: U.teamsIn(uniState, season),
-      rounds: season.rounds.map(rd => rd.map(x => ({ home: x.home, away: x.away }))), scores: season.scores,
-      seeds: season.seeds || {}, config: U.simConfig(uniState), roundIdx: r,
-      ladderBefore: rec.ladderBefore, ladderAfter: rec.ladderAfter,
-    }).slice(0, 3).map(h => `<div class="rr-news">${h.text}</div>`).join('');
+    // The races for the minor premiership, top four and finals: first, up to two.
+    const races = U.raceNews(uniState, season, r).slice(0, 2);
+    // A game headline that only says the same again gives way to the next one.
+    const told = new Set(races.filter(n => /In$|Out$|Clinch$/.test(n.kind)).flatMap(n => n.teams));
+    const heads = window.LadderSim.buildHeadlines(U.headlineOpts(uniState, season, r))
+      .filter(h => !((h.angle === 'clinch' || h.angle === 'out') && [...told].some(t => h.text.includes(t)))).slice(0, 3);
+    news = races.map(n => `<div class="rr-news rr-race">${n.text}</div>`).join('') + heads.map(h => `<div class="rr-news">${h.text}</div>`).join('');
   } catch (e) { news = ''; }
-  // The races for the minor premiership, top four and finals: first, up to two.
-  let races = '';
-  try { races = U.raceNews(uniState, season, r).slice(0, 2).map(n => `<div class="rr-news rr-race">${n.text}</div>`).join(''); }
-  catch (e) { races = ''; }
-  news = races + news;
   const sect = (title, body) => body ? `<div class="rr-sect">${title}</div>${body}` : '';
   return `<div class="uni-rec rr">
     <div class="uni-rec-title">Round ${rec.round} recap</div>
@@ -15451,12 +15509,7 @@ function uniPaperStory(season, r, sport, heads, u) {
     const rec = U.roundRecap(u, season, r);
     // The game headlines feed the upsets count, so every week gets them: the
     // same story whether it's the week on show or one before it.
-    const hs = heads || LS.buildHeadlines({
-      sport, seasonKey: U.seasonKeyOf(u, season.n), teams: U.teamsIn(u, season),
-      rounds: season.rounds.map(rd => rd.map(x => ({ home: x.home, away: x.away }))), scores: season.scores,
-      seeds: season.seeds || {}, config: U.simConfig(u), roundIdx: r,
-      ladderBefore: rec.ladderBefore, ladderAfter: rec.ladderAfter,
-    });
+    const hs = heads || LS.buildHeadlines(U.headlineOpts(u, season, r));
     if (uniPaperStories.size > 2000) uniPaperStories.clear();
     uniPaperStories.set(key, uniPaperHeadline(season, r, rec, hs, sport, u));
   }
@@ -15472,12 +15525,7 @@ function uniRecPaperHTML(now) {
   if (!done.length) return '<div class="uni-rec-empty">The first edition comes out when Round 1 is over.</div>';
   const r = done.includes(uniPaperRound) ? uniPaperRound : done[done.length - 1];
   const rec = U.roundRecap(uniState, season, r);
-  const heads = LS.buildHeadlines({
-    sport, seasonKey: U.seasonKeyOf(uniState, season.n), teams: U.teamsIn(uniState, season),
-    rounds: season.rounds.map(rd => rd.map(x => ({ home: x.home, away: x.away }))), scores: season.scores,
-    seeds: season.seeds || {}, config: U.simConfig(uniState), roundIdx: r,
-    ladderBefore: rec.ladderBefore, ladderAfter: rec.ladderAfter,
-  });
+  const heads = LS.buildHeadlines(U.headlineOpts(uniState, season, r));
   // The front page leads on the round as a whole — the ladder story, with the
   // leader on the cover — and the game of the round runs underneath.
   const lead = heads.find(h => h.gameIdx >= 0);
@@ -16323,15 +16371,7 @@ function uniOpenMatchCentre(key) {
         if (s.home === s.away) return '';
         return uniFinalStory(season, g.finalId, g.home, g.away, s.home, s.away);
       }
-      const eng = {
-        teams: U.teamsIn(uniState, season),
-        rounds: season.rounds.map(r => r.map(x => ({ home: x.home, away: x.away }))),
-      };
-      const hl = window.LadderSim.buildHeadlines({
-        sport, seasonKey: U.seasonKeyOf(uniState, season.n),
-        teams: eng.teams, rounds: eng.rounds, scores: season.scores, seeds: season.seeds || {},
-        config: U.simConfig(uniState), roundIdx: uniPage, onlyGame: g.gameIdx,
-      })[0];
+      const hl = window.LadderSim.buildHeadlines(U.headlineOpts(uniState, season, uniPage, g.gameIdx))[0];
       return hl ? hl.text : '';
     },
   });
@@ -16566,8 +16606,8 @@ document.addEventListener('click', function(e) {
 });
 
 document.addEventListener('focusin', function(e) {
-  if (e.target.classList.contains('score-input') ||
-      e.target.classList.contains('finals-team-score')) {
+  if (e.target.isContentEditable && (e.target.classList.contains('score-input') ||
+      e.target.classList.contains('finals-team-score'))) {
     const range = document.createRange();
     const sel = window.getSelection();
     range.selectNodeContents(e.target);
@@ -16642,10 +16682,11 @@ document.querySelectorAll('.records-sport-btn').forEach(btn => {
   btn.addEventListener('click', function() {
     document.querySelectorAll('.records-sport-btn').forEach(b => b.classList.remove('active'));
     this.classList.add('active');
-    currentRecordsSport = this.textContent.trim().toLowerCase();
+    currentRecordsSport = this.dataset.rec;
     document.querySelectorAll('.records-cat-btn').forEach(b => b.classList.remove('active'));
     document.querySelector('.records-cat-btn').classList.add('active');
     document.getElementById('records-content').innerHTML = '';
+    document.getElementById('records-title').textContent = this.textContent.trim();
     populateRecordsSidebar();
   });
 });
@@ -16655,6 +16696,7 @@ document.querySelectorAll('.records-cat-btn').forEach(btn => {
     document.querySelectorAll('.records-cat-btn').forEach(b => b.classList.remove('active'));
     this.classList.add('active');
     const cat = this.textContent.trim();
+    if (window.MoreRecords.has(currentRecordsSport)) { window.MoreRecords.category(currentRecordsSport, cat); return; }
     const sport = currentRecordsSport === 'afl' ? 'AFL' : 'NRL';
     if (cat === 'General') {
       document.getElementById('records-title').textContent = `${sport} — All Seasons`;
@@ -16694,6 +16736,7 @@ document.querySelectorAll('.records-sub-btn').forEach(btn => {
     const tab = this.dataset.tab;
     const activeSeason = document.querySelector('.records-season-item.active')?.dataset.season;
     if (!activeSeason) return;
+    if (window.MoreRecords.has(currentRecordsSport)) { window.MoreRecords.tab(currentRecordsSport, tab); return; }
     if (currentRecordsSport === 'afl') {
       if (tab === 'ladder') renderAFLRecordsLadder(activeSeason);
       if (tab === 'progression') renderAFLProgression(activeSeason);
@@ -16707,7 +16750,10 @@ document.querySelectorAll('.records-sub-btn').forEach(btn => {
     }
   });
 });
-function getSeasonLadderAtRound(seasonKey, upToRound) {
+function getSeasonLadderAtRound(seasonKey, upToRound, opts) {
+  // opts.skip leaves one game (its score key) out; opts.rows gives { team, pts }
+  // rather than names.
+  const { skip, rows } = opts || {};
   const season = seasons[seasonKey];
   const ladder = {};
   season.teams.forEach(team => {
@@ -16725,7 +16771,7 @@ function getSeasonLadderAtRound(seasonKey, upToRound) {
 
     const roundComplete = round.every((game, gameIndex) => {
       const key = `R${roundIndex + 1}G${gameIndex}`;
-      const score = season.scores[key];
+      const score = key === skip ? null : season.scores[key];
       if (!score) return false;
       return (parseInt(score.home) || 0) > 0 || (parseInt(score.away) || 0) > 0;
     });
@@ -16741,7 +16787,7 @@ function getSeasonLadderAtRound(seasonKey, upToRound) {
 
     round.forEach((game, gameIndex) => {
       const key = `R${roundIndex + 1}G${gameIndex}`;
-      const score = season.scores[key];
+      const score = key === skip ? null : season.scores[key];
       if (!score) return;
       const hs = parseInt(score.home) || 0;
       const as = parseInt(score.away) || 0;
@@ -16761,7 +16807,7 @@ function getSeasonLadderAtRound(seasonKey, upToRound) {
     });
   });
 
-  return season.teams.slice().sort((a, b) => {
+  const order = season.teams.slice().sort((a, b) => {
     const A = ladder[a], B = ladder[b];
     if (B.pts !== A.pts) return B.pts - A.pts;
     const pdA = A.f - A.a, pdB = B.f - B.a;
@@ -16770,6 +16816,7 @@ function getSeasonLadderAtRound(seasonKey, upToRound) {
     if (A.a !== B.a) return A.a - B.a;
     return a.localeCompare(b);
   });
+  return rows ? order.map(team => ({ team, pts: ladder[team].pts })) : order;
 }
 
 function renderAFLRecordsLadder(seasonKey) {

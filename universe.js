@@ -2024,6 +2024,48 @@ function raceStatus(universe, season, r) {
   });
   return { rows, roundsLeft: season.rounds.length - r - 1 };
 }
+// Who won season n's grand final, or null.
+function championOf(universe, n) {
+  const ss = universe.seasons.find(x => x.n === n);
+  const f = ss && ss.finals && ss.finals.GF;
+  if (!f || !f.score || f.score.home === f.score.away) return null;
+  return f.score.home > f.score.away ? f.home : f.away;
+}
+// Everything sim.js's buildHeadlines needs for round r: the worms as this
+// Universe deals them, the ladder either side of the result, and the races.
+// With a game index, it's that game's headline as things stood at its final
+// siren, so games still to be played give nothing away.
+function headlineOpts(universe, season, r, i) {
+  const scfg = universe.config[universe.sport];
+  const eng = asEngineSeason(universe, season);
+  const one = i != null;
+  const endOf = (k, j) => season.rounds[k][j].kickoff + realDurationMs(timelineFor(universe, season, k, j), scfg);
+  const maxMs = maxDurationMs(scfg);
+  // The ladder at a moment, and which games it counts.
+  const at = ms => {
+    const done = new Set();
+    season.rounds.forEach((round, k) => round.forEach((g, j) => {
+      if (ms < g.kickoff || !season.scores[LS.scoreKey(k, j)]) return;
+      if (ms >= g.kickoff + maxMs || ms >= endOf(k, j)) done.add(LS.scoreKey(k, j));
+    }));
+    return { rows: ladderAt(universe, season, ms), done: (k, j) => done.has(LS.scoreKey(k, j)) };
+  };
+  let before = null, after = null, settled = null;
+  if (one && season.scores[LS.scoreKey(r, i)]) { const end = endOf(r, i); after = at(end); before = at(end - 1); settled = at(roundEndMs(universe, season, r)); }
+  else if (!one) { after = at(roundEndMs(universe, season, r)); if (r > 0) before = at(roundEndMs(universe, season, r - 1)); }
+  return {
+    sport: universe.sport, seasonKey: seasonKeyOf(universe, season.n),
+    teams: eng.teams, rounds: eng.rounds, scores: season.scores, seeds: season.seeds || {},
+    config: simConfig(universe), roundIdx: r, onlyGame: one ? i : null,
+    timeline: (k, j) => timelineFor(universe, season, k, j),
+    ladderBefore: !one && before ? before.rows.map(x => x.team) : null,
+    ladderAfter: !one && after ? after.rows.map(x => x.team) : null,
+    context: {
+      before, after, settled, points: scfg.ladder, races: racesOf(universe, season),
+      groupOf: t => conferenceOf(scfg, t), champion: championOf(universe, season.n - 1),
+    },
+  };
+}
 // What changed in the races in round r, as headlines: { kind, weight, text,
 // teams }, biggest first. Teams that lock something in or drop out of it,
 // a race down to its last few, and a crowded run home.
@@ -2629,7 +2671,7 @@ return {
   brisbaneMidnight, slotMs, firstDay0,
   generatePairings, assignHomeAway, assignSlots, planSeason,
   realDurationMs, gameStatusAt,
-  finalsOf, leagueOf, setFinalsFormat, setFinalTimes, raceStatus, raceNews, finalSlots, seasonKeyOf, timelineFor, finalTimeline, decideRounds, decideFinals, finalsMatchup, knockoutMatchup, luckyLoserMatchup, nbaMatchup, bonusPoints, gameTries, conferenceOf, finalMatchupFor, gameHalfTime,
+  finalsOf, leagueOf, setFinalsFormat, setFinalTimes, raceStatus, raceNews, RACES, headlineOpts, finalSlots, seasonKeyOf, timelineFor, finalTimeline, decideRounds, decideFinals, finalsMatchup, knockoutMatchup, luckyLoserMatchup, nbaMatchup, bonusPoints, gameTries, conferenceOf, finalMatchupFor, gameHalfTime,
   predictedSeason, predictedFinals, roundEndMs, roundRecap,
   withSchedule, scheduleOf, scheduleProblem, reschedule, gamesPerRound,
   ladderAt, createUniverse, attach, advance, seasonOver, startNextSeason, currentRoundIdx, roundView,

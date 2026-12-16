@@ -1948,6 +1948,478 @@ function seasonBestsBefore(rounds, scores, beforeRound) {
   return { bestScore, bestMargin };
 }
 
+// ============================================================
+// SEASON STORY — what a result meant
+// ============================================================
+// Reads the season around one game: each side's run of results, earlier
+// meetings, where the result moved them on the ladder, and what it did to
+// their finals chances. buildHeadlines blends the best of it with how the game
+// itself went. Every line is a claim about the season, so each has its own
+// guard: a claim that can't be checked (a round skipped, no ladder given) is
+// simply not made.
+//
+// opts.context, from the caller:
+//   before, after   { rows: [{ team, pts }], best first; done(r, i) } — the
+//                   ladder without this result and with it, and which games
+//                   each one counts. For a whole round, before and after it.
+//   settled         the same at the end of the round, when the result is told
+//                   before then: a place since lost again isn't claimed
+//   points          the league's ladder points: { win, draw, bye, bonus }
+//   races           [{ n, key }], best first; the last is the finals cut
+//   groupOf(team)   the team's conference, or null
+//   champion        last season's winner, or null
+const NUM_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const ORD_WORDS = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+function numWord(n) { return NUM_WORDS[n] || String(n); }
+function ordWord(n) {
+  return ORD_WORDS[n] || n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+}
+
+// Each side's place, points, most possible points, and whether every race is
+// won ('in'), lost ('out') or open (null). Level on points counts as open,
+// until both sides have played out their season.
+function raceTable(state, teams, rounds, ctx) {
+  const pts = ctx.points, b = pts.bonus;
+  const perGame = pts.win + (b ? b.halfTimeLead || 1 : 0);
+  const left = {}, games = {};
+  teams.forEach(t => { left[t] = 0; games[t] = 0; });
+  rounds.forEach((round, r) => {
+    let open = false;
+    const on = new Set();
+    round.forEach((g, i) => {
+      on.add(g.home); on.add(g.away);
+      if (state.done(r, i)) return;
+      open = true;
+      [g.home, g.away].forEach(t => { left[t] += perGame; games[t]++; });
+    });
+    if (open && pts.bye) teams.forEach(t => { if (!on.has(t)) left[t] += pts.bye; });
+  });
+  const groupOf = ctx.groupOf || (() => null);
+  const rows = state.rows.map((x, i) => ({ team: x.team, pts: x.pts, max: x.pts + (left[x.team] || 0), left: games[x.team] || 0, order: i, group: groupOf(x.team) }));
+  const out = {};
+  rows.forEach(t => {
+    const field = rows.filter(o => o.group === t.group);
+    t.pos = field.indexOf(t) + 1;
+    t.of = field.length;
+    t.race = {};
+    ctx.races.forEach(rc => {
+      const f = rc.key === 'mp' ? rows : field;
+      const settled = o => o.max === o.pts && t.max === t.pts;
+      const canPass = f.filter(o => o !== t && (settled(o) ? o.order < t.order : o.max >= t.pts)).length;
+      const ahead = f.filter(o => o !== t && (settled(o) ? o.order < t.order : o.pts > t.max)).length;
+      t.race[rc.key] = canPass < rc.n ? 'in' : ahead >= rc.n ? 'out' : null;
+    });
+    out[t.team] = t;
+  });
+  out.rows = rows;
+  return out;
+}
+
+// Everything the round's games share: each side's results so far, oldest
+// first, and the two ladders.
+function storySeason(opts) {
+  const { teams, rounds, scores, roundIdx } = opts;
+  const hist = {};
+  teams.forEach(t => { hist[t] = []; });
+  let full = true;
+  for (let r = 0; r < roundIdx; r++) {
+    (rounds[r] || []).forEach((g, i) => {
+      const s = readScore(scores, r, i);
+      if (!s) full = false;
+      [[g.home, g.away, 1], [g.away, g.home, -1]].forEach(([t, opp, sign]) => {
+        if (!hist[t]) return;
+        const m = s ? (s.home - s.away) * sign : null;
+        hist[t].push({ r, opp, m, res: m == null ? null : m > 0 ? 'W' : m < 0 ? 'L' : 'D' });
+      });
+    });
+  }
+  const ctx = opts.context;
+  // The ladder only means something with every earlier round filled in.
+  const ok = !!(ctx && ctx.after && full);
+  return {
+    hist, ctx,
+    after: ok ? raceTable(ctx.after, teams, rounds, ctx) : null,
+    before: ok && ctx.before ? raceTable(ctx.before, teams, rounds, ctx) : null,
+    settled: ok && ctx.settled ? raceTable(ctx.settled, teams, rounds, ctx) : null,
+    told: {},   // angles already used this round
+  };
+}
+
+// The angles on one result, each { id, weight, lead: [whole headlines],
+// tail: [what the winner did by winning: "... to <tail>"] }, or with
+// winnerAs / loserAs in place of a tail, what to call that side.
+// Weight: 80 and up is news in any round; under 50 only fills out a plain game.
+function storyAngles(opts, st, game, s, th) {
+  const { sport, rounds, roundIdx } = opts;
+  const nba = sport === 'nba', round = opts.onlyGame == null;
+  const out = [];
+  const add = (id, weight, lead, tail, as) => out.push(Object.assign({ id, weight, lead, tail: tail || [] }, as));
+  const drawn = s.home === s.away;
+  const W = s.home >= s.away ? game.home : game.away, L = W === game.home ? game.away : game.home;
+  const score = Math.max(s.home, s.away) + '–' + Math.min(s.home, s.away), margin = Math.abs(s.home - s.away);
+  const hw = st.hist[W] || [], hl = st.hist[L] || [];
+  const runOf = (h, res) => { let n = 0; for (let i = h.length - 1; i >= 0 && h[i].res === res; i--) n++; return n; };
+  const all = (h, res) => h.every(x => x.res === res);
+  const progress = (roundIdx + 1) / rounds.length;
+  const fin = nba ? 'playoff' : 'finals', finals = nba ? 'the playoffs' : 'the finals';
+  const holders = sport === 'nrl' || sport === 'afl' ? 'premiers' : 'champions', Holders = holders[0].toUpperCase() + holders.slice(1);
+  const champ = st.ctx && st.ctx.champion;
+  const first = !hw.length, lFirst = !hl.length;
+
+  const b = st.before, a = st.after;
+  const cut = st.ctx && st.ctx.races[st.ctx.races.length - 1].n;
+
+  if (drawn) {
+    if (first && lFirst) add('opener', 90, [
+      W + ' and ' + L + ' open their seasons with a draw, ' + score,
+      W + ' and ' + L + ' can\'t be split to start the season']);
+    [[W, hw, L], [L, hl, W]].forEach(([t, h, o]) => {
+      const n = runOf(h, 'W');
+      if (n >= 4) add('runEnds', 88 + n, [possessive(t) + ' ' + numWord(n) + '-game winning run ends in a draw with ' + o]);
+      if (b && a && b[t] && a[t] && b[t].race.finals === null && a[t].race.finals === 'out') {
+        add('out', 110, [possessive(t) + ' ' + fin + ' hopes end in a draw with ' + o]);
+      }
+    });
+    return out;
+  }
+
+  // ---- The start of the season ----
+  if (first) {
+    const big = margin >= th.matchCentre.smashing;
+    if (W === champ) add('opener', 88, [
+      'Reigning ' + holders + ' ' + W + ' begin their title defence with a win over ' + L,
+      Holders + ' ' + W + ' pick up where they left off, beating ' + L + ' ' + score,
+    ], ['begin their title defence with a win', 'launch their title defence']);
+    else if (L === champ && lFirst) add('opener', 90, [
+      W + ' spoil the start of ' + possessive(L) + ' title defence, ' + score,
+      'Reigning ' + holders + ' ' + L + ' beaten first up by ' + W,
+    ], [], { loserAs: 'reigning ' + holders + ' ' + L });
+    else add('opener', round ? 44 : 78, big ? [
+      W + ' kick off their season in style, beating ' + L + ' by ' + margin,
+      W + ' open their season with a ' + margin + '-point rout of ' + L,
+      'Statement start for ' + W + ' in a ' + score + ' win over ' + L,
+      W + ' make an emphatic start to the season against ' + L,
+    ] : [
+      W + ' kick off their season with a win over ' + L,
+      W + ' open their season with a ' + score + ' win over ' + L,
+      W + ' get their season off to a winning start against ' + L,
+      'Winning start for ' + W + ' as they beat ' + L + ' ' + score,
+      W + ' start the season on the right foot against ' + L,
+      W + ' up and running with a win over ' + L,
+      'First-up win for ' + W + ' over ' + L + ', ' + score,
+      W + ' bank an opening-round win over ' + L,
+    ].slice(0, roundIdx === 0 ? 8 : 7), big ? [
+      'kick off their season in style', 'open their season in style', 'make a statement first up',
+    ] : [
+      'kick off their season with a win', 'open their season with a win', 'start the season on a winning note',
+      'get their season off to a winning start', 'get off the mark first up',
+    ]);
+  }
+
+  // ---- Runs of form ----
+  // In a round's list a run is news now and then, not every week it goes on.
+  const tick = n => (round && n % 5 ? -40 : 0);
+  if (!first) {
+    const n = hw.length, g = n + 1;
+    const wr = runOf(hw, 'W'), lr = runOf(hw, 'L');
+    if (all(hw, 'W')) {
+      add('perfect', Math.min(96, 40 + 8 * g) + tick(g), g >= 4 ? [
+        'Unbeaten ' + W + ' march on with a win over ' + L,
+        W + ' make it ' + numWord(g) + ' from ' + numWord(g) + ' by beating ' + L,
+        W + ' stay perfect after ' + numWord(g) + ' games, beating ' + L + ' ' + score,
+        'Still no stopping ' + W + ': ' + L + ' the latest to fall',
+      ] : [
+        W + ' make it ' + numWord(g) + ' wins from ' + numWord(g) + ' by beating ' + L,
+        W + ' stay unbeaten with a win over ' + L,
+        'Perfect start continues for ' + W + ' against ' + L,
+      ], ['stay unbeaten', 'make it ' + numWord(g) + ' wins from ' + numWord(g)]);
+    } else if (wr >= 1) {
+      const m = wr + 1;
+      if (m === 2) add('run', 36, [
+        W + ' make it back-to-back wins by beating ' + L,
+        W + ' back up last start\'s win by beating ' + L + ' ' + score,
+      ], ['make it back-to-back wins']);
+      else add('run', Math.min(90, 42 + 6 * m) + tick(m), [
+        W + ' make it ' + numWord(m) + ' straight with a win over ' + L,
+        W + ' beat ' + L + ' for a ' + ordWord(m) + ' win in a row',
+        'Winning run hits ' + numWord(m) + ' as ' + W + ' see off ' + L,
+        ...(m >= 4 ? ['In-form ' + W + ' roll on past ' + L + ', ' + numWord(m) + ' wins in a row'] : []),
+      ], ['make it ' + numWord(m) + ' straight', 'stretch their winning run to ' + numWord(m)]);
+    } else if (all(hw, 'L') && n >= 2) {
+      add('firstWin', Math.min(104, 62 + 6 * n), [
+        W + ' finally get their first win of the season, beating ' + L + ' ' + score,
+        W + ' off the mark at last with a win over ' + L,
+        'At last: ' + W + ' beat ' + L + ' for their first win of the season',
+        W + ' break through for a first win after ' + numWord(n) + ' losses',
+      ], ['get their first win of the season', 'get off the mark at last']);
+    } else if (lr >= 3) {
+      add('snap', Math.min(100, 64 + 6 * lr), [
+        W + ' snap ' + articleFor(lr) + ' ' + numWord(lr) + '-game losing run with a win over ' + L,
+        W + ' stop the rot against ' + L + ' after ' + numWord(lr) + ' straight losses',
+        'Relief for ' + W + ' as ' + articleFor(lr) + ' ' + numWord(lr) + '-game losing run ends against ' + L,
+      ], ['snap ' + articleFor(lr) + ' ' + numWord(lr) + '-game losing run', 'end a run of ' + numWord(lr) + ' straight losses']);
+    } else if (lr >= 1) {
+      add('bounce', n === 1 ? 50 : lr === 2 ? 46 : 34, n === 1 ? [
+        W + ' bounce back from their opening loss to beat ' + L,
+        W + ' get their first win on the board against ' + L,
+      ] : lr === 2 ? [
+        W + ' get back on the winners\' list against ' + L + ' after two losses',
+        W + ' steady after back-to-back losses, beating ' + L + ' ' + score,
+      ] : [
+        W + ' bounce back from last start\'s loss to beat ' + L,
+        W + ' return to winning ways against ' + L,
+      ], [n === 1 ? 'get their first win on the board' : lr === 2 ? 'get back on the winners\' list' : 'bounce back from last start\'s loss']);
+    }
+    // The NBA counts everything in wins and losses.
+    if (nba && g >= 4 && hw.every(x => x.res)) {
+      const w = hw.filter(x => x.res === 'W').length + 1;
+      add('record', 33, [W + ' move to ' + w + '–' + (g - w) + ' with a win over ' + L, W + ' beat ' + L + ' to improve to ' + w + '–' + (g - w)], ['improve to ' + w + '–' + (g - w)]);
+    }
+  }
+  if (hl.length) {
+    const wr = runOf(hl, 'W'), m = runOf(hl, 'L') + 1, g = hl.length + 1;
+    if (wr >= 3 && all(hl, 'W')) add('firstLoss', Math.min(108, 72 + 5 * wr), [
+      W + ' hand ' + L + ' their first loss of the season, ' + score,
+      W + ' end ' + possessive(L) + ' perfect start after ' + numWord(wr) + ' wins',
+      'Unbeaten no more: ' + L + ' fall to ' + W,
+    ], ['hand them their first loss of the season', 'end their perfect start']);
+    else if (wr >= 4) add('runEnds', Math.min(104, 62 + 5 * wr), [
+      W + ' end ' + possessive(L) + ' ' + numWord(wr) + '-game winning run',
+      possessive(L) + ' winning run stops at ' + numWord(wr) + ' against ' + W,
+      W + ' halt ' + L + ' after ' + numWord(wr) + ' straight wins, ' + score,
+    ], ['end their ' + numWord(wr) + '-game winning run', 'halt their ' + numWord(wr) + '-game winning run']);
+    if (m >= 2 && all(hl, 'L')) add('winless', Math.min(88, (m >= 4 ? 50 : 38) + 5 * m) + tick(m), [
+      L + ' still searching for a first win after loss to ' + W,
+      L + ' slip to ' + numWord(m) + ' losses from ' + numWord(m) + ' games against ' + W,
+      ...(m >= 4 ? ['Still no joy for winless ' + L + ', beaten by ' + W + ' ' + score] : []),
+    ], ['leave them winless after ' + numWord(m) + ' games']);
+    else if (m >= 4) add('slide', Math.min(82, 40 + 5 * m) + tick(m), [
+      possessive(L) + ' losing run hits ' + numWord(m) + ' with defeat to ' + W,
+      W + ' pile more misery on ' + L + ', now losers of ' + numWord(m) + ' straight',
+      L + ' can\'t stop the slide, going down to ' + W + ' ' + score,
+    ], ['hand them a ' + ordWord(m) + ' straight loss']);
+  }
+
+  // ---- They've met before ----
+  const met = hw.filter(x => x.opp === L);
+  if (met.length === 1 && met[0].res === 'L') {
+    const hiding = -met[0].m >= th.matchCentre.smashing;
+    add('revenge', hiding ? 70 : 54, [
+      W + ' avenge their Round ' + (met[0].r + 1) + ' loss to ' + L,
+      W + ' square the ledger with ' + L + ' after losing in Round ' + (met[0].r + 1),
+      ...(hiding ? [W + ' get their own back on ' + L + ' after a ' + -met[0].m + '-point hiding in Round ' + (met[0].r + 1)] : []),
+    ], ['avenge their Round ' + (met[0].r + 1) + ' loss']);
+  } else if (met.length === 1 && met[0].res === 'W') {
+    add('double', 46, [
+      W + ' beat ' + L + ' for the second time this season, ' + score,
+      W + ' make it two from two against ' + L + ' this season',
+    ], ['make it two from two against them this season']);
+  }
+
+  // ---- The ladder ----
+  const wb = b && b[W], lb = b && b[L], wa = a && a[W], la = a && a[L];
+  if (!wb || !lb || !wa || !la) return out;
+  const same = wb.group === lb.group;
+  // Where each side sat once the round was over.
+  const we = st.settled ? st.settled[W].pos : wa.pos, le = st.settled ? st.settled[L].pos : la.pos;
+  const inG = wb.group ? ' in the ' + wb.group : '', inLG = lb.group ? ' in the ' + lb.group : '';
+  const ofG = wb.group ? ' of the ' + wb.group : '';
+  const leaders = (t, g) => (g ? g + ' leaders ' : 'leaders ') + t;
+  const cap = x => x[0].toUpperCase() + x.slice(1);
+  const topCut = 'the top ' + numWord(cut);
+  if (roundIdx >= 3) {
+    if (wa.pos === 1 && wb.pos > 1 && we === 1) {
+      if (same && lb.pos === 1) add('goTop', 100, [
+        W + ' knock ' + L + ' off top spot' + inG,
+        W + ' beat ' + L + ' to take their place at the top' + ofG,
+      ], ['knock them off top spot' + inG]);
+      else add('goTop', 88, [
+        W + ' go top' + ofG + ' with a win over ' + L,
+        W + ' beat ' + L + ' to take over top spot' + inG,
+      ], ['go top' + ofG, 'take over top spot' + inG]);
+    } else if (same && wb.pos <= 2 && lb.pos <= 2) {
+      add('topClash', 92, wb.pos === 1 ? [
+        W + ' beat ' + L + ' in a top-of-the-table clash' + (wa.pos === 1 && we === 1 ? ' to stay first' + inG : ''),
+        'First beats second: ' + W + ' down ' + L + ' ' + score,
+      ] : [
+        W + ' beat ' + L + ' in a top-of-the-table clash, ' + score,
+        'Second beats first: ' + W + ' down ' + L + ' ' + score,
+      ], ['win the top-of-the-table clash' + inG]);
+    } else if (lb.pos === 1) {
+      const low = same && wb.pos >= wb.of - 1;
+      add('beatLeader', low ? 104 : 84, low ? [
+        (wb.pos === wb.of ? 'Last-placed ' : 'Second-last ') + W + ' stun ' + leaders(L, lb.group) + ' ' + score,
+        'From the bottom' + ofG + ', ' + W + ' bring down the leaders, ' + L,
+      ] : [
+        W + ' bring down ' + leaders(L, lb.group) + ' ' + score,
+        cap(leaders(L, lb.group)) + ' stumble against ' + W,
+      ], [], { loserAs: leaders(L, lb.group) });
+    } else if (wb.pos === 1 && wa.pos === 1 && we === 1) {
+      add('stayTop', 47, [
+        cap(leaders(W, wb.group)) + ' stay on top with a win over ' + L,
+        W + ' hold on to top spot' + inG + ' by beating ' + L + ' ' + score,
+      ], ['stay top' + ofG]);
+    }
+    if (roundIdx >= 5 && same && wb.pos <= 4 && lb.pos <= 4 && !(wb.pos <= 2 && lb.pos <= 2)) add('topFour', 66, [
+      W + ' win a top-four clash with ' + L + ', ' + score,
+      W + ' beat ' + L + ' in a clash of two top-four sides' + inG,
+    ], ['win a clash of two top-four sides' + inG]);
+    if (roundIdx >= 5 && same && wb.pos >= wb.of - 2 && lb.pos >= lb.of - 2) add('cellar', 57, [
+      W + ' win the battle of the strugglers against ' + L,
+      W + ' beat ' + L + ' in a bottom-of-the-table clash, ' + score,
+    ], ['win the bottom-of-the-table clash']);
+    // Up the ladder, for a game with nothing bigger in it.
+    if (wb.pos > wa.pos && wa.pos > 1 && we === wa.pos) add('climb', Math.min(49, 34 + 3 * (wb.pos - wa.pos)), [
+      W + ' climb to ' + ordWord(wa.pos) + inG + ' with a win over ' + L,
+      W + ' beat ' + L + ' ' + score + ' to move up to ' + ordWord(wa.pos) + inG,
+    ], ['climb to ' + ordWord(wa.pos) + inG]);
+  }
+  if (progress >= 0.25) {
+    const lDrop = lb.pos <= cut && la.pos > cut && le > cut;
+    if (wb.pos > cut && wa.pos <= cut && we <= cut) {
+      const swap = same && lDrop;
+      add('intoCut', 58 + 34 * progress + (swap ? 10 : 0), swap ? [
+        W + ' leapfrog ' + L + ' into ' + topCut + inG,
+        W + ' beat ' + L + ' to take their place in ' + topCut + inG,
+      ] : [
+        W + ' climb into ' + topCut + inG + ' with a win over ' + L,
+        W + ' beat ' + L + ' to break into ' + topCut + inG,
+        W + ' jump into ' + topCut + inG + ' by beating ' + L,
+      ], ['climb into ' + topCut + inG, 'move into ' + topCut + inG]);
+    } else if (lDrop) {
+      add('outOfCut', 52 + 34 * progress, [
+        L + ' drop out of ' + topCut + inLG + ' after loss to ' + W,
+        W + ' push ' + L + ' out of ' + topCut + inLG,
+      ], ['push them out of ' + topCut + inLG]);
+    }
+    const mid = st.ctx.races.find(rc => rc.key !== 'mp' && rc.n < cut);
+    if (mid && wb.pos > mid.n && wa.pos <= mid.n && we <= mid.n) add('intoTop', 50 + 26 * progress, [
+      W + ' move into the top ' + numWord(mid.n) + inG + ' with a win over ' + L,
+      W + ' beat ' + L + ' to climb into the top ' + numWord(mid.n) + inG,
+    ], ['move into the top ' + numWord(mid.n) + inG]);
+  }
+
+  // ---- The run home ----
+  const pts = st.ctx.points, bon = pts.bonus;
+  const prize = nba ? 'the best record in the league' : 'the minor premiership';
+  const won = st.ctx.races.find(rc => wb.race[rc.key] !== 'in' && wa.race[rc.key] === 'in');
+  if (won) {
+    const what = won.key === 'mp' ? ['wrap up ' + prize, 'clinch ' + prize]
+      : won.key === 'finals' ? (nba ? ['make sure of at least a play-in spot', 'lock in at least a play-in spot'] : ['book their spot in the finals', 'lock in a finals spot'])
+        : ['lock in a top-' + numWord(won.n) + ' finish' + inG, 'make sure of a top-' + numWord(won.n) + ' finish' + inG];
+    const w = { mp: 130, finals: 112 }[won.key] || 106;
+    add('clinch', w, what.map(x => W + ' beat ' + L + ' to ' + x)
+      .concat(won.key === 'mp' ? [cap(prize.replace('the ', '')) + ' goes to ' + W + ' after a win over ' + L]
+        : won.key === 'finals' && !nba ? [W + ' are finals-bound after beating ' + L + ' ' + score] : []), what);
+  }
+  if (lb.race.finals === null && la.race.finals === 'out') add('out', 104, [
+    W + ' end ' + possessive(L) + ' ' + fin + ' hopes',
+    possessive(L) + ' ' + fin + ' hopes are over after loss to ' + W,
+    'No ' + (nba ? 'playoffs' : 'finals') + ' for ' + L + ' after defeat to ' + W,
+    L + ' bow out of the ' + fin + ' race with loss to ' + W,
+  ], ['knock them out of the ' + fin + ' race']);
+
+  const alive = wa.race.finals === null;
+  const field = a.rows.filter(x => x.group === wa.group);
+  if (alive && wa.left > 0) {
+    // Would a loss have finished them? Turn the result around and see: the
+    // most they could still reach, and the least their opponent would have.
+    const lossMax = bon ? (bon.tryMargin ? 2 : bon.halfTimeLead || 1) : 0;
+    const altMax = wa.max - pts.win + lossMax;
+    const ahead = field.filter(x => x !== wa && (x === la ? x.pts + pts.win - lossMax : x.pts) > altMax).length;
+    const line = field[cut - 1];
+    const gap = line ? (line.pts - wa.pts) / pts.win : 0;
+    if (ahead >= cut) add('mustWin', 108, [
+      W + ' win to stay in ' + fin + ' contention, beating ' + L + ' ' + score,
+      W + ' keep their ' + fin + ' hopes alive by beating ' + L,
+      W + ' keep their season alive with a win over ' + L,
+      'Still breathing: ' + W + ' beat ' + L + ' in a must-win game',
+    ], ['stay in ' + fin + ' contention', 'keep their ' + fin + ' hopes alive', 'keep their season alive']);
+    else if (progress >= 0.65 && wa.pos > cut && gap <= 2) add('contention', (round ? 70 : 86), [
+      W + ' win to stay in ' + fin + ' contention, beating ' + L + ' ' + score,
+      W + ' beat ' + L + ' to stay in touch with ' + topCut + inG,
+      W + ' keep the pressure on ' + topCut + inG + ' with a win over ' + L,
+      W + ' keep their ' + fin + ' push going against ' + L,
+    ], ['stay in ' + fin + ' contention', 'keep the pressure on ' + topCut + inG, 'keep their ' + fin + ' push going']);
+    else if (progress >= 0.65 && wa.pos > cut) add('contention', (round ? 45 : 62), [
+      W + ' keep their slim ' + fin + ' hopes alive by beating ' + L,
+      W + ' beat ' + L + ' to keep a flicker of ' + fin + ' hope',
+    ], ['keep their slim ' + fin + ' hopes alive']);
+    else if (progress >= 0.65 && wb.pos <= cut && wa.pos <= cut && field[cut] && (wa.pts - field[cut].pts) / pts.win <= 1.5) {
+      add('holdSpot', round ? 60 : 74, [
+        W + ' beat ' + L + ' to strengthen their hold on a top-' + numWord(cut) + ' spot' + inG,
+        W + ' shore up their spot in ' + topCut + inG + ' with a win over ' + L,
+        W + ' take another step towards ' + finals + ' by beating ' + L,
+      ], ['shore up their spot in ' + topCut + inG, 'take another step towards ' + finals]);
+    }
+  } else if (alive && wa.left === 0) {
+    add('waiting', 90, [
+      W + ' beat ' + L + ' and now wait on other results',
+      W + ' do their part against ' + L + ', and need results elsewhere for a ' + fin + ' spot',
+    ]);
+  } else if (!won && wa.left === 0) {
+    if (wa.race.finals === 'out') add('signOff', 62, [
+      W + ' finish their season with a win over ' + L,
+      'Season ends on a high for ' + W + ' against ' + L,
+    ], ['end their season on a high', 'sign off with a win']);
+    else add('signOff', 58, [
+      W + ' head to ' + (nba ? 'the postseason' : 'the finals') + ' on the back of a win over ' + L,
+      W + ' tune up for ' + (nba ? 'the postseason' : 'the finals') + ' by beating ' + L + ' ' + score,
+    ], ['head to ' + (nba ? 'the postseason' : 'the finals') + ' on a high']);
+  }
+  if (progress >= 0.6 && same && wb.race.finals === null && lb.race.finals === null && la.race.finals !== 'out'
+    && Math.abs(wb.pos - cut) <= 2 && Math.abs(lb.pos - cut) <= 2 && Math.abs(wb.pts - lb.pts) <= pts.win) {
+    add('crunch', 82, [
+      W + ' win a crunch clash with ' + L + ' in the race for ' + topCut + inG,
+      W + ' get the better of ' + L + ' in the fight for ' + topCut + inG,
+    ], ['win a crunch clash in the race for ' + topCut + inG]);
+  }
+  if (progress >= 0.6 && wb.race.finals === 'out' && lb.race.finals === null && la.race.finals === null) add('spoiler', round ? 72 : 82, [
+    'Already out of the ' + fin + ' race, ' + W + ' dent ' + possessive(L) + ' hopes',
+    W + ' play spoiler, beating ' + fin + '-chasing ' + L + ' ' + score,
+  ], ['play spoiler']);
+  return out;
+}
+
+// The game's own headline and the season's best angle on it, made into one:
+//   "Denver Nuggets come from 16 down to stun Boston Celtics and kick off
+//    their season with a win"
+// The match centre (only) always says something; a round's list takes the
+// season's side only when it is real news.
+function withStory(x) {
+  const { opts, season, game, s, th, key, used, only, lead, tell, notable, winner, loser } = x;
+  const rng = makeRng(hashKey('story|' + key));
+  // The same angle over and over in one round wears thin.
+  const angles = storyAngles(opts, season, game, s, th).map(a => Object.assign(a, {
+    rank: a.weight + rng() * 8 - 15 * (season.told[a.id] || 0),
+  })).sort((a, b) => b.rank - a.rank);
+  const a = angles[0];
+  if (!a) return lead;
+  const roll = rng();
+  if (only == null) {
+    if (a.rank < 80) return lead;
+    // A shutout, a season high and the like keep their line unless the
+    // season's side of it is clearly bigger.
+    if (lead && !notable && lead.weight > a.weight - 10) return lead;
+  } else if (notable ? a.weight < 50 || (a.weight < 80 && roll < 0.4) : a.weight < 50 && roll < 0.3) return lead;
+  season.told[a.id] = (season.told[a.id] || 0) + 1;
+
+  let text = null;
+  // A game with a story of its own keeps it, with what it meant on the end.
+  if (tell && (notable || roll > 0.7)) {
+    if (a.loserAs) text = tell(winner, a.loserAs) + (notable && s.home + s.away > 0 && !/\d/.test(tell('', '')) ? ', ' + Math.max(s.home, s.away) + '–' + Math.min(s.home, s.away) : '');
+    else if (a.tail.length) {
+      const clause = tell(winner, loser);
+      // "... to beat Y and go top", but "thrash Y by 40 to go top".
+      text = clause + (/ to /.test(clause) ? ' and ' : ' to ') + pickVariant(rng, a.tail, used, 'tail|' + a.id);
+    }
+  }
+  if (!text || text.length > 130) text = pickVariant(rng, a.lead, used, 'lead|' + a.id);
+  return Object.assign({}, lead || { kind: 'context' }, {
+    text, angle: a.id, weight: Math.max(lead ? lead.weight : 0, a.weight) + (lead && notable ? 5 : 0),
+  });
+}
+
 // buildHeadlines({sport, seasonKey, teams, rounds, scores, seeds, config,
 //                 roundIdx, ladderBefore, ladderAfter})
 //   -> [{ kind, text, weight, gameIdx }]
@@ -1957,6 +2429,10 @@ function seasonBestsBefore(rounds, scores, beforeRound) {
 // recomputed here — the bye points and tiebreakers live there, and duplicating
 // them would only let the two drift apart. Omit them and ladder-movement
 // headlines are simply skipped.
+//
+// opts.timeline(r, i) (optional) is the play-by-play the app shows for a game,
+// for callers that deal it their own way (Universe); without it the standard
+// one is built. opts.context (optional): see SEASON STORY above.
 function buildHeadlines(opts) {
   const config = opts.config || SIM_CONFIG;
   const { sport, teams, rounds, scores, seeds, roundIdx } = opts;
@@ -1978,6 +2454,7 @@ function buildHeadlines(opts) {
   // gets one. Round headlines stay exclusive: the minor candidates below never
   // reach the round list.
   const only = opts.onlyGame != null ? opts.onlyGame : null;
+  const season = storySeason(opts);
 
   round.forEach((game, gi) => {
     if (only != null && gi !== only) return;
@@ -1994,6 +2471,10 @@ function buildHeadlines(opts) {
     const margin = ws - ls;
     const cands = [];
     let tl = null;
+    // How the game went, as one clause to hang the season's story on:
+    // tell(w, l) -> "W come from 16 down to beat L". notable: more than a
+    // plain win.
+    let tell = null, notable = drawn;
 
     if (drawn) {
       cands.push({ kind: 'draw', weight: 85, text: pickVariant(rng, [
@@ -2011,7 +2492,7 @@ function buildHeadlines(opts) {
 
       // Comeback — rebuild the same play-by-play the card animated and look for
       // the largest deficit the winner came back from.
-      tl = buildMatchTimeline({ sport, seasonKey, roundIdx, gameIdx: gi, game, config,
+      tl = (opts.timeline && opts.timeline(roundIdx, gi)) || buildMatchTimeline({ sport, seasonKey, roundIdx, gameIdx: gi, game, config,
         score: isUnion(sport) && scores[scoreKey(roundIdx, gi)].gp ? Object.assign({ gp: true }, s)
           : sport === 'nba' && scores[scoreKey(roundIdx, gi)].ot ? Object.assign({ ot: scores[scoreKey(roundIdx, gi)].ot }, s) : s });
       // Basketball overtime: how many is in the timeline's periods.
@@ -2274,6 +2755,13 @@ function buildHeadlines(opts) {
             winner + ' blow ' + articleFor(blown) + ' ' + blown + '-point lead, then win it back against ' + loser,
             winner + ' regain the lead to see off ' + loser + ' after a ' + blown + '-point lead vanished',
           ];
+        } else if (comeback && late) {
+          tag = 'mcComebackLate';
+          variants = [
+            winner + ' come from ' + deficit + ' down to steal it late from ' + loser,
+            winner + ' storm home from ' + deficit + ' down to pip ' + loser + ' ' + score,
+            winner + ' wipe out ' + articleFor(deficit) + ' ' + deficit + '-point deficit to sink ' + loser + ' late',
+          ];
         } else if (upset && late) {
           tag = 'mcUpsetLate';
           variants = [
@@ -2349,6 +2837,29 @@ function buildHeadlines(opts) {
           ];
         }
         if (variants) cands.push({ kind: 'story', minor: true, weight: 300, text: pickVariant(rng, variants, used, tag) });
+      }
+
+      {
+        const mc = th.matchCentre;
+        const comeback = deficit >= mc.comeback;
+        const upset = gap * 2 * cfg.W >= mc.upsetMargin, smash = margin >= mc.smashing;
+        const extra = golden ? ' in golden point' : otCount > 0 ? (otCount === 1 ? ' in overtime' : otCount === 2 ? ' in double overtime' : ' after ' + otCount + ' overtimes') : '';
+        const srng = makeRng(hashKey('clause|' + key));
+        const one = (...v) => pick(srng, v);
+        notable = true;
+        if (comeback) { const v = upset ? one('stun', 'upset') : one('beat', 'overcome'); tell = (w, l) => w + ' come from ' + deficit + ' down to ' + v + ' ' + l + extra; }
+        else if (extra) { const v = upset ? 'upset' : one('beat', 'edge'); tell = (w, l) => w + ' ' + v + ' ' + l + extra; }
+        else if (smash) { const v = one('thrash', 'hammer', 'smash'); tell = (w, l) => w + ' ' + v + ' ' + l + ' by ' + margin; }
+        else if (blewIt && close) tell = (w, l) => w + ' survive a fightback from ' + l;
+        else if (late) { const v = upset ? 'snatch a late upset over' : one('steal a late win over', 'snatch a late win over'); tell = (w, l) => w + ' ' + v + ' ' + l; }
+        else if (close && leadChanges >= th.seesaw) { const v = upset ? 'upset' : 'edge'; tell = (w, l) => w + ' ' + v + ' ' + l + ' in a thriller'; }
+        else if (clawed >= hold.drop * 0.75 && margin <= hold.within) tell = (w, l) => w + ' hold off ' + l;
+        else if (upset) { const v = one('upset', 'stun'); tell = (w, l) => w + ' ' + v + ' ' + l; }
+        else {
+          notable = false;
+          const v = close ? one('edge', 'edge past', 'pip') : margin >= th.comfy ? one('ease past', 'cruise past', 'brush aside') : one('beat', 'down', 'see off');
+          tell = (w, l) => w + ' ' + v + ' ' + l;
+        }
       }
 
       if (th.shutout && ls === 0) {
@@ -2556,10 +3067,9 @@ function buildHeadlines(opts) {
     }
 
     const real = only != null ? cands : cands.filter(c => !c.minor);
-    if (real.length) {
-      real.sort((a, b) => b.weight - a.weight);
-      out.push(Object.assign({ gameIdx: gi }, real[0]));
-    }
+    real.sort((a, b) => b.weight - a.weight);
+    const told = withStory({ opts, season, game, s, th, key, used, only, lead: real[0] || null, tell, notable, winner, loser });
+    if (told) out.push(Object.assign({ gameIdx: gi }, told));
   });
   if (only != null) return out;
 
@@ -2574,7 +3084,8 @@ function buildHeadlines(opts) {
         after[0] + ' lead the ladder after round 1',
         after[0] + ' top the ladder after the opening round',
       ], used, 'leader') });
-    } else if (before && before.length && before[0] !== after[0]) {
+    } else if (before && before.length && before[0] !== after[0]
+      && !out.some(h => h.angle === 'goTop' && h.text.includes(after[0]))) {
       out.push({ kind: 'ladderLeader', gameIdx: -1, weight: 80, text: pickVariant(rng, [
         after[0] + ' move to top spot',
         after[0] + ' take over at the top of the ladder',
@@ -2586,7 +3097,7 @@ function buildHeadlines(opts) {
   // "on 4 straight" drowns out the actual news. Keep only the standout run and
   // the standout slump in the round.
   ['streak', 'slump'].forEach(kind => {
-    const of = out.filter(h => h.kind === kind);
+    const of = out.filter(h => h.kind === kind && !h.angle);
     if (of.length > 1) {
       const best = of.reduce((a, b) => (b.run > a.run ? b : a));
       of.forEach(h => { if (h !== best) out.splice(out.indexOf(h), 1); });
@@ -2594,7 +3105,7 @@ function buildHeadlines(opts) {
   });
   // Same for close finishes — report the tightest game of the round, not every
   // game that happened to finish inside a converted try.
-  const thrillers = out.filter(h => h.kind === 'thriller');
+  const thrillers = out.filter(h => h.kind === 'thriller' && !h.angle);
   if (thrillers.length > 1) {
     const tightest = thrillers.reduce((a, b) => (b.margin < a.margin ? b : a));
     thrillers.forEach(h => { if (h !== tightest) out.splice(out.indexOf(h), 1); });
