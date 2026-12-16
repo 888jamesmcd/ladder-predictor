@@ -2026,10 +2026,17 @@ img:where([src*="Crusaders%20Logo"], [src*="Crusaders Logo"], [src*="Force%20Log
 .uni-res-l { background: #4a1a1a; color: #ff8a8a; }
 .uni-res-d { background: #4a3a00; color: #f0c040; }
 .uni-res-bye { color: #8888aa; font-size: 10px; }
-.uni-bracket { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; }
-.uni-bk-col { display: flex; flex-direction: column; flex: 0 0 138px; }
+/* Both brackets: the headings share one row and the games the next, so a round
+   is centred on the one before however many lines its heading takes. */
+.uni-bracket { display: grid; grid-auto-flow: column; grid-template-rows: auto 1fr; grid-auto-columns: 138px; column-gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.uni-bk-col { display: contents; }
 .uni-bk-stage { color: #8888aa; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 6px; }
-.uni-bk-games { display: flex; flex-direction: column; justify-content: space-around; flex: 1; gap: 10px; }
+.uni-bk-games, .ub-games { display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+/* Grand Final Day with a third-place game: the Grand Final in the middle, the
+   other one under it. */
+.uni-gf-day { display: grid; grid-template-rows: 1fr auto 1fr; }
+.uni-gf-day > * { grid-row: 3; align-self: start; }
+.uni-gf-day > .ub-gf, .uni-gf-day > .uni-bk-gf { grid-row: 2; }
 .uni-bk-game { background: #16213E; border: 1px solid #2a2a4a; border-radius: 8px; overflow: hidden; }
 .uni-bk-gf { border-color: #f0c040; }
 .uni-bk-label { padding: 3px 8px; color: #8888aa; font-size: 10px; font-weight: 700; text-transform: uppercase; border-bottom: 1px solid #22223a; }
@@ -2631,8 +2638,8 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
 .rr-line .uni-streak-W, .rr-line .uni-streak-L { font-weight: 700; font-size: 12px; }
 .rr-dim { color: #8888aa; font-size: 12px; text-align: right; }
 .rr-news { padding: 6px 0 6px 10px; border-left: 3px solid #9be59b; margin: 4px 0; font-size: 13px; color: #e0e0ee; }
-.ub-wrap { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 12px; align-items: stretch; }
-.ub-col { flex: 0 0 210px; display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+.ub-wrap { display: grid; grid-auto-flow: column; grid-template-rows: auto 1fr; grid-auto-columns: 210px; gap: 10px 12px; overflow-x: auto; padding: 4px 2px 12px; }
+.ub-col { display: contents; }
 .ub-stage { font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: #c8c8e0; }
 .ub-stage span { display: block; font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 11px; color: #8888aa; }
 .ub-game { display: block; width: 100%; text-align: left; background: #1d1d33; border: 1px solid #2a2a4a; border-radius: 8px; padding: 6px 8px; color: #fff; font: inherit; cursor: pointer; }
@@ -14781,7 +14788,7 @@ function uniRenderBracket(root, season, now) {
         ${side(g, 'home', slots[0])}${side(g, 'away', slots[1])}
       </button>`;
     }).join('');
-    return `<div class="ub-col"><div class="ub-stage">${UNI_FINALS_NAMES[st.stage]}<span>${uniDay(U.finalsStageStart(uniState, season, page - season.rounds.length))}</span></div>${cards}</div>`;
+    return `<div class="ub-col"><div class="ub-stage">${UNI_FINALS_NAMES[st.stage]}<span>${uniDay(U.finalsStageStart(uniState, season, page - season.rounds.length))}</span></div><div class="ub-games${games.length > 1 && games.some(g => g.finalId === 'GF') ? ' uni-gf-day' : ''}">${cards}</div></div>`;
   }).join('');
   const champ = season.finals.GF && season.finals.GF.score && pages[pages.length - 1].games.find(g => g.finalId === 'GF' && g.status === 'final');
   const gf = season.finals.GF;
@@ -15770,7 +15777,7 @@ function uniRecBracketHTML(season, games) {
   };
   const cols = uniStages(season).map(stage => `<div class="uni-bk-col">
     <div class="uni-bk-stage">${UNI_FINALS_NAMES[stage.stage]}</div>
-    <div class="uni-bk-games">${uniBracketOrder(stage.games).map(([id]) => {
+    <div class="uni-bk-games${stage.games.length > 1 && stage.games.some(g => g[0] === 'GF') ? ' uni-gf-day' : ''}">${uniBracketOrder(stage.games).map(([id]) => {
       const f = season.finals[id] || {};
       const g = done[id];
       const hw = g && g.hs > g.as, aw = g && g.as > g.hs;
