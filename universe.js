@@ -506,9 +506,9 @@ function finalDayOf(season, si) {
   return season.finalDays && season.finalDays[si] != null ? season.finalDays[si] : season.finalsDay0 + si;
 }
 // Move finals weeks to other days. days: { si: any moment on the Brisbane day
-// wanted } (null puts a week back on its usual day). Weeks stay in order, one
-// day each, none before the day after the last round, and none that has
-// started or would start in the past. The next season moves with the grand
+// wanted } (null puts a week back on its usual day). Weeks stay in order (two
+// may share a day: see finalsClash for their times), none before the day
+// after the last round, and none that has started or would start in the past. The next season moves with the grand
 // final. Returns an error message, or null.
 function setFinalDays(universe, days, nowMs) {
   const season = universe.seasons[universe.seasons.length - 1];
@@ -529,7 +529,7 @@ function setFinalDays(universe, days, nowMs) {
   }
   for (let si = 0; si < want.length; si++) {
     if (want[si] < season.finalsDay0) return 'Finals can\'t start before the last round is over.';
-    if (si && want[si] <= want[si - 1]) return 'Each week of the finals has to come after the one before it.';
+    if (si && want[si] < want[si - 1]) return 'Each week of the finals has to come on or after the day of the one before it.';
     if (want[si] > season.finalsDay0 + 90) return 'That\'s too far away: keep the finals within 90 days of the last round.';
     if (want[si] !== cur[si] && fin[si].games.some(([, t]) => slotMs(season.day0 + want[si] * DAY_MS, t) + shiftAt(season, season.rounds.length + si) <= clock + MIN_MS)) {
       return 'That day\'s kick-offs have already gone.';
@@ -579,7 +579,7 @@ function finalsOf(universe, season) {
 // A final already decided keeps its time. A new time that's already gone
 // for one of this season's finals is refused. Returns what it refused, as a
 // message, or null.
-function setFinalTimes(universe, times, nowMs) {
+function setFinalTimes(universe, times, nowMs, names) {
   const scfg = leagueOf(universe);
   const season = universe.seasons[universe.seasons.length - 1];
   const clock = clockOf(universe, nowMs);
@@ -595,8 +595,44 @@ function setFinalTimes(universe, times, nowMs) {
     const usual = scfg.finals[si].games.find(g => g[0] === id)[1];
     if (t === usual) delete next[id]; else next[id] = t;
   }
+  const was = universe.finalTimes;
   if (Object.keys(next).length) universe.finalTimes = next; else delete universe.finalTimes;
+  const clash = finalsClash(universe, season, names);
+  if (clash) {
+    if (was) universe.finalTimes = was; else delete universe.finalTimes;
+    return clash.text;
+  }
   return null;
+}
+// Finals weeks on the same day (or late one night and early the next): every
+// game of a week has to start once the week before is over, the longest a
+// game can run after its last kick-off. Returns an error message, or null.
+function finalsClash(universe, season, names) {
+  if (season.test) return null;
+  const scfg = leagueOf(universe, season), fin = finalsOf(universe, season);
+  const ko = si => fin[si].games.map(([id, t]) => (season.finals[id] && season.finals[id].kickoff) || finalKickoff(universe, season, si, t));
+  for (let si = 1; si < fin.length; si++) {
+    if (fin[si].games.some(([id]) => season.finals[id] && season.finals[id].score)) continue;
+    const over = Math.max(...ko(si - 1)) + scfg.maxGameMins * MIN_MS;
+    if (Math.min(...ko(si)) < over) {
+      const ok = Math.ceil(over / (5 * MIN_MS)) * 5 * MIN_MS;
+      const hm = new Date(ok + universe.config.utcOffsetMins * MIN_MS).toISOString().slice(11, 16).split(':').map(Number);
+      const when = `${hm[0] % 12 || 12}:${String(hm[1]).padStart(2, '0')}${hm[0] < 12 ? 'am' : 'pm'}`;
+      const name = k => (names && names[k]) || 'finals week';
+      return { at: si, ok, text: `The ${name(fin[si].stage)} would start before the ${name(fin[si - 1].stage)} ${fin[si - 1].games.length > 1 ? 'are' : 'is'} over: `
+        + `a game can run ${Math.floor(scfg.maxGameMins / 60)}h${String(scfg.maxGameMins % 60).padStart(2, '0')}. Start it at ${when} or later.` };
+    }
+  }
+  return null;
+}
+// When finals week si takes over the screen: its day, or once the week before
+// is over if they share one.
+function finalsStageFrom(universe, season, si) {
+  const start = finalsStageStart(universe, season, si);
+  if (!si || season.test) return start;
+  const fin = finalsOf(universe, season);
+  const last = Math.max(...fin[si - 1].games.map(([id, t]) => (season.finals[id] && season.finals[id].kickoff) || finalKickoff(universe, season, si - 1, t)));
+  return Math.max(start, last + leagueOf(universe, season).maxGameMins * MIN_MS);
 }
 function finalKickoff(universe, season, si, time) {
   const start = finalsStageStart(universe, season, si);
@@ -2870,7 +2906,7 @@ function roundView(universe, season, roundIdx, nowMs) {
 
 return {
   UNIVERSE_CONFIG, DAY_MS,
-  roundStart, roundEnd, finalsStageStart, finalKickoff, seasonFirstKickoff, finalDayOf, setFinalDays,
+  roundStart, roundEnd, finalsStageStart, finalKickoff, seasonFirstKickoff, finalDayOf, setFinalDays, finalsClash, finalsStageFrom,
   brisbaneMidnight, slotMs, firstDay0,
   generatePairings, assignHomeAway, assignSlots, planSeason,
   realDurationMs, gameStatusAt,

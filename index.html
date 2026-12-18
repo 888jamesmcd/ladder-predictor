@@ -14161,7 +14161,7 @@ function uniDefaultPage(season, now) {
   const lastRoundEnd = U.roundEnd(uniState, season, season.rounds.length - 1);
   if (now < lastRoundEnd) return U.currentRoundIdx(uniState, season, now);
   let stage = 0;
-  while (stage < uniStages().length - 1 && now >= U.finalsStageStart(uniState, season, stage + 1)) stage++;
+  while (stage < uniStages().length - 1 && now >= U.finalsStageFrom(uniState, season, stage + 1)) stage++;
   return season.rounds.length + stage;
 }
 
@@ -14494,7 +14494,7 @@ function uniScheduleAct(b) {
     }
     // Days, then times: tried on a copy first, so a bad time doesn't leave the days half-moved.
     const U = window.LadderUniverse, now = uniRealNow();
-    const apply = u => (Object.keys(days).length && U.setFinalDays(u, days, now)) || U.setFinalTimes(u, times, now);
+    const apply = u => (Object.keys(days).length && U.setFinalDays(u, days, now)) || U.setFinalTimes(u, times, now, UNI_FINALS_NAMES);
     const err = apply(U.attach(JSON.parse(JSON.stringify(uniState)), uniState.config));
     if (err) { uniFinalMsg = err; return uniRenderSchedule(); }
     apply(uniState);
