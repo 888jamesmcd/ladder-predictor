@@ -14948,7 +14948,7 @@ function uniCloseBracket() {
   document.documentElement.style.overflow = '';
   document.removeEventListener('keydown', uniBracketKey);
   window.removeEventListener('resize', uniBracketFit);
-  const b = document.querySelector('[data-act="bracket-full"]');
+  const b = document.querySelector('[data-act="bracket-print"]');
   if (b) b.focus({ preventScroll: true });
 }
 // Fills the open one from the Finals tab, so a result shows up in both.
@@ -14977,6 +14977,119 @@ function uniOpenBracket(box) {
   document.addEventListener('keydown', uniBracketKey);
   window.addEventListener('resize', uniBracketFit);
   uniBracketEl.querySelector('.ub-full-x').focus({ preventScroll: true });
+}
+
+// 'Print bracket': the whole bracket as one wide picture, every round side by
+// side whatever the screen's size. It's drawn from what the Finals tab shows.
+async function uniBracketImage(box, season) {
+  const text = (el, sel) => { const x = el.querySelector(sel); return x ? x.textContent.trim() : ''; };
+  const readLogo = async img => {
+    if (!img || !img.getAttribute('src')) return null;
+    const im = new Image();
+    im.src = img.src;
+    try { await im.decode(); return im; } catch (err) { return null; }   // no logo beats no picture
+  };
+  const cols = await Promise.all([...box.querySelectorAll('.ub-col')].map(async col => ({
+    name: text(col, '.ub-stage b'), day: text(col, '.ub-stage i'),
+    games: await Promise.all([...col.querySelectorAll('.ub-game')].map(async g => ({
+      gf: g.classList.contains('ub-gf'),
+      label: text(g, '.ub-label span'), when: g.querySelector('.ub-label').lastElementChild.textContent.trim(), live: !!g.querySelector('.ub-live'),
+      teams: await Promise.all([...g.querySelectorAll('.ub-team')].map(async t => ({
+        tbd: t.classList.contains('ub-tbd'), won: t.classList.contains('ub-won'), lost: t.classList.contains('ub-lost'),
+        seed: text(t, '.ub-name small'), name: text(t, '.ub-long') || text(t, '.ub-name'), pts: text(t, '.ub-pts'), logo: await readLogo(t.querySelector('img')),
+      }))),
+    }))),
+  })));
+  const prem = box.querySelector('.ub-premier');
+  const premLogo = prem && await readLogo(prem.querySelector('img'));
+  const FONT = "'DIN Next LT Pro', sans-serif";
+  if (document.fonts) await document.fonts.load(`700 16px ${FONT}`).catch(() => {});
+
+  const PAD = 36, CW = 290, GAP = 22, CH = 102, RG = 16, TOP = 146;
+  const rows = Math.max(3, ...cols.map(c => c.games.length));
+  const W = PAD * 2 + cols.length * CW + (cols.length - 1) * GAP, bodyH = rows * CH + (rows - 1) * RG, H = TOP + bodyH + PAD;
+  const scale = Math.max(2, 2400 / W);
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(W * scale); cv.height = Math.round(H * scale);
+  const c = cv.getContext('2d');
+  c.scale(scale, scale);
+  c.textBaseline = 'middle';
+  const write = (str, x, y, size, colour, o = {}) => {
+    c.font = `${o.style || ''} 700 ${size}px ${FONT}`; c.fillStyle = colour; c.textAlign = o.align || 'left';
+    let t = str;
+    // A long name shrinks a little to fit, then gets cut short.
+    for (let z = size; o.max && z > size * 0.8 && c.measureText(t).width > o.max;) c.font = `${o.style || ''} 700 ${--z}px ${FONT}`;
+    if (o.max && c.measureText(t).width > o.max) {
+      while (t.length > 1 && c.measureText(t + '\u2026').width > o.max) t = t.slice(0, -1);
+      t += '\u2026';
+    }
+    c.fillText(t, x, y);
+    return c.measureText(t).width;
+  };
+  const drawLogo = (im, x, y, w, h) => {
+    if (!im) return;
+    const iw = im.naturalWidth || w, ih = im.naturalHeight || h, k = Math.min(w / iw, h / ih);
+    c.drawImage(im, x + (w - iw * k) / 2, y + (h - ih * k) / 2, iw * k, ih * k);
+  };
+  c.fillStyle = '#1A192E'; c.fillRect(0, 0, W, H);
+  write(`${uniCfg().name} Finals`, PAD, 44, 30, '#ffffff');
+  write(`Season ${season.n}`, W - PAD, 44, 18, '#a8a8c4', { align: 'right' });
+  if (prem) { drawLogo(premLogo, PAD, 66, 40, 26); write(prem.textContent.trim(), PAD + (premLogo ? 50 : 0), 80, 17, '#f2c14e'); }
+  cols.forEach((col, ci) => {
+    const x = PAD + ci * (CW + GAP);
+    write(col.name.toUpperCase(), x, 112, 15, '#c8c8e0', { max: CW });
+    write(col.day, x, 131, 12, '#8888aa', { max: CW });
+    const slot = bodyH / col.games.length;
+    // On a day shared with the grand final, it keeps the middle and the
+    // other game (third place) sits under it.
+    const gfAt = col.games.length > 1 ? col.games.findIndex(g => g.gf) : -1;
+    let under = 0;
+    col.games.forEach((g, gi) => {
+      const y = gfAt < 0 ? TOP + slot * gi + (slot - CH) / 2
+        : TOP + (bodyH - CH) / 2 + (gi === gfAt ? 0 : ++under * (CH + RG));
+      c.beginPath(); c.roundRect(x, y, CW, CH, 10);
+      c.fillStyle = g.gf ? '#2a2414' : '#1d1d33'; c.fill();
+      c.lineWidth = 1.5; c.strokeStyle = g.gf ? '#b8952e' : '#34345a'; c.stroke();
+      write(g.label, x + 12, y + 17, 12, '#a8a8c4', { max: CW - 100 });
+      write(g.when, x + CW - 12, y + 17, 12, g.live ? '#ff5a5a' : '#a8a8c4', { align: 'right' });
+      g.teams.forEach((t, ti) => {
+        const ty = y + 46 + ti * 34;
+        if (t.tbd) { write(t.name, x + 12, ty, 15, '#8888aa', { max: CW - 24, style: 'italic' }); return; }
+        c.globalAlpha = t.lost ? 0.55 : 1;
+        drawLogo(t.logo, x + 12, ty - 14, 40, 28);
+        let nx = x + 62;
+        if (t.seed) nx += write(t.seed, nx, ty, 12, '#8888aa') + 7;
+        write(t.name, nx, ty, 17, '#ffffff', { max: x + CW - 56 - nx });
+        write(t.pts, x + CW - 12, ty, 19, '#ffffff', { align: 'right' });
+        c.globalAlpha = 1;
+      });
+    });
+  });
+  const blob = await new Promise(done => cv.toBlob(done, 'image/png'));
+  if (!blob) throw new Error('no picture');
+  return blob;
+}
+// On a phone or tablet the share sheet opens, with Save Image in it (a web
+// page can't put a picture in Photos itself). Anywhere else it downloads.
+async function uniPrintBracket(box, season, btn) {
+  if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = 'Saving\u2026';
+  try {
+    const blob = await uniBracketImage(box, season);
+    const file = new File([blob], `${uniCfg().name} Finals Season ${season.n}.png`, { type: 'image/png' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; } catch (err) { if (err.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  } catch (err) {
+    console.error(err);
+    alert('The bracket couldn\'t be saved as a picture.');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Print bracket';
+  }
 }
 function uniGoToFinal(b) {
   uniView = 'games'; uniPage = Number(b.dataset.page); uniPageManual = true; uniSig = ''; uniRender();
@@ -15029,7 +15142,7 @@ function uniRenderBracket(root, season, now) {
   const premier = champ ? (gf.score.home > gf.score.away ? gf.home : gf.away) : null;
   box.innerHTML = `${premier ? `<div class="ub-premier"><span class="uni-crest uni-crest-xs"><img src="${uniTeamCfg(premier).logo}" alt=""></span>${premier} are Season ${season.n} ${uniWord(uniState.sport, 'champs')}</div>` : ''}
     ${season.finalLadder ? '' : '<p class="uni-muted">The finals fill in once the home-and-away season is over. Until then, each spot shows where its sides will come from.</p>'}
-    <button type="button" class="ub-open" data-act="bracket-full">Full bracket</button>
+    <button type="button" class="ub-open" data-act="bracket-print">Print bracket</button>
     <div class="ub-wrap">${cols}</div>
     ${uniState.sport === 'super' ? uniFinalsPickHTML(uniState.finalsFormat, uniState.finalsFormat === season.finalsFormat ? '' : `These finals have started, so it begins in Season ${season.n + 1}.`) : ''}`;
   box.querySelectorAll('[data-act="finals-format"]').forEach(b => b.addEventListener('click', () => uniSetFinalsFormat(b.dataset.format)));
@@ -15037,7 +15150,7 @@ function uniRenderBracket(root, season, now) {
     e.stopPropagation();
     uniGoToFinal(b);
   }));
-  box.querySelector('[data-act="bracket-full"]').addEventListener('click', e => { e.stopPropagation(); uniOpenBracket(box); });
+  box.querySelector('[data-act="bracket-print"]').addEventListener('click', e => uniPrintBracket(box, season, e.currentTarget));
   box.querySelector('.ub-wrap').addEventListener('click', () => uniOpenBracket(box));
   if (uniBracketEl) uniFillBracket(box);
 }
