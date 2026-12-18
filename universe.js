@@ -639,8 +639,11 @@ function finalKickoff(universe, season, si, time) {
   return season.test ? start : slotMs(start, time);
 }
 // The first bounce of a season that begins at day0.
+// With the league's own kick-off times, that's the first time on its day 1.
 function seasonFirstKickoff(universe, day0, test) {
-  return test ? day0 : slotMs(day0, universe.config[universe.sport].slots[0][0]);
+  if (test) return day0;
+  const day1 = universe.schedule ? scheduleOf(universe).slots[0] : null;
+  return slotMs(day0, day1 && day1.length ? day1.slice().sort()[0] : universe.config[universe.sport].slots[0][0]);
 }
 
 // ============================================================
@@ -2560,23 +2563,53 @@ function advance(universe, nowMs, opts) {
     if (decideRounds(universe, season, nowMs)) changed = true;
     if (decideFinals(universe, season, nowMs)) changed = true;
     if (nowMs < season.nextDay0 || !season.finals.GF) break;
-    // Next season: prime time goes to last season's top eight, and every
-    // side's talent moves on from where it finished.
-    const talent = applyPlan(universe, season, nextTalent(universe, season));
-    // New clubs come in here, last in the prime-time pecking order.
-    const joined = joinNewClubs(universe, season.n + 1, talent);
-    const ranking = season.finalLadder && joined.length ? season.finalLadder.concat(joined) : season.finalLadder;
-    universe.seasons.push(planSeason({
-      sport: universe.sport, teams: universe.teams, n: season.n + 1, seed: universe.seed,
-      day0: season.nextDay0, ranking, config: universe.config,
-      seeds: talent.seeds, clubs: talent.clubs, consistency: talent.consistency, offseason: talent.offseason,
-      test: !!universe.test, schedule: universe.schedule,
-    }));
-    if (universe.finalsFormat) universe.seasons[universe.seasons.length - 1].finalsFormat = universe.finalsFormat;
+    planNextSeason(universe, season);
     if (opts && opts.delayFrom != null) delayMissedKickoffs(universe.seasons[universe.seasons.length - 1], opts.delayFrom);
     changed = true;
   }
   return changed;
+}
+// The season after `season`, on its calendar from season.nextDay0: prime time
+// goes to last season's top eight, and every side's talent moves on from where
+// it finished (with the off-season plan laid over it).
+function planNextSeason(universe, season) {
+  const talent = applyPlan(universe, season, nextTalent(universe, season));
+  // New clubs come in here, last in the prime-time pecking order.
+  const joined = joinNewClubs(universe, season.n + 1, talent);
+  const ranking = season.finalLadder && joined.length ? season.finalLadder.concat(joined) : season.finalLadder;
+  universe.seasons.push(planSeason({
+    sport: universe.sport, teams: universe.teams, n: season.n + 1, seed: universe.seed,
+    day0: season.nextDay0, ranking, config: universe.config,
+    seeds: talent.seeds, clubs: talent.clubs, consistency: talent.consistency, offseason: talent.offseason,
+    test: !!universe.test, schedule: universe.schedule,
+  }));
+  if (universe.finalsFormat) universe.seasons[universe.seasons.length - 1].finalsFormat = universe.finalsFormat;
+  return joined;
+}
+// "Season N ready": plan the next season now, in the off-season, so its draw
+// and ratings can be looked at before it starts. It's exactly the season the
+// off-season would have turned into on its own (same seed, same plan, same
+// start day). Changing your mind (unreadySeason) is fine until its first
+// kick-off, as long as no new club joined with it.
+function readySeason(universe, nowMs) {
+  nowMs = clockOf(universe, nowMs);
+  if (!offseasonOpen(universe, nowMs)) return false;
+  const season = universe.seasons[universe.seasons.length - 1];
+  const joined = planNextSeason(universe, season);
+  const next = universe.seasons[universe.seasons.length - 1];
+  next.ready = true;
+  if (joined.length) next.joinedNow = true;
+  return true;
+}
+function canUnready(universe, nowMs) {
+  const s = universe.seasons[universe.seasons.length - 1];
+  if (!s || !s.ready || s.joinedNow || universe.pause || universe.seasons.length < 2) return false;
+  return clockOf(universe, nowMs) < Math.min(...s.rounds[0].map(g => g.kickoff)) - MIN_MS;
+}
+function unreadySeason(universe, nowMs) {
+  if (!canUnready(universe, nowMs)) return false;
+  universe.seasons.pop();
+  return true;
 }
 
 // A season planned before the off-season went from two days to one: bring
@@ -2918,6 +2951,6 @@ return {
   startingTalent, startingConsistency, consistencyLevels, volatilityOf,
   baseScheduleOf, teamsIn, STAGES, STAGE_NAMES, startingClubs, coachGrade, simConfig, formConfig, REAL_WORLD, realWorldTalent,
   ladderRuleOf, SUPER_TRIES_LADDER, seasonEndRatings, nextTalent, consistencyStats, talentView, seasonTrack, editClub,
-  offseasonOpen, offseasonPreview, coachCandidates, planCoach, planStage, setNextStart, autoStageOf,
+  readySeason, canUnready, unreadySeason, offseasonOpen, offseasonPreview, coachCandidates, planCoach, planStage, setNextStart, autoStageOf,
 };
 }));

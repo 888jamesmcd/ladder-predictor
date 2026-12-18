@@ -2141,6 +2141,14 @@ img:where([src*="Crusaders%20Logo"], [src*="Crusaders Logo"], [src*="Force%20Log
 .uni-sched-fwhen { color: #8888aa; font-size: 12px; margin: -2px 0 4px; }
 /* Off-season planner */
 .uni-tab-off { color: #f0c040; }
+.uni-off-ready { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 4px 0 10px; border-top: 1px solid #22223a; }
+.uni-off-ready .uni-ctl { margin-top: 8px; }
+.uni-off-ready .uni-muted { margin-top: 2px; }
+.uni-title { display: flex; align-items: center; gap: 6px; }
+.uni-sstep { background: none; border: 1px solid #2a2a4a; border-radius: 6px; color: #c8c8dc; font-size: 20px; line-height: 1; width: 30px; height: 30px; cursor: pointer; padding: 0; }
+.uni-sstep:hover:not(:disabled) { border-color: #4a4a6e; color: #fff; }
+.uni-sstep:disabled { opacity: 0.3; cursor: default; }
+.uni-past { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #f0c040; font-size: 13px; margin: -4px 0 12px; }
 .uni-off-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 10px; color: #e0e0ee; font-size: 14px; }
 .uni-off-start b { color: #ffffff; }
 .uni-off-start input[type=date] { width: auto; padding: 5px 8px; color-scheme: dark; }
@@ -4719,7 +4727,7 @@ function appUniverseSummary() {
     const u = uniStates[sp];
     if (!u) return UNI_SPORTS[sp].name + ' not started';
     uniSport = sp; uniState = u;
-    const season = uniSeason();
+    const season = uniCurrent();
     const page = uniDefaultPage(season, uniNow());
     return UNI_SPORTS[sp].name + ' S' + season.n + ' ' +
       (page < season.rounds.length ? 'R' + (page + 1) : 'finals');
@@ -14148,7 +14156,24 @@ function uniCountdown(ms) {
   return Math.floor(h / 24) + 'd ' + (h % 24) + 'h';
 }
 
-function uniSeason() { return uniState && uniState.seasons[uniState.seasons.length - 1]; }
+// The season being played (or next to be), and the one on screen: the same,
+// unless an earlier season is being looked back at (uniViewN).
+let uniViewN = null;
+function uniCurrent() { return uniState && uniState.seasons[uniState.seasons.length - 1]; }
+function uniSeason() {
+  const cur = uniCurrent();
+  return cur && uniViewN != null ? uniState.seasons.find(x => x.n === uniViewN) || cur : cur;
+}
+// Look at another season (dir -1 back, +1 forward); the latest is the current one.
+function uniStepSeason(dir) {
+  const cur = uniCurrent(), at = uniSeason();
+  const n = Math.max(1, Math.min(cur.n, at.n + dir));
+  uniViewN = n === cur.n ? null : n;
+  uniPage = null; uniPageManual = false; uniTeamOpen = null; uniTeamEdit = false;
+  if (uniView === 'offseason' || uniView === 'live') uniView = 'games';
+  uniSig = '';
+  uniRender();
+}
 function uniStages(season) { return window.LadderUniverse.finalsOf(uniState, season); }
 function uniPageCount(season) { return season.rounds.length + uniStages(season).length; }
 function uniPageLabel(season, page) {
@@ -14231,6 +14256,7 @@ function uniShow() {
     return;
   }
   uniState = uniStates[uniSport] = uniLoad();
+  uniViewN = null;
   uniPage = null;
   uniPageManual = false;
   uniSig = '';
@@ -14258,6 +14284,7 @@ function uniSwitchSport(sport) {
   if (sport === 'cricket') { uniSig = ''; uniRender(); return; }
   if (!(sport in uniStates)) uniStates[sport] = uniLoad(sport);
   uniState = uniStates[sport];
+  uniViewN = null;
   uniPage = null;
   uniPageManual = false;
   uniSig = '';
@@ -14268,14 +14295,15 @@ function uniSwitchSport(sport) {
 // whole rounds at once, back to back (see testGap in universe.js).
 function uniStart(startNow) {
   const U = window.LadderUniverse;
-  if (uniState && (uniState.pause || !uniNotStarted(uniSeason()))) return;
+  if (uniState && (uniState.pause || !uniNotStarted(uniCurrent()))) return;
   // Pulling forward a season that hasn't started keeps the start it was
   // given; otherwise it's the start picked on this screen.
-  const prev = uniState && uniSeason();
+  const prev = uniState && uniCurrent();
   const pick = prev ? {
     seed: uniState.seed, preset: uniState.start, finalsFormat: uniState.finalsFormat, seeds: prev.seeds, consistency: prev.consistency,
     stages: Object.fromEntries(Object.entries(prev.clubs || {}).map(([t, c]) => [t, c.stage])),
   } : uniStartPick();
+  uniViewN = null;
   uniState = uniStates[uniSport] = U.createUniverse({
     sport: uniSport, teams: uniCfg().clubs().teams, nowMs: uniNow(), startNow: !!startNow, test: startNow === 'test',
     seed: pick.seed, start: pick.preset, seeds: pick.seeds, consistency: pick.consistency, finalsFormat: pick.finalsFormat,
@@ -14294,7 +14322,7 @@ function uniSaveClubEdit(team, form) {
   if (!form) return;
   const patch = {};
   form.querySelectorAll('[data-edit-key]').forEach(el => { patch[el.dataset.editKey] = el.value; });
-  if (window.LadderUniverse.editClub(uniState, uniSeason(), team, patch)) uniSave();
+  if (window.LadderUniverse.editClub(uniState, uniCurrent(), team, patch)) uniSave();
   uniTeamEdit = false;
   uniRender();
 }
@@ -14320,7 +14348,7 @@ let uniFinalDraft = null;      // { id: 'HH:MM' } finals times while the editor 
 let uniFinalMsg = '';
 let uniFinalDayDraft = null;   // { finals week: 'YYYY-MM-DD' } while the editor is open
 function uniFinalDaysNow() {
-  const U = window.LadderUniverse, season = uniSeason(), out = {};
+  const U = window.LadderUniverse, season = uniCurrent(), out = {};
   U.finalsOf(uniState).forEach((_, si) => { out[si] = uniBrisDate(U.finalsStageStart(uniState, season, si)); });
   return out;
 }
@@ -14368,7 +14396,7 @@ function uniRenderSchedule() {
     try {
       const copy = U.attach(JSON.parse(JSON.stringify(uniState)), uniState.config);
       const res = U.reschedule(copy, uniSchedDraft, uniRealNow());
-      const season = copy.seasons[copy.seasons.length - 1], was = uniSeason();
+      const season = copy.seasons[copy.seasons.length - 1], was = uniCurrent();
       const gfAt = (u, s) => {
         const fin = U.finalsOf(u), si = fin.length - 1, gf = fin[si].games.find(x => x[0] === 'GF');
         return s.finals.GF ? s.finals.GF.kickoff : U.finalKickoff(u, s, si, gf[1]);
@@ -14418,7 +14446,7 @@ function uniRenderSchedule() {
 // (or under way) keeps its time.
 function uniFinalsTimesHTML() {
   const U = window.LadderUniverse;
-  const season = uniSeason();
+  const season = uniCurrent();
   const now = uniRealNow();
   const current = {};
   U.finalsOf(uniState).forEach(st => st.games.forEach(([id, t]) => { current[id] = t; }));
@@ -14471,10 +14499,10 @@ function uniScheduleAct(b) {
   if (act === 'close') return uniCloseSchedule();
   if (act === 'usual-finals') {
     uniScfg().finals.forEach(st => st.games.forEach(([id, t]) => {
-      const f = uniSeason().finals[id];
+      const f = uniCurrent().finals[id];
       if (!(f && f.score)) uniFinalDraft[id] = t;
     }));
-    const season = uniSeason();
+    const season = uniCurrent();
     uniScfg().finals.forEach((st, si) => {
       if (st.games.some(([id]) => season.finals[id] && season.finals[id].score)) return;
       const shift = window.LadderUniverse.finalsStageStart(uniState, season, si) - season.day0 - window.LadderUniverse.finalDayOf(season, si) * 86400000;
@@ -14484,7 +14512,7 @@ function uniScheduleAct(b) {
     return uniRenderSchedule();
   }
   if (act === 'save-finals') {
-    const season = uniSeason();
+    const season = uniCurrent();
     const times = {};
     Object.keys(uniFinalDraft).forEach(id => { const f = season.finals[id]; if (!(f && f.score)) times[id] = uniFinalDraft[id]; });
     const days = {};
@@ -14542,6 +14570,7 @@ function uniNextSeason() {
 function uniDelete() {
   if (!confirm('Reset this Universe?\n\nEvery season it has played will be gone and you\'ll be back at the start screen. This cannot be undone.')) return;
   uniState = uniStates[uniSport] = null;
+  uniViewN = null;
   cloudStorage.setItem(uniCfg().key, JSON.stringify(null));
   uniSig = '';
   uniRender();
@@ -14570,9 +14599,9 @@ function uniRender() {
     uniPageSeason = season.n;
     uniPageManual = false;
   }
-  if (uniView === 'offseason' && !uniOffseasonOn(now)) uniView = 'games';
+  if (uniView === 'offseason' && (!uniOffseasonOn(now) || season !== uniCurrent())) uniView = 'games';
   const games = uniView === 'games' ? uniGames(season, uniPage, now) : [];
-  const sig = [uniSport, season.n, uniView, uniOffseasonOn(now), uniPage, !!uniState.pause, uniNotStarted(season), U.seasonOver(uniState, season, now),
+  const sig = [uniSport, season.n, uniState.seasons.length, uniView, uniOffseasonOn(now), season.ready && window.LadderUniverse.canUnready(uniState, now), uniPage, !!uniState.pause, uniNotStarted(season), U.seasonOver(uniState, season, now),
     uniView === 'games' && uniPage < season.rounds.length && uniRoundOver(season, uniPage, now), games.map(g => g.key + (g.home || '') + (g.tl ? 1 : 0)).join(',')].join('|');
   if (sig !== uniSig) {
     uniSig = sig;
@@ -14630,19 +14659,23 @@ function uniUpdateIntro(root) {
 
 function uniScreenHTML(season, games, now) {
   const pages = uniPageCount(season);
+  const cur = uniCurrent(), past = season !== cur;
+  // ‹ Season 3 › : back through the seasons played, forward to the current one.
+  const step = (dir, on) => `<button type="button" class="uni-sstep" data-act="season-step" data-dir="${dir}" aria-label="${dir < 0 ? 'Previous' : 'Next'} season"${on ? '' : ' disabled'}>${dir < 0 ? '‹' : '›'}</button>`;
   const head = `
     ${uniSportTabsHTML()}
     <div class="uni-head">
       <div>
         <div class="uni-eyebrow">${uniCfg().name} Universe</div>
-        <div class="uni-title">Season ${season.n}</div>
+        <div class="uni-title">${cur.n > 1 ? step(-1, season.n > 1) : ''}Season ${season.n}${cur.n > 1 ? step(1, past) : ''}</div>
       </div>
       <div class="uni-head-status" data-status></div>
     </div>
     <div class="uni-next" data-next></div>
+    ${past ? `<div class="uni-past">Looking back at Season ${season.n}. <button type="button" class="uni-ctl" data-act="season-now">Back to Season ${cur.n}</button></div>` : ''}
     <div class="uni-controls">
-      ${uniNotStarted(season) && !uniState.test && !uniState.pause ? '<button type="button" class="uni-ctl uni-ctl-go" data-act="start-now">Start now</button>' : ''}
-      ${window.LadderUniverse.seasonOver(uniState, season, now) && !uniState.pause ? `<button type="button" class="uni-ctl uni-ctl-go" data-act="next-season">Start Season ${season.n + 1} now</button>` : ''}
+      ${uniNotStarted(cur) && !uniState.test && !uniState.pause ? '<button type="button" class="uni-ctl uni-ctl-go" data-act="start-now">Start now</button>' : ''}
+      ${window.LadderUniverse.seasonOver(uniState, cur, now) && !uniState.pause ? `<button type="button" class="uni-ctl uni-ctl-go" data-act="next-season">Start Season ${cur.n + 1} now</button>` : ''}
       <button type="button" class="uni-ctl${uniAlertsOn ? ' uni-ctl-on' : ''}" data-act="alerts" aria-pressed="${!!uniAlertsOn}">Kick-off alerts: ${uniAlertsOn ? 'On' : 'Off'}</button>${uniAlertsOn ? `
       <button type="button" class="uni-ctl uni-ctl-on" data-act="alert-style" title="Change what the alerts say">Alerts: ${UNI_ALERT_STYLE_NAMES[uniAlertStyle(uniState)]}</button>` : ''}${uniState.sport === 'rugby' && uniAlertsOn ? `
       <button type="button" class="uni-ctl${uniState.alertsMuted ? '' : ' uni-ctl-on'}" data-act="league-alerts" aria-pressed="${!uniState.alertsMuted}">Norsk alerts: ${uniState.alertsMuted ? 'Off' : 'On'}</button>` : ''}
@@ -14655,7 +14688,7 @@ function uniScreenHTML(season, games, now) {
       <button type="button" class="panel-toggle-btn${uniView === 'games' ? ' active' : ''}" data-act="view" data-view="games">Games</button>
       <button type="button" class="panel-toggle-btn${uniView === 'ladder' ? ' active' : ''}" data-act="view" data-view="ladder">Ladder</button>
       <button type="button" class="panel-toggle-btn${uniView === 'bracket' ? ' active' : ''}" data-act="view" data-view="bracket">Finals</button>
-      <button type="button" class="panel-toggle-btn${uniView === 'talent' ? ' active' : ''}" data-act="view" data-view="talent">Teams</button>${uniOffseasonOn(now) ? `
+      <button type="button" class="panel-toggle-btn${uniView === 'talent' ? ' active' : ''}" data-act="view" data-view="talent">Teams</button>${!past && uniOffseasonOn(now) ? `
       <button type="button" class="panel-toggle-btn uni-tab-off${uniView === 'offseason' ? ' active' : ''}" data-act="view" data-view="offseason" title="Off-season" aria-label="Off-season">OS</button>` : ''}
       <button type="button" class="panel-toggle-btn${uniView === 'records' ? ' active' : ''}" data-act="view" data-view="records">Records</button>
     </div>`;
@@ -14694,7 +14727,8 @@ function uniScreenHTML(season, games, now) {
         <div class="uni-step-label">${uniPageLabel(season, uniPage)}</div>
         <button type="button" class="uni-step" data-act="page" data-dir="1" aria-label="Next"${uniPage >= pages - 1 ? ' disabled' : ''}>›</button>
       </div>
-      ${uniOffseasonOn(now) ? `<div class="uni-rec uni-off">
+      ${uniReadyBannerHTML(season, now)}
+      ${!past && uniOffseasonOn(now) ? `<div class="uni-rec uni-off">
         <div class="uni-rec-title">Off-season</div>
         <div class="uni-off-row"><span>Season ${season.n + 1} is being planned: see who's tipped to rise and fall, change coaches and eras, and pick when it starts.</span></div>
         <button type="button" class="uni-ctl uni-ctl-go uni-off-more" data-act="view" data-view="offseason">Plan Season ${season.n + 1}</button>
@@ -14754,9 +14788,10 @@ const UNI_BREAK_NAMES = { QT: 'Quarter time', HT: 'Half time', '3QT': 'Three-qua
 function uniUpdate(root, season, games, now) {
   const U = window.LadderUniverse;
   // Header: what's live, what's next — across the whole current day, not
-  // just the page being looked at.
-  const todayPage = uniDefaultPage(season, now);
-  const around = uniGames(season, todayPage, now);
+  // just the page (or the past season) being looked at.
+  const cur = uniCurrent();
+  const todayPage = uniDefaultPage(cur, now);
+  const around = uniGames(cur, todayPage, now);
   const liveN = around.filter(g => g.status === 'live' || g.status === 'break').length;
   const next = around.filter(g => g.status === 'upcoming').sort((a, b) => a.kickoff - b.kickoff)[0];
   const st = root.querySelector('[data-status]');
@@ -14768,9 +14803,9 @@ function uniUpdate(root, season, games, now) {
     nx.textContent = next
       ? (next.home ? `Next: ${uniTeamCfg(next.home).abbr} v ${uniTeamCfg(next.away).abbr}` : `Next: ${next.tag}`) +
         ` · ${uniTime(next.kickoff)} · in ${uniCountdown(next.kickoff - now)}`
-      : (season.finals.GF ? (() => {
-        const first = U.seasonFirstKickoff(uniState, season.nextDay0, uniState.test);
-        return `Season ${season.n + 1} starts ${uniDay(first)}, ${uniTime(first)}`;
+      : (cur.finals.GF ? (() => {
+        const first = U.seasonFirstKickoff(uniState, cur.nextDay0, uniState.test);
+        return `Season ${cur.n + 1} starts ${uniDay(first)}, ${uniTime(first)}`;
       })() : '');
   }
 
@@ -15488,7 +15523,7 @@ function uniRenderTalent(root, season, now) {
       </div>`;
     }
     return `<div class="uni-tdetail">
-      <div class="uni-controls uni-tctl uni-tedit-btn"><button type="button" class="uni-ctl" data-act="team-edit">Edit club</button></div>
+      ${season === uniCurrent() ? '<div class="uni-controls uni-tctl uni-tedit-btn"><button type="button" class="uni-ctl" data-act="team-edit">Edit club</button></div>' : ''}
       ${uniTrackChartsHTML(U.seasonTrack(uniState, season, now), r.team)}
       <div class="uni-hist-line"><span class="uni-hist-label">Coach</span><span>${co.name}</span>
         <span class="uni-hist-extra">${r.coachGrade} coach · ${nth(co.years)} season in charge</span></div>
@@ -15536,6 +15571,19 @@ function uniRenderTalent(root, season, now) {
 // fall, coaches and eras to change, and the day the season starts.
 let uniOffTeam = null;        // the club whose details are open
 let uniOffCoach = false;      // its coach chooser is open
+// A season readied in the off-season, before its first game: when it starts,
+// and the way back to the off-season to change something.
+function uniReadyBannerHTML(season, now) {
+  const U = window.LadderUniverse;
+  if (season !== uniCurrent() || !season.ready || uniPage > 0) return '';
+  const first = Math.min(...season.rounds[0].map(g => g.kickoff));
+  if (now >= first) return '';
+  return `<div class="uni-rec uni-off">
+    <div class="uni-rec-title">Season ${season.n} ready</div>
+    <div class="uni-off-row"><span>Round 1 starts ${uniDay(first)}, ${uniTime(first)}. The fixture, ratings and coaches are set.</span></div>
+    ${U.canUnready(uniState, now) ? `<button type="button" class="uni-ctl uni-off-more" data-act="off-unready">Back to the off-season</button>` : ''}
+  </div>`;
+}
 function uniOffseasonOn(now) {
   return !!uniState && !!window.LadderUniverse.offseasonOpen && window.LadderUniverse.offseasonOpen(uniState, now);
 }
@@ -15586,6 +15634,10 @@ function uniRenderOffseason(root, season, now) {
         <label class="uni-off-date">Move it to <input class="uni-tinput" type="date" data-off-date min="${uniBrisDate(today + 86400000)}" max="${uniBrisDate(today + 120 * 86400000)}" value="${uniBrisDate(season.nextDay0)}" aria-label="Season ${next} start date"></label>
       </div>
       <p class="uni-muted" style="margin-top:0">Pick any day up to 120 days away; games start at the usual times. To start today, use Start Season ${next} now above.</p>`;
+  const readyBox = `<div class="uni-off-ready">
+      <button type="button" class="uni-ctl uni-ctl-go" data-act="off-ready">Season ${next} ready</button>
+      <span class="uni-muted">Locks in these coaches, eras and the start date, and draws Season ${next}'s fixture so you can look at it now. You can still come back here until the first game.</span>
+    </div>`;
 
   const detail = r => {
     const co = r.coach, old = r.oldCoach;
@@ -15627,6 +15679,7 @@ function uniRenderOffseason(root, season, now) {
     <div class="uni-rec uni-off">
       <div class="uni-rec-title">Season ${next} starts</div>
       ${startBox}
+      ${readyBox}
     </div>
     <div class="uni-off-cols">
       <div class="uni-rec uni-off"><div class="uni-rec-title">Likely to go up</div>${tipped(ups, 'up')}</div>
@@ -15683,6 +15736,16 @@ function uniOffseasonAct(act, b) {
     return;
   }
   if (act === 'off-coach-open') { uniOffCoach = !uniOffCoach; uniRender(); return; }
+  if (act === 'off-ready' || act === 'off-unready') {
+    const done = act === 'off-ready' ? U.readySeason(uniState, uniNow()) : U.unreadySeason(uniState, uniNow());
+    if (!done) return;
+    uniSave();
+    uniViewN = null; uniPage = null; uniPageManual = false; uniOffTeam = null; uniOffCoach = false;
+    uniView = act === 'off-ready' ? 'games' : 'offseason';
+    uniSig = '';
+    uniRender();
+    return;
+  }
   let ok = false;
   if (act === 'off-coach-keep') ok = U.planCoach(uniState, t, { keep: true });
   else if (act === 'off-coach-hire') ok = U.planCoach(uniState, t, { name: b.dataset.name, q: Number(b.dataset.q) });
@@ -16345,6 +16408,8 @@ function uniWire(root) {
     else if (act === 'team-save') uniSaveClubEdit(b.dataset.team, b.closest('.uni-tedit-form'));
     else if (act === 'offseason-all') { uniOffseasonAll = !uniOffseasonAll; uniRender(); }
     else if (act.startsWith('off-')) uniOffseasonAct(act, b);
+    else if (act === 'season-step') uniStepSeason(Number(b.dataset.dir));
+    else if (act === 'season-now') uniStepSeason(Infinity);
     else if (act === 'view') { uniView = b.dataset.view; uniRender(); }
     else if (act === 'bracket-go') {
       // A final in the bracket: its finals day on the Games tab.
@@ -16526,7 +16591,7 @@ function uniOpenTeam(team, n) {
   const scfg = uniScfg();
   const seasons = uniState.seasons;
   const season = seasons.find(x => x.n === n) || uniSeason();
-  const current = season === uniSeason();
+  const current = season === uniCurrent();
   const now = uniNow();
   const maxMs = scfg.maxGameMins * 60000;
   const cfg = uniTeamCfg(team);
