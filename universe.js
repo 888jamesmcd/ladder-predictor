@@ -381,10 +381,12 @@ const UNIVERSE_CONFIG = {
     breaks: [10, 0],
     breakLabels: ['HT', 'GP'],
     maxGameMins: 40 + 10 + 40 + 10 + 5,
-    // Four points a win, two a draw. Bonus points: one for scoring three or
-    // more tries than the other side, one for losing by seven or less. Level
-    // on points goes to wins, then points difference.
-    ladder: { win: 4, draw: 2, bye: 0, sortBy: 'diff', winsFirst: true, bonus: { tryMargin: 3, losingMargin: 7 } },
+    // Four points a win, two a draw, plus a bonus point for leading at half
+    // time (win or lose; nobody gets it when it's level at the break), as in
+    // Norsk Rugby. Level on points goes to wins, then points difference.
+    // Until 2026-12-18 it was the real competition's bonus points (see
+    // SUPER_TRIES_LADDER): seasons finished by then keep them.
+    ladder: { win: 4, draw: 2, bye: 0, sortBy: 'diff', winsFirst: true, bonus: { halfTimeLead: 1 } },
     sim: { W: 0.40, SWING: 7.5 },
     wildcard: false,
     // The top six: 1v6, 2v5, 3v4; the three winners and the best-placed loser
@@ -496,7 +498,49 @@ function roundEnd(universe, season, r) {
 function finalsStageStart(universe, season, si) {
   const scfg = universe.config[universe.sport];
   return (season.test ? season.day0 + (scfg.rounds + si) * testGap(scfg)
-    : season.day0 + (season.finalsDay0 + si) * DAY_MS) + shiftAt(season, season.rounds.length + si);
+    : season.day0 + finalDayOf(season, si) * DAY_MS) + shiftAt(season, season.rounds.length + si);
+}
+// The day (from day0) finals week si is played: the days straight after the
+// last round, unless it has been moved (season.finalDays, set from the app).
+function finalDayOf(season, si) {
+  return season.finalDays && season.finalDays[si] != null ? season.finalDays[si] : season.finalsDay0 + si;
+}
+// Move finals weeks to other days. days: { si: any moment on the Brisbane day
+// wanted } (null puts a week back on its usual day). Weeks stay in order, one
+// day each, none before the day after the last round, and none that has
+// started or would start in the past. The next season moves with the grand
+// final. Returns an error message, or null.
+function setFinalDays(universe, days, nowMs) {
+  const season = universe.seasons[universe.seasons.length - 1];
+  if (season.test) return 'Test mode has no finals days to move.';
+  const fin = finalsOf(universe, season);
+  const clock = clockOf(universe, nowMs);
+  const cur = fin.map((_, si) => finalDayOf(season, si));
+  const want = cur.slice();
+  const started = si => fin[si].games.some(([id, t]) => (season.finals[id] && season.finals[id].score) || finalKickoff(universe, season, si, t) <= clock + MIN_MS);
+  for (const [k, v] of Object.entries(days || {})) {
+    const si = Number(k);
+    if (!(si >= 0 && si < fin.length)) continue;
+    const d = v == null ? season.finalsDay0 + si
+      : Math.round((brisbaneMidnight(v, universe.config) - shiftAt(season, season.rounds.length + si) - season.day0) / DAY_MS);
+    if (d === cur[si]) continue;
+    if (started(si)) return 'That week of the finals has already started.';
+    want[si] = d;
+  }
+  for (let si = 0; si < want.length; si++) {
+    if (want[si] < season.finalsDay0) return 'Finals can\'t start before the last round is over.';
+    if (si && want[si] <= want[si - 1]) return 'Each week of the finals has to come after the one before it.';
+    if (want[si] > season.finalsDay0 + 90) return 'That\'s too far away: keep the finals within 90 days of the last round.';
+    if (want[si] !== cur[si] && fin[si].games.some(([, t]) => slotMs(season.day0 + want[si] * DAY_MS, t) + shiftAt(season, season.rounds.length + si) <= clock + MIN_MS)) {
+      return 'That day\'s kick-offs have already gone.';
+    }
+  }
+  const usual = want.every((d, si) => d === season.finalsDay0 + si);
+  const gfMove = want[want.length - 1] - cur[cur.length - 1];
+  if (usual) delete season.finalDays; else season.finalDays = want;
+  season.endDay += gfMove;
+  season.nextDay0 += gfMove * DAY_MS;
+  return null;
 }
 // A league's settings for one of its seasons (the latest, if none is given):
 // the config's, with that season's finals format laid over them.
@@ -668,6 +712,7 @@ function reschedule(universe, slots, nowMs) {
   const moved = roundDays[n] - season.finalsDay0;
   season.roundDays = roundDays;
   season.finalsDay0 = roundDays[n];
+  if (season.finalDays) season.finalDays = season.finalDays.map(d => d + moved);
   season.endDay += moved;
   season.nextDay0 += moved * DAY_MS;
   return { from: r0, kickoff: season.rounds[r0][0].kickoff };
@@ -1855,13 +1900,29 @@ function roundRecap(universe, season, r) {
 // ============================================================
 // LADDER — as of a moment
 // ============================================================
+// Super Rugby's ladder before the half-time bonus point: one for scoring
+// three or more tries than the other side, one for losing by seven or less.
+const SUPER_TRIES_LADDER = { win: 4, draw: 2, bye: 0, sortBy: 'diff', winsFirst: true, bonus: { tryMargin: 3, losingMargin: 7 } };
+// A season's ladder points: its own, if it kept an older rule, else the sport's.
+function ladderRuleOf(universe, season) {
+  return (season && season.ladderRule) || universe.config[universe.sport].ladder;
+}
+// Super Rugby went to the half-time bonus point on 2026-12-18. Seasons whose
+// home-and-away was over by then keep the old one (their finals were drawn
+// from it); the one under way and every one after use the new. Done once.
+function keepOldLadderRules(universe) {
+  if (universe.sport !== 'super' || universe.htBonus) return false;
+  universe.seasons.forEach(s => { if (s.finalLadder && !s.ladderRule) s.ladderRule = SUPER_TRIES_LADDER; });
+  universe.htBonus = true;
+  return true;
+}
 // Finished games always count. With { live: true }, games in progress count
 // too, as they stand: the side in front holds the four points until the
 // siren says otherwise, and those rows are flagged `live`.
 function ladderAt(universe, season, nowMs, opts) {
   const live = !!(opts && opts.live);
   const scfg = universe.config[universe.sport];
-  const pts = scfg.ladder;
+  const pts = ladderRuleOf(universe, season);
   const rows = {};
   teamsIn(universe, season).forEach(t => {
     rows[t] = { team: t, p: 0, w: 0, l: 0, d: 0, b: 0, f: 0, a: 0, pts: 0 };
@@ -1992,8 +2053,7 @@ function racesOf(universe, season) { return leagueOf(universe, season).races || 
 // still alive (null). Safe both ways: level on points counts as still able
 // to pass, since percentage or points difference could go either way.
 function raceStatus(universe, season, r) {
-  const scfg = universe.config[universe.sport];
-  const pts = scfg.ladder;
+  const pts = ladderRuleOf(universe, season);
   // The most a side can take from a game: a win and one bonus point.
   const perGame = pts.win + (pts.bonus ? pts.bonus.halfTimeLead || 1 : 0);
   const ladder = ladderAt(universe, season, roundEnd(universe, season, r));
@@ -2061,7 +2121,7 @@ function headlineOpts(universe, season, r, i) {
     ladderBefore: !one && before ? before.rows.map(x => x.team) : null,
     ladderAfter: !one && after ? after.rows.map(x => x.team) : null,
     context: {
-      before, after, settled, points: scfg.ladder, races: racesOf(universe, season),
+      before, after, settled, points: ladderRuleOf(universe, season), races: racesOf(universe, season),
       groupOf: t => conferenceOf(scfg, t), champion: championOf(universe, season.n - 1),
     },
   };
@@ -2458,6 +2518,7 @@ function attach(universe, cfg) {
 function advance(universe, nowMs, opts) {
   nowMs = clockOf(universe, nowMs);
   let changed = shortenOffSeason(universe, nowMs);
+  if (keepOldLadderRules(universe)) changed = true;
   for (;;) {
     const season = universe.seasons[universe.seasons.length - 1];
     if (decideRounds(universe, season, nowMs)) changed = true;
@@ -2465,7 +2526,7 @@ function advance(universe, nowMs, opts) {
     if (nowMs < season.nextDay0 || !season.finals.GF) break;
     // Next season: prime time goes to last season's top eight, and every
     // side's talent moves on from where it finished.
-    const talent = nextTalent(universe, season);
+    const talent = applyPlan(universe, season, nextTalent(universe, season));
     // New clubs come in here, last in the prime-time pecking order.
     const joined = joinNewClubs(universe, season.n + 1, talent);
     const ranking = season.finalLadder && joined.length ? season.finalLadder.concat(joined) : season.finalLadder;
@@ -2643,6 +2704,148 @@ function editClub(universe, season, team, patch) {
 }
 
 // ============================================================
+// OFF-SEASON PLANNER — between the grand final and Round 1
+// ============================================================
+// Once the grand final's siren has gone, the next season's clubs can be seen
+// before it starts (nextTalent is worked out from the universe's seed, so the
+// preview is exactly what will happen) and changed: a club can hire a coach
+// of your choosing or keep the one the board let go, be put in another stage
+// of its cycle (its "era"), and the season can start on a date you pick.
+// The changes live on the finished season, as season.plan:
+//   { coaches: { team: { name, q, keep } }, stages: { team: stage } }
+// and are laid over nextTalent's result when the next season is planned.
+function offseasonOpen(universe, nowMs) {
+  const season = universe.seasons[universe.seasons.length - 1];
+  return !universe.pause && seasonOver(universe, season, nowMs) && nowMs < season.nextDay0;
+}
+// An era change moves this season's strength by this much of the gap between
+// the two stages' yearly drift (ageing → peak: half of 8, so +4), and sets the
+// cycle from there.
+const ERA_NOW = 0.5;
+function applyPlan(universe, prev, talent) {
+  const plan = prev.plan;
+  if (!plan) return talent;
+  const tc = talentCfg(universe.config);
+  const was = prev.clubs || clubsFromSeeds(universe, prev);
+  const shift = (t, d) => {
+    if (!d || !talent.seeds[t]) return;
+    talent.seeds[t] = { att: roundTalent(talent.seeds[t].att + d), def: roundTalent(talent.seeds[t].def + d) };
+  };
+  Object.keys(plan.coaches || {}).forEach(t => {
+    const c = talent.clubs[t], want = plan.coaches[t];
+    if (!c || !want || !want.name) return;
+    const old = was[t] && was[t].coach;
+    const before = coachEffect(c.coach, tc);
+    c.coach = want.keep && old
+      ? Object.assign({}, old, { years: old.years + 1, contract: 2, finishes: (old.finishes || []).concat([(prev.finalLadder || []).indexOf(t)]).slice(-3) })
+      : { name: want.name, q: round1(Math.max(-3, Math.min(3, Number(want.q) || 0))), years: 1, contract: 3, finishes: [] };
+    shift(t, coachEffect(c.coach, tc) - before);
+    talent.offseason = talent.offseason.filter(e => !(e.team === t && e.kind === 'coach'));
+    if (!want.keep || (old && old.name !== c.coach.name)) {
+      talent.offseason.unshift({ team: t, kind: 'coach', text: old
+        ? `${t} part ways with ${old.name}; ${c.coach.name} takes over` : `${t} appoint ${c.coach.name}` });
+    }
+  });
+  Object.keys(plan.stages || {}).forEach(t => {
+    const c = talent.clubs[t], want = plan.stages[t];
+    if (!c || STAGES.indexOf(want) < 0 || want === c.stage) return;
+    shift(t, ERA_NOW * (tc.stages[want].drift - tc.stages[c.stage].drift));
+    c.stage = want;
+    const rng = LS.makeRng(LS.hashKey(seasonKeyOf(universe, prev.n + 1) + '|era|' + t + '|' + want));
+    c.stageLeft = stageYears(rng, tc, want);
+    talent.offseason = talent.offseason.filter(e => !(e.team === t && e.kind === 'stage'));
+    talent.offseason.push({ team: t, kind: 'stage', text: `${t} begin a${/^[ae]/i.test(STAGE_NAMES[want]) ? 'n' : ''} ${STAGE_NAMES[want].toLowerCase()} era` });
+  });
+  return talent;
+}
+// Three coaches a club could hire, the same three every time you look.
+function coachCandidates(universe, team) {
+  const season = universe.seasons[universe.seasons.length - 1];
+  const tc = talentCfg(universe.config);
+  const rng = LS.makeRng(LS.hashKey(seasonKeyOf(universe, season.n + 1) + '|candidates|' + team));
+  const taken = new Set(Object.values(season.clubs || {}).map(c => c.coach.name));
+  const out = [];
+  for (let i = 0; i < 3; i++) out.push(newCoach(rng, tc, taken));
+  // One of them is always worth a look.
+  if (!out.some(c => c.q >= 0.6)) out[0].q = round1(0.8 + rng() * 1.4);
+  return out.sort((a, b) => b.q - a.q).map(c => ({ name: c.name, q: c.q, grade: coachGrade(c.q) }));
+}
+// The next season's clubs as they stand with the plan, against how each
+// finished. Outlook: 'up' if its strength ranks it three or more places above
+// where it finished, 'down' three or more below, else 'same'.
+function offseasonPreview(universe) {
+  const prev = universe.seasons[universe.seasons.length - 1];
+  const common = LS.SIM_CONFIG.common;
+  const talent = applyPlan(universe, prev, nextTalent(universe, prev));
+  const teams = teamsIn(universe, prev);
+  const ladder = prev.finalLadder || ladderAt(universe, prev, Infinity).map(x => x.team);
+  const was = prev.clubs || clubsFromSeeds(universe, prev);
+  const ovr = s => (s.att + s.def) / 2;
+  const order = teams.slice().sort((a, b) => ovr(talent.seeds[b]) - ovr(talent.seeds[a]));
+  const lastOrder = teams.slice().sort((a, b) => ovr(LS.normRating(prev.seeds && prev.seeds[b], common)) - ovr(LS.normRating(prev.seeds && prev.seeds[a], common)));
+  const tc = talentCfg(universe.config);
+  const plan = prev.plan || {};
+  return order.map((t, i) => {
+    const s = talent.seeds[t], c = talent.clubs[t];
+    const last = LS.normRating(prev.seeds && prev.seeds[t], common);
+    const finish = ladder.indexOf(t) + 1, rank = i + 1;
+    const d = finish - rank;
+    return {
+      team: t, rank, finish, lastRank: lastOrder.indexOf(t) + 1,
+      att: s.att, def: s.def, overall: ovr(s), lastAtt: last.att, lastDef: last.def, lastOverall: ovr(last),
+      change: ovr(s) - ovr(last), outlook: d >= 3 ? 'up' : d <= -3 ? 'down' : 'same',
+      stage: c.stage, stageName: STAGE_NAMES[c.stage], autoStage: !(plan.stages && plan.stages[t]),
+      coach: c.coach, coachGrade: coachGrade(c.coach.q), coachEffect: coachEffect(c.coach, tc),
+      oldCoach: was[t] && was[t].coach, planCoach: plan.coaches && plan.coaches[t],
+      consistency: talent.consistency[t],
+      events: talent.offseason.filter(e => e.team === t || e.other === t),
+    };
+  });
+}
+// The stage nextTalent gives a club, before any plan.
+function autoStageOf(universe, team) {
+  const prev = universe.seasons[universe.seasons.length - 1];
+  const c = nextTalent(universe, prev).clubs[team];
+  return c && c.stage;
+}
+// Change the plan. coach: { name, q } or { keep: true }, or null to leave it
+// to the board. stage: a stage, or null for wherever the cycle takes it.
+function planCoach(universe, team, coach) {
+  const season = universe.seasons[universe.seasons.length - 1];
+  const plan = season.plan = season.plan || {};
+  plan.coaches = plan.coaches || {};
+  if (!coach) delete plan.coaches[team];
+  else if (coach.keep) {
+    const old = (season.clubs || clubsFromSeeds(universe, season))[team].coach;
+    plan.coaches[team] = { name: old.name, q: old.q, keep: true };
+  } else {
+    const name = String(coach.name || '').trim().slice(0, 40);
+    if (!name) return false;
+    plan.coaches[team] = { name, q: round1(Math.max(-3, Math.min(3, Number(coach.q) || 0))) };
+  }
+  return true;
+}
+function planStage(universe, team, stage) {
+  const season = universe.seasons[universe.seasons.length - 1];
+  const plan = season.plan = season.plan || {};
+  plan.stages = plan.stages || {};
+  if (!stage || STAGES.indexOf(stage) < 0 || stage === autoStageOf(universe, team)) delete plan.stages[team];
+  else plan.stages[team] = stage;
+  return true;
+}
+// Round 1 on another day: dayMs is any moment on that Brisbane day, from
+// tomorrow up to 120 days on. (Today is "Start now": startNextSeason.)
+function setNextStart(universe, dayMs, nowMs) {
+  const season = universe.seasons[universe.seasons.length - 1];
+  if (!offseasonOpen(universe, nowMs) || universe.test) return false;
+  const day = brisbaneMidnight(dayMs, universe.config);
+  const today = brisbaneMidnight(nowMs, universe.config);
+  if (day <= today || day > today + 120 * DAY_MS) return false;
+  season.nextDay0 = day;
+  return true;
+}
+
+// ============================================================
 // VIEWS — everything the screen needs about a moment
 // ============================================================
 // The round to show: the one being played now, else the next one coming up,
@@ -2667,7 +2870,7 @@ function roundView(universe, season, roundIdx, nowMs) {
 
 return {
   UNIVERSE_CONFIG, DAY_MS,
-  roundStart, roundEnd, finalsStageStart, finalKickoff, seasonFirstKickoff,
+  roundStart, roundEnd, finalsStageStart, finalKickoff, seasonFirstKickoff, finalDayOf, setFinalDays,
   brisbaneMidnight, slotMs, firstDay0,
   generatePairings, assignHomeAway, assignSlots, planSeason,
   realDurationMs, gameStatusAt,
@@ -2678,6 +2881,7 @@ return {
   clockOf, pauseSeason, resumeSeason,
   startingTalent, startingConsistency, consistencyLevels, volatilityOf,
   baseScheduleOf, teamsIn, STAGES, STAGE_NAMES, startingClubs, coachGrade, simConfig, formConfig, REAL_WORLD, realWorldTalent,
-  seasonEndRatings, nextTalent, consistencyStats, talentView, seasonTrack, editClub,
+  ladderRuleOf, SUPER_TRIES_LADDER, seasonEndRatings, nextTalent, consistencyStats, talentView, seasonTrack, editClub,
+  offseasonOpen, offseasonPreview, coachCandidates, planCoach, planStage, setNextStart, autoStageOf,
 };
 }));
