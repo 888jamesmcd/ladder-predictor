@@ -91,7 +91,12 @@ const UNIVERSE_CONFIG = {
     nrl:   { flowScale: 0.7, peak: 18, drop: 12, keep: 0.15 },
     rugby: { flowScale: 0.7, peak: 18, drop: 12, keep: 0.15 },
     nba:   { flowScale: 0.7, peak: 22, drop: 16, keep: 0.15 },
-    super: { flowScale: 0.7, peak: 21, drop: 14, keep: 0.15 },
+    // comeback: how far behind the eventual winner can fall. From `soft`
+    // points down it's dealt again, bar `keep` of them, and never past `max`
+    // (four converted tries), if the score allows it. Games from its own
+    // `from` on, as above. Added after a side came back from 8-46 to win 49-46.
+    super: { flowScale: 0.7, peak: 21, drop: 14, keep: 0.15,
+      comeback: { from: Date.UTC(2026, 11, 18, 11, 30), soft: 18, max: 28, keep: 0.5 } },
   },
   afl: {
     rounds: 24,
@@ -387,7 +392,14 @@ const UNIVERSE_CONFIG = {
     // Until 2026-12-18 it was the real competition's bonus points (see
     // SUPER_TRIES_LADDER): seasons finished by then keep them.
     ladder: { win: 4, draw: 2, bye: 0, sortBy: 'diff', winsFirst: true, bonus: { halfTimeLead: 1 } },
-    sim: { W: 0.40, SWING: 7.5 },
+    // December 2026 retune (too many shootouts, big swings and upsets), from
+    // W 0.40, SWING 7.5 and SIM_CONFIG.super's AVG 27 and TEMPO 9. Over 60
+    // seasons: a game's total 59 -> 55, games of 80+ 13% -> 2%, a side rated
+    // 9-13 points higher winning 70% -> about 75%.
+    sim: { W: 0.44, SWING: 6, AVG: 25, TEMPO: 6 },
+    // Calmer form than talent.form, so the ratings on show mean more late in
+    // the season.
+    form: { arc: 8, step: 2.5, keep: 0.85 },
     wildcard: false,
     // The top six: 1v6, 2v5, 3v4; the three winners and the best-placed loser
     // go on to the semis, then the final. See luckyLoserMatchup().
@@ -1765,6 +1777,34 @@ function leadFade(tl) {
 // keeping the calmest) unless the game's own roll lets it stand. Older games
 // keep the worm they were first shown with.
 function steadyTimeline(universe, opts, kickoff) {
+  const tl = fadeCheckedTimeline(universe, opts, kickoff);
+  const fc = universe.config.flow && universe.config.flow[universe.sport];
+  const cb = fc && fc.comeback;
+  if (!cb || !(kickoff >= cb.from)) return tl;
+  // A comeback too big to believe is dealt again, keeping the smallest if
+  // none of the deals is calm enough (see UNIVERSE_CONFIG.flow.super).
+  const first = winnerDeficit(tl);
+  const key = opts.seasonKey + LS.scoreKey(opts.roundIdx, opts.gameIdx);
+  const keep = LS.makeRng(LS.hashKey(key + '|comeback'))() < cb.keep;
+  if (first < cb.soft || (keep && first <= cb.max)) return tl;
+  let best = tl, least = first;
+  for (let k = 0; k < 30 && least >= cb.soft; k++) {
+    const next = LS.buildMatchTimeline(Object.assign({}, opts, { config: flowConfig(universe), seasonKey: opts.seasonKey + '~c' + k }));
+    const f = leadFade(next), d = winnerDeficit(next);
+    if (d < least && !(f.peak >= fc.peak && f.drop >= fc.drop)) { best = next; least = d; }
+  }
+  return best;
+}
+// The furthest behind the winner was (for a draw, the furthest either side was).
+function winnerDeficit(tl) {
+  const last = tl.steps[tl.steps.length - 1];
+  const fm = last ? last.home - last.away : 0;
+  return tl.steps.reduce((most, st) => {
+    const m = st.home - st.away;
+    return Math.max(most, fm > 0 ? -m : fm < 0 ? m : Math.abs(m));
+  }, 0);
+}
+function fadeCheckedTimeline(universe, opts, kickoff) {
   const flow = universe.config.flow;
   const fc = flow && flow[universe.sport];
   if (!fc || !(kickoff >= flow.from)) return LS.buildMatchTimeline(Object.assign({ config: LS.SIM_CONFIG }, opts));
@@ -1820,7 +1860,7 @@ function decideRounds(universe, season, nowMs) {
 // stream, keyed on the season and the club, so it comes out the same however
 // often it's worked out.
 function formAt(universe, season, team, r) {
-  const fc = talentCfg(universe.config).form;
+  const fc = universe.config[universe.sport].form || talentCfg(universe.config).form;
   if (!fc) return 0;
   const rng = LS.makeRng(LS.hashKey(seasonKeyOf(universe, season.n) + '|form|' + team));
   const arc = LS.gaussian(rng, 0, fc.arc);
