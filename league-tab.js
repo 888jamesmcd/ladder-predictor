@@ -111,12 +111,15 @@ function create(def) {
   const PAST = def.key + '_past';
   // A finished season in as little room as it'll go: teams by number, and only
   // what the ladder, the bracket and the play-by-play need.
-  const EXTRA = ['ht', 'at', 'ot', 'gp'];
+  const EXTRA = ['ht', 'at', 'h1', 'a1', 'ot', 'gp'];
   function pack() {
     const ix = t => S.teams.indexOf(t);
     const trim = s => { const x = {}; EXTRA.forEach(k => { if (has(s[k])) x[k] = s[k]; }); return Object.keys(x).length ? x : 0; };
     const out = { seed: S.seed, teams: S.teams, finals: {} };
     if (S.finalsFormat) out.finalsFormat = S.finalsFormat;
+    // Which bonus points it was played under (super.js): seasons archived
+    // without one are from before the half-time bonus point.
+    if (def.sport === 'super') out.bonusRule = S.bonusRule || 'ht';
     out.rounds = S.rounds.map((round, r) => round.map((g, i) => {
       const s = seasonResult(r, i) && S.scores[skey(r, i)], x = s && trim(s);
       return s ? [ix(g.home), ix(g.away), +s.home, +s.away].concat(x ? [x] : []) : [ix(g.home), ix(g.away)];
@@ -130,7 +133,8 @@ function create(def) {
       if (g.length > 2) scores[skey(r, i)] = Object.assign({ home: g[2], away: g[3] }, g[4] || {});
       return { home: p.teams[g[0]], away: p.teams[g[1]] };
     }));
-    return { seed: p.seed, teams: p.teams, rounds, scores, finals: p.finals || {}, finalsFormat: p.finalsFormat };
+    return { seed: p.seed, teams: p.teams, rounds, scores, finals: p.finals || {}, finalsFormat: p.finalsFormat,
+      bonusRule: def.sport === 'super' ? p.bonusRule || 'tries' : undefined };
   }
   // Everything below works on S, so a past season borrows it for a moment.
   function using(s, fn) { const was = S; S = s; try { return fn(); } finally { S = was; } }
@@ -397,7 +401,7 @@ function create(def) {
     const cs = def.groups ? def.groups() : [];
     return {
       before: i != null ? at(r, S.rounds[r][i]) : r > 0 ? at(r - 1) : null, after: at(r),
-      points: def.league().ladder, races: def.races ? def.races(S) : LU().RACES[def.sport],
+      points: def.points ? def.points(S) : def.league().ladder, races: def.races ? def.races(S) : LU().RACES[def.sport],
       groupOf: t => { const c = cs.find(x => x.teams.includes(t)); return c ? c.name : null; },
       champion: lastChampion(),
     };

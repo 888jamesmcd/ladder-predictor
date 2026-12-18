@@ -1756,7 +1756,47 @@ function setRoundTimes(T, o, now) {
     if (testStart(c, x) < overBy(c, x.day)) return { err: `${name} would start before the round before it is over.` };
     if (next != null && overBy(c, next) > openStart(c, next)) return { err: `Day 5 of ${name} would still be going when the next round starts.` };
   }
+  // New days: { cycle day: 'YYYY-MM-DD' }. Each moves that round (or the
+  // semi-finals, or the Final) to the date given, and everything after it
+  // along with it.
+  const moved = moveTestDays(c, o.moves, now);
+  if (moved) return { err: moved };
   return { day: left ? d0 : null, ko: left ? openStart(c, d0) : null };
+}
+// The days still to come in a cycle, each with what's on it, in order.
+function testDayGroups(c, now) {
+  const by = new Map();
+  allTests(c).forEach(x => { if (!by.has(x.day)) by.set(x.day, []); by.get(x.day).push(x); });
+  return [...by.keys()].sort((a, b) => a - b).map(day => {
+    const xs = by.get(day);
+    const started = xs.some(x => c.games[x.id] || testStart(c, x) <= now);
+    const x = xs[0];
+    return { day, started, start: Math.min(...xs.map(t => testStart(c, t))),
+      name: x.final ? 'Final' : x.semi ? 'Semi-finals' : x.round != null ? `Round ${x.round + 1}` : `Day ${day + 1}` };
+  });
+}
+function moveTestDays(c, moves, now) {
+  const keys = Object.keys(moves || {}).map(Number).sort((a, b) => a - b);
+  if (!keys.length) return null;
+  if (c.unit !== DAY) return 'Test mode has no days to move.';
+  const groups = testDayGroups(c, now);
+  for (const day of keys) {
+    const g = groups.find(x => x.day === day);
+    if (!g) continue;
+    const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(moves[day] || '');
+    if (!m) return `${g.name} needs a date.`;
+    const want = Date.UTC(+m[1], +m[2] - 1, +m[3]) - BNE * MIN;
+    const ms = want - bneMidnight(cycleDay(c, day));
+    if (!ms) continue;
+    if (g.started) return `${g.name} has already started.`;
+    (c.shifts = c.shifts || []).push({ from: day, ms });
+  }
+  const after = Math.min(...keys);
+  for (const g of testDayGroups(c, now).filter(x => x.day >= after && !x.started)) {
+    if (g.start <= now + MIN) return `${g.name} can't move to a time that has already gone.`;
+    if (g.start < overBy(c, g.day)) return `${g.name} would start before the Tests before it are over.`;
+  }
+  return null;
 }
 // An old one-Test-a-day cycle, ended where it stands for the new format:
 // finished Tests go into the table and the records, ones under way are
@@ -3475,8 +3515,8 @@ function openSched() {
   const tests = V.comp === 'tests';
   let d, usual;
   if (tests) {
-    d = Object.assign(roundTimesOf(TS), { one: {} });
-    usual = Object.assign(roundTimesOf({}), { one: {} });
+    d = Object.assign(roundTimesOf(TS), { one: {}, moves: {} });
+    usual = Object.assign(roundTimesOf({}), { one: {}, moves: {} });
   } else {
     const season = seasonOf(U);
     d = { days: daysOf(U), finals: Object.fromEntries(FINALS.map(f => [f.id, bneHHMM(season.finals[f.id].ko)])), one: {} };
@@ -3536,6 +3576,7 @@ function schedTestsHTML() {
   const soon = allTests(c).filter(x => !x.semi && !x.final && !c.games[x.id] && testStart(c, x) > t).sort((a, b) => testStart(c, a) - testStart(c, b)).slice(0, 8);
   const who = x => { if (x.home) return `${nation(x.home).name} v ${nation(x.away).name}`; const s = seriesSides(c, x.series, t).seeds; return `${ORDN[s[0]]} v ${ORDN[s[1]]}`; };
   return `<p class="uni-sched-help">Brisbane time. Two Test days are played each real day, so a Test takes up to three days: days 1 and 2, then 3 and 4, then day 5.</p>
+    <div data-sdays>${schedDaysHTML()}</div>
     <label class="cku-srow"><span>Pace</span><select data-space>${Object.keys(T2_PACE).map(k => `<option value="${k}"${k === d.pace ? ' selected' : ''}>${T2_PACE[k].name}: ${T2_PACE[k].blurb}</option>`).join('')}</select></label>
     <div class="uni-sched-finals"><div class="uni-sched-ftitle">Each round</div>${head}
       <div class="cku-srows">${d.rows.map((r, i) => `<div class="cku-srow"><span>Test ${i + 1}</span>${pair(`data-srow="${i}"`, r, `Test ${i + 1}`)}</div>`).join('')}</div>
@@ -3545,12 +3586,35 @@ function schedTestsHTML() {
     ${soon.length ? `<div class="uni-sched-finals"><div class="uni-sched-ftitle">Move one Test</div>${head}
       <div class="cku-srows">${soon.map(x => { const ds = testDayStart(c, x.day, null, x.id); return `<div class="cku-srow"><span>${esc(who(x))}<small>Round ${x.round + 1} · ${dy(ds(0))}</small></span>${pair(`data-sone="${x.id}"`, d.one[x.id] || [bneHHMM(ds(0)), bneHHMM(ds(1))], who(x))}</div>`; }).join('')}</div></div>` : ''}`;
 }
+// The day each round, the semi-finals and the Final start on. A changed date
+// shows as typed; the rest show where saving would put them.
+function schedDaysHTML() {
+  const { d } = sched, c = cycleOf(TS), t = testClock(TS, now());
+  if (c.unit !== DAY) return '';
+  const res = Object.keys(d.moves).length ? trySched() : null;
+  const shown = res && !res.err ? res.c : c;
+  const ymd = ms => new Date(bneMidnight(ms) + BNE * MIN).toISOString().slice(0, 10);
+  const groups = testDayGroups(shown, t).filter(g => !g.started);
+  if (!groups.length) return '';
+  return `<div class="uni-sched-finals"><div class="uni-sched-ftitle">Days</div>
+    <p class="uni-sched-help">Move a round, the semi-finals or the Final to another day. Everything after it moves along with it.</p>
+    <div class="cku-srows">${groups.map(g => `<label class="cku-srow"><span>${g.name}<small>${dy(g.start)}</small></span>
+      <input type="date" data-sday="${g.day}" value="${d.moves[g.day] || ymd(g.start)}" aria-label="${g.name} day" style="color-scheme:dark"></label>`).join('')}</div></div>`;
+}
 // A field's new value into the draft. A Test's second day keeps its distance
 // from the first, and a slower pace pushes it back to fit.
 function schedField(el) {
   if (!sched || !el.dataset) return;
   const d = sched.d, s = el.dataset, v = (el.value || '').slice(0, 5);
-  if (s.sfinal) d.finals[s.sfinal] = v;
+  if (s.sday != null) {
+    const c = cycleOf(TS), g = testDayGroups(c, testClock(TS, now())).find(x => x.day === +s.sday);
+    const cur = g && new Date(bneMidnight(g.start) + BNE * MIN).toISOString().slice(0, 10);
+    // Typed back to where it is now: no move, unless an earlier one shifts it.
+    if (!el.value || (el.value === cur && !Object.keys(d.moves).some(k => +k < +s.sday))) delete d.moves[s.sday];
+    else d.moves[s.sday] = el.value;
+    const box = document.querySelector('#cku-sched [data-sdays]');
+    if (box) box.innerHTML = schedDaysHTML();
+  } else if (s.sfinal) d.finals[s.sfinal] = v;
   else if (s.space != null) {
     d.pace = el.value;
     const dm = paceMins(T2_PACE[d.pace]), need = Math.ceil((dm + 20) / 5) * 5;

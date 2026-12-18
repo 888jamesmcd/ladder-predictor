@@ -2527,11 +2527,16 @@ function buildHeadlines(opts) {
             wT + '-try ' + winner + ' too good for ' + loser,
           ], used, 'tryFest') });
         }
+        // Which bonus points the league plays for: the caller's ladder says,
+        // else Norsk Rugby's half-time one and Super Rugby's tries and margin.
+        const bon = opts.context && opts.context.points && opts.context.points.bonus;
+        const htRule = bon ? !!bon.halfTimeLead : sport === 'rugby';
+        const tryRule = bon ? !!bon.tryMargin : sport === 'super';
         // The bonus point for leading at half time: news when the side that
         // banked it went on to lose, or a winner had to come from behind.
         const htR = tl.periods[0].score;
         const htW = htR[homeWon ? 'home' : 'away'].points, htL = htR[homeWon ? 'away' : 'home'].points;
-        if (sport === 'rugby' && only != null && htL > htW) {
+        if (htRule && only != null && htL > htW) {
           cands.push({ kind: 'htBonus', minor: true, weight: 26 + (htL - htW) / 2, text: pickVariant(rng, [
             loser + ' bank a half-time bonus point but lose to ' + winner,
             loser + ' lead at the break for a bonus point, then fall to ' + winner + ' ' + ws + '–' + ls,
@@ -2539,7 +2544,7 @@ function buildHeadlines(opts) {
         }
         // Super Rugby's: three tries clear is a bonus-point win, and losing by
         // seven or less earns one too.
-        if (sport === 'super' && only != null) {
+        if (tryRule && only != null) {
           const lT = ftR[homeWon ? 'away' : 'home'].tries;
           if (wT - lT >= 3) {
             cands.push({ kind: 'tryBonus', minor: true, weight: 34 + (wT - lT), text: pickVariant(rng, [
