@@ -2132,6 +2132,7 @@ function racesOf(universe, season) { return leagueOf(universe, season).races || 
 // still alive (null). Safe both ways: level on points counts as still able
 // to pass, since percentage or points difference could go either way.
 function raceStatus(universe, season, r) {
+  const scfg = universe.config[universe.sport];
   const pts = ladderRuleOf(universe, season);
   // The most a side can take from a game: a win and one bonus point.
   const perGame = pts.win + (pts.bonus ? pts.bonus.halfTimeLead || 1 : 0);
