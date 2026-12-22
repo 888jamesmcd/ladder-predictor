@@ -2561,9 +2561,13 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
 .lv-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
 .lv-team { display: flex; align-items: center; gap: 8px; font-family: 'AFL Modern', 'DIN Next LT Pro', sans-serif; font-size: 17px; }
 .lv-away { justify-content: flex-end; }
+/* Ladder spot, centred just above the crest. Same look as .pos-tag. */
+.lv-crest { position: relative; display: inline-flex; }
+.lv-pos { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 3px; font-family: 'DIN Next LT Pro', sans-serif; font-weight: 700; font-size: 10px; line-height: 1; color: rgba(255, 255, 255, 0.6); white-space: nowrap; pointer-events: none; }
+.lv-clock.lv-done { color: #8888aa; }
 .lv-score { font-family: 'AFL Modern', 'DIN Next LT Pro', sans-serif; font-size: 28px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lv-next { color: #8888aa; font-size: 12px; margin: -2px 0 6px; }
-.lv-ck-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 0; }
+.lv-ck-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 13px 0 2px; }
 .lv-ck-score { font-family: 'AFL Modern', 'DIN Next LT Pro', sans-serif; font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lv-ck-score.lv-ck-yet { color: #8888aa; font-size: 14px; }
 .uni-tabs .panel-toggle-btn { padding-left: 6px; padding-right: 6px; }
@@ -12787,7 +12791,13 @@ function mcLockPage(on) {
     mcLockedY = null;
   }
 }
-function mcKeydown(e) { if (e.key === 'Escape') closeMatchCentre(); }
+function mcKeydown(e) { if (e.key === 'Escape') mcDismiss(); }
+// The user closing the panel (×, a tap outside it, Escape), as opposed to one
+// panel making way for another. A game opened from the Live tab goes back there.
+function mcDismiss() {
+  closeMatchCentre();
+  uniLiveReturn();
+}
 
 // Opens finished games from the saved score, and the game the animation is
 // playing right now as a live view that follows it to full time.
@@ -13009,8 +13019,8 @@ function mcOpen(opts) {
   };
   if (opts.note) mcNote(c, opts.note);
 
-  overlay.addEventListener('click', e => { if (e.target === overlay) closeMatchCentre(); });
-  overlay.querySelector('.mc-close').addEventListener('click', closeMatchCentre);
+  overlay.addEventListener('click', e => { if (e.target === overlay) mcDismiss(); });
+  overlay.querySelector('.mc-close').addEventListener('click', mcDismiss);
   document.addEventListener('keydown', mcKeydown);
   // Universe: a club's logo opens its season.
   if (opts.onTeam) overlay.querySelectorAll('.mc-logo-tap').forEach(img => img.addEventListener('click', () =>
@@ -14265,7 +14275,7 @@ function uniShow() {
   uniStop();
   uniTimer = setInterval(uniTick, 1000);
 }
-function uniStop() { clearInterval(uniTimer); uniTimer = 0; if (window.CricketUniverse) window.CricketUniverse.hide(); }
+function uniStop() { uniLiveBack = null; clearInterval(uniTimer); uniTimer = 0; if (window.CricketUniverse) window.CricketUniverse.hide(); }
 
 function uniTick() {
   if (uniSport === 'cricket') { uniRender(); return; }
@@ -16578,12 +16588,15 @@ function uniLiveUniverse(sp, now) {
   }
   return u;
 }
-// { sp, page, key, home, away, kickoff, tl, st } for every game on now, and
-// the next one up if there's none.
-function uniLiveGames(sp, u, now) {
+// How long a finished game stays on the Live tab.
+const UNI_LIVE_STAY_MS = 5 * 60000;
+// { sp, page, key, home, away, kickoff, tl, st } for every game on now or only
+// just finished, and the next one up. `now` is the league's clock; `real` is
+// the actual time, so full-time scores still clear while a league is paused.
+function uniLiveGames(sp, u, now, real) {
   const U = window.LadderUniverse;
   const scfg = u.config[sp];
-  const maxMs = scfg.maxGameMins * 60000;
+  const maxMs = scfg.maxGameMins * 60000 + UNI_LIVE_STAY_MS;
   const season = u.seasons[u.seasons.length - 1];
   const live = [];
   let next = null;
@@ -16591,7 +16604,8 @@ function uniLiveGames(sp, u, now) {
     if (now < kickoff) { if (!next || kickoff < next.kickoff) next = { sp, page, key, home: g.home, away: g.away, kickoff }; return; }
     if (now > kickoff + maxMs || !tl) return;
     const st = U.gameStatusAt(tl, kickoff, now, scfg);
-    if (st.status === 'live' || st.status === 'break') live.push({ sp, page, key, home: g.home, away: g.away, kickoff, tl, st });
+    if (st.status === 'final' && real >= kickoff + U.realDurationMs(tl, scfg) + UNI_LIVE_STAY_MS) return;
+    live.push({ sp, page, key, home: g.home, away: g.away, kickoff, tl, st });
   };
   season.rounds.forEach((round, r) => round.forEach((g, i) => {
     if (now < g.kickoff - 7 * 86400000 || now > g.kickoff + maxMs) { if (now < g.kickoff && (!next || g.kickoff < next.kickoff)) next = { sp, page: r, key: 'R' + r + 'G' + i, home: g.home, away: g.away, kickoff: g.kickoff }; return; }
@@ -16602,6 +16616,16 @@ function uniLiveGames(sp, u, now) {
     if (f && f.home) look(season.rounds.length + si, id, f, f.kickoff, now >= f.kickoff ? U.finalTimeline(u, season, id) : null);
   }));
   return { live, next };
+}
+// Each side's ladder spot for a Live card: finished games only, blank until it
+// has played; in the finals, where it finished. The NBA goes by conference.
+function uniLivePositions(sp, u, now, finals) {
+  const season = u.seasons[u.seasons.length - 1];
+  const done = finals && season.finalLadder;
+  const rows = done ? season.finalLadder.map(team => ({ team, p: 1 })) : window.LadderUniverse.ladderAt(u, season, now);
+  const pos = {};
+  uniConfGroups(rows, sp).forEach(gr => gr.rows.forEach((r, i) => { pos[r.team] = r.p ? uniOrdinal(i + 1) : ''; }));
+  return pos;
 }
 function uniLiveCfg(sp, team) {
   return (UNI_SPORTS[sp].clubs().teamConfig[team]) || { abbr: team ? team.slice(0, 4).toUpperCase() : 'TBC', logo: '' };
@@ -16618,17 +16642,26 @@ function uniRenderLive(root, now) {
   const codes = order.map(sp => {
     if (sp === 'cricket') return { sp, cricket: window.CricketUniverse.live() };
     const u = uniLiveUniverse(sp, real);
-    return u ? Object.assign({ sp, has: true, paused: !!u.pause }, uniLiveGames(sp, u, window.LadderUniverse.clockOf(u, real))) : { sp, has: false, live: [] };
+    return u ? Object.assign({ sp, u, has: true, paused: !!u.pause }, uniLiveGames(sp, u, window.LadderUniverse.clockOf(u, real), real)) : { sp, has: false, live: [] };
   });
   const sig = codes.map(c => c.cricket
-    ? c.cricket.map(k => k.comp + ':' + (k.has ? (k.paused ? 'paused|' : '') + k.live.map(g => g.id).join(',') + '|' + k.next : 'none')).join('/')
-    : c.sp + ':' + (c.has ? (c.paused ? 'paused|' : '') + c.live.map(g => g.key).join(',') + '|' + (c.next ? c.next.key : '') : 'none')).join('/');
+    ? c.cricket.map(k => k.comp + ':' + (k.has ? (k.paused ? 'paused|' : '') + k.live.map(g => g.id + (g.done ? 'F' : '')).join(',') + '|' + k.next : 'none')).join('/')
+    : c.sp + ':' + (c.has ? (c.paused ? 'paused|' : '') + c.live.map(g => g.key + (g.st.status === 'final' ? 'F' : '')).join(',') + '|' + (c.next ? c.next.key : '') : 'none')).join('/');
   if (box.dataset.sig !== sig) {
     box.dataset.sig = sig;
     box.innerHTML = codes.map(c => {
       if (c.cricket) return uniLiveCricketHTML(c.cricket);
       const name = UNI_SPORTS[c.sp].name;
       if (!c.has) return `<div class="lv-code-head">${name}</div><div class="uni-rec-empty">No ${name} Universe started yet.</div>`;
+      const on = c.live.filter(g => g.st.status !== 'final').length;
+      // Positions only move when a game finishes, which redraws the cards.
+      const clock = window.LadderUniverse.clockOf(c.u, real), rounds = c.u.seasons[c.u.seasons.length - 1].rounds.length;
+      const posBy = {};
+      const posOf = (g, t) => {
+        const f = g.page >= rounds;
+        return (posBy[f] = posBy[f] || uniLivePositions(c.sp, c.u, clock, f))[t] || '';
+      };
+      const crest = (g, t, cfg) => `<span class="lv-crest"><span class="lv-pos">${posOf(g, t)}</span><span class="uni-crest uni-crest-sm"><img src="${cfg.logo}" alt=""></span></span>`;
       const cards = c.live.map(g => {
         const h = uniLiveCfg(c.sp, g.home), a = uniLiveCfg(c.sp, g.away);
         const colour = t => (UNI_SPORTS[c.sp].colour(t) || '#22223a');
@@ -16636,15 +16669,15 @@ function uniRenderLive(root, now) {
             style="background-image: linear-gradient(90deg, ${colour(g.home)}55 0%, transparent 42%, transparent 58%, ${colour(g.away)}55 100%)">
           <div class="lv-clock" data-lv-clock="${c.sp}-${g.key}"></div>
           <div class="lv-row">
-            <span class="lv-team"><span class="uni-crest uni-crest-sm"><img src="${h.logo}" alt=""></span>${h.abbr}</span>
+            <span class="lv-team">${crest(g, g.home, h)}${h.abbr}</span>
             <span class="lv-score" data-lv-score="${c.sp}-${g.key}"></span>
-            <span class="lv-team lv-away">${a.abbr}<span class="uni-crest uni-crest-sm"><img src="${a.logo}" alt=""></span></span>
+            <span class="lv-team lv-away">${a.abbr}${crest(g, g.away, a)}</span>
           </div>
         </div>`;
       }).join('');
       const nx = c.next ? `<div class="lv-next">Next: ${uniLiveCfg(c.sp, c.next.home).abbr} v ${uniLiveCfg(c.sp, c.next.away).abbr} · ${uniDay(c.next.kickoff)}, ${uniTime(c.next.kickoff)}</div>` : '';
-      return `<div class="lv-code-head">${name}${c.live.length ? ` <span class="uni-live-pill">${c.live.length} live</span>` : ''}</div>
-        ${cards || `<div class="uni-rec-empty">${c.paused ? `${name} is paused.` : `No ${name} games on right now.`}</div>`}${c.live.length || c.paused ? '' : nx}`;
+      return `<div class="lv-code-head">${name}${on ? ` <span class="uni-live-pill">${on} live</span>` : ''}</div>
+        ${cards || `<div class="uni-rec-empty">${c.paused ? `${name} is paused.` : `No ${name} games on right now.`}</div>`}${on || c.paused ? '' : nx}`;
     }).join('');
     uniWire(box);
     box.querySelectorAll('.lv-game').forEach(card => card.addEventListener('keydown', e => {
@@ -16662,7 +16695,9 @@ function uniRenderLive(root, now) {
     const scoreEl = box.querySelector(`[data-lv-score="${c.sp}-${g.key}"]`);
     const clockEl = box.querySelector(`[data-lv-clock="${c.sp}-${g.key}"]`);
     if (scoreEl) scoreEl.textContent = sc.home.points + ' – ' + sc.away.points;
-    if (clockEl) clockEl.innerHTML = '<span class="uni-r-dot"></span>' + (g.st.status === 'break'
+    if (clockEl) clockEl.classList.toggle('lv-done', g.st.status === 'final');
+    if (clockEl && g.st.status === 'final') clockEl.textContent = uniWord(c.sp, 'end');
+    else if (clockEl) clockEl.innerHTML = '<span class="uni-r-dot"></span>' + (g.st.status === 'break'
       ? (UNI_BREAK_NAMES[g.st.label] || g.st.label) : MC_SPORT[c.sp].clock(g.st.period, g.st.clock));
   }));
 }
@@ -16671,26 +16706,52 @@ function uniRenderLive(root, now) {
 // filled in every tick. With nothing on, what's next in each.
 function uniLiveCricketHTML(comps) {
   const on = comps.filter(k => k.has);
-  const n = on.reduce((a, k) => a + k.live.length, 0);
+  const n = on.reduce((a, k) => a + k.live.filter(g => !g.done).length, 0);
+  const nexts = on.filter(k => !k.paused && k.next).map(k => `<div class="lv-next">${k.name} · ${k.next}</div>`).join('');
+  const side = (tile, pos) => `<span class="lv-crest"><span class="lv-pos">${pos || ''}</span>${tile}</span>`;
   const head = `<div class="lv-code-head">Cricket${n ? ` <span class="uni-live-pill">${n} live</span>` : ''}</div>`;
   if (!on.length) return head + '<div class="uni-rec-empty">No Cricket Universe started yet.</div>';
-  if (n) return head + on.map(k => k.live.map(g => `<div class="lv-game lv-ck" data-act="live-cricket" data-comp="${k.comp}" data-key="${g.id}" role="button" tabindex="0">
-        <div class="lv-clock"><span class="uni-r-dot"></span><span data-lv-ck-clock="${k.comp}-${g.id}"></span></div>
-        <div class="lv-ck-row"><span class="lv-team">${g.tileH}${g.home}</span><span class="lv-ck-score" data-lv-ck-h="${k.comp}-${g.id}"></span></div>
-        <div class="lv-ck-row"><span class="lv-team">${g.tileA}${g.away}</span><span class="lv-ck-score" data-lv-ck-a="${k.comp}-${g.id}"></span></div>
-      </div>`).join('')).join('');
+  const cards = on.map(k => {
+    const pos = k.live.length ? k.positions() : {};
+    return k.live.map(g => `<div class="lv-game lv-ck" data-act="live-cricket" data-comp="${k.comp}" data-key="${g.id}" role="button" tabindex="0">
+        <div class="lv-clock${g.done ? ' lv-done' : ''}">${g.done ? '' : '<span class="uni-r-dot"></span>'}<span data-lv-ck-clock="${k.comp}-${g.id}"></span></div>
+        <div class="lv-ck-row"><span class="lv-team">${side(g.tileH, pos[g.home])}${g.home}</span><span class="lv-ck-score" data-lv-ck-h="${k.comp}-${g.id}"></span></div>
+        <div class="lv-ck-row"><span class="lv-team">${side(g.tileA, pos[g.away])}${g.away}</span><span class="lv-ck-score" data-lv-ck-a="${k.comp}-${g.id}"></span></div>
+      </div>`).join('');
+  }).join('');
+  if (cards) return head + cards + (n ? '' : nexts);
   const idle = on.every(k => k.paused) ? 'Cricket is paused.' : 'No cricket on right now.';
-  return head + `<div class="uni-rec-empty">${idle}</div>` + on.filter(k => !k.paused && k.next).map(k => `<div class="lv-next">${k.name} · ${k.next}</div>`).join('');
+  return head + `<div class="uni-rec-empty">${idle}</div>` + nexts;
+}
+// Where to go back to when a game opened from the Live tab is closed:
+// { sport, viewN, y } (the tab's sport, season and scroll), or null.
+let uniLiveBack = null;
+function uniLiveFrom() { return { sport: uniSport, viewN: uniViewN, y: window.scrollY }; }
+function uniLiveReturn() {
+  const back = uniLiveBack;
+  uniLiveBack = null;
+  if (!back) return;
+  uniView = 'live';
+  uniSwitchSport(back.sport);
+  uniViewN = back.viewN;
+  uniSig = '';
+  uniRender();
+  window.scrollTo(0, back.y);
 }
 // A tap on a live game: over to its code, its round, its match centre.
 function uniLiveGo(sp, page, key) {
+  const from = uniLiveFrom();
   if (sp !== uniSport) uniSwitchSport(sp);
+  uniViewN = null;   // live games are always in the current season
   uniTeamGame(page, key);
+  uniLiveBack = document.getElementById('mc-overlay') ? from : null;
 }
 // A tap on a live cricket game: over to Cricket, that game's scorecard.
 function uniLiveCricketGo(comp, id) {
+  const from = uniLiveFrom();
   uniSwitchSport('cricket');
-  window.CricketUniverse.openGame(comp, id);
+  uniLiveBack = from;
+  window.CricketUniverse.openGame(comp, id, uniLiveReturn);
   uniRender();
 }
 
@@ -16782,8 +16843,8 @@ function uniOpenTeam(team, n) {
     </div>`;
   document.body.appendChild(overlay);
   mcLockPage(true);
-  overlay.addEventListener('click', e => { if (e.target === overlay) closeMatchCentre(); });
-  overlay.querySelector('.mc-close').addEventListener('click', closeMatchCentre);
+  overlay.addEventListener('click', e => { if (e.target === overlay) mcDismiss(); });
+  overlay.querySelector('.mc-close').addEventListener('click', mcDismiss);
   document.addEventListener('keydown', mcKeydown);
   const sel = overlay.querySelector('.ut-season');
   if (sel) sel.addEventListener('change', () => uniOpenTeam(team, Number(sel.value)));
@@ -16882,8 +16943,8 @@ function uniOpenPreview(g, season) {
         : 'First meeting this season'}</div>
     </div>`;
   document.body.appendChild(overlay);
-  overlay.addEventListener('click', e => { if (e.target === overlay) closeMatchCentre(); });
-  overlay.querySelector('.mc-close').addEventListener('click', closeMatchCentre);
+  overlay.addEventListener('click', e => { if (e.target === overlay) mcDismiss(); });
+  overlay.querySelector('.mc-close').addEventListener('click', mcDismiss);
   document.addEventListener('keydown', mcKeydown);
   mcLockPage(true);
 

@@ -2312,6 +2312,7 @@ const V = { comp: 'bbl', tab: 'games', page: null, manual: false, open: null, oI
 let lastHTML = '', lastModal = '', koChecked = false, alertsAsked = false;
 const now = () => Date.now() + offset;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ordinalOf = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const ov = b => Math.floor(b / 6) + (b % 6 ? '.' + (b % 6) : '');
 const fmtT = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit', hour12: true });
 const fmtD = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Brisbane', weekday: 'short', day: 'numeric', month: 'short' });
@@ -2591,6 +2592,9 @@ function countUpto(st, k) {
   return n;
 }
 
+// A scorecard opened from the Live tab goes back there once it's closed by hand.
+let onClosed = null;
+function closed() { const f = onClosed; onClosed = null; if (f) f(); return !!f; }
 function drawModal() {
   let wrap = document.getElementById('cku-modal');
   if (!V.open) { if (wrap) wrap.remove(); lastModal = ''; document.body.classList.remove('ck-modal-open'); return; }
@@ -2600,7 +2604,7 @@ function drawModal() {
     wrap = document.createElement('div');
     wrap.id = 'cku-modal';
     wrap.className = 'ck-modal';
-    wrap.addEventListener('click', e => { if (e.target === wrap) { V.open = null; drawModal(); } });
+    wrap.addEventListener('click', e => { if (e.target === wrap) { V.open = null; V.back = null; drawModal(); closed(); } });
     document.body.appendChild(wrap);
     lastModal = '';
   }
@@ -4178,7 +4182,7 @@ function onClick(e) {
     case 'page': V.page = +v; V.manual = true; break;
     case 'stat': V.stat = v; break;
     case 'open': V.open = b.dataset.id; V.oInn = null; break;
-    case 'close': V.open = null; V.back = null; break;
+    case 'close': V.open = null; V.back = null; drawModal(); if (closed()) return; break;
     case 'inn': V.oInn = +v; break;
     case 'delete':
       if (!confirm('Delete the Cricket Universe? Every season so far goes with it.')) return;
@@ -4193,7 +4197,7 @@ function onKey(e) {
   if (e.key === 'Enter' && e.target.matches && e.target.matches('.cku [data-padd]')) { e.preventDefault(); squadAdd(); redraw(); return; }
   if (e.key === 'Enter' && e.target.matches && e.target.matches('.cku [data-follow-input]')) { e.preventDefault(); followAdd(); api.render(); return; }
   if (e.key === 'Escape' && sched) { closeSched(); return; }
-  if (e.key === 'Escape' && V.open) { V.open = null; V.back = null; drawModal(); }
+  if (e.key === 'Escape' && V.open) { V.open = null; V.back = null; drawModal(); if (closed()) return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.cku [data-cact="open"], .cku [data-cact="topen"]')) { e.preventDefault(); e.target.click(); }
 }
 // While a player's being dragged, or a field's in use, the second-by-second
@@ -4248,7 +4252,7 @@ const api = {
   // Re-read storage: when the Universe screen opens, or cloud data arrives.
   reload() { closeSched(); load(); lastHTML = ''; },
   // Leaving the Cricket tab: take the scorecard down.
-  hide() { closeSched(); V.open = null; if (document.getElementById('cku-modal')) drawModal(); lastHTML = ''; },
+  hide() { closeSched(); onClosed = null; V.open = null; if (document.getElementById('cku-modal')) drawModal(); lastHTML = ''; },
   // "Cricket S1 R3", for the save menu.
   summary() {
     if (!loaded) load();
@@ -4260,12 +4264,14 @@ const api = {
   },
   saveKickoffs() { if (!loaded) load(); saveKickoffs(true); },
   // For the Live tab in index.html: the BBL and the Tests, each with the games
-  // on now ({ id, home, away, tileH, tileA, clock, sH, sA }) and, when none
-  // are, the next one up. Plain text, so the tab can refill it every tick.
+  // on now or finished in the last five minutes ({ id, home, away, tileH,
+  // tileA, clock, sH, sA, done }), positions() for the ladder spots and, when
+  // nothing's in play, the next one up. Plain text, so the tab can refill it every tick.
   live() {
     window.Cricket.ui.styles();        // the flags and logos need their sizes here too
     if (!loaded) load();
-    const out = [];
+    const out = [], STAY = 5 * MIN;
+    const spots = (rows, played) => Object.fromEntries(rows.map((r, i) => [r.team, r[played] ? ordinalOf(i + 1) : '']));
     if (!U) out.push({ comp: 'bbl', name: 'BBL', has: false, live: [] });
     else {
       const t = bblClock(U, now());
@@ -4276,17 +4282,18 @@ const api = {
         const g = season.games[x.id];
         if (!g || g.slim) return;
         const st = gameAt(g, x.ko, t);
-        if (st.phase === 'pre' || st.phase === 'done') return;
+        const done = st.phase === 'done';
+        if (st.phase === 'pre' || (done && now() >= st.clock.end + STAY)) return;
         const second = g.batFirst === g.home ? g.away : g.home;
         const [s1, s2] = st.inn;
         const sc = (s, batting) => (s ? scoreTxt(s) + (batting && st.phase === 'live' ? ` (${ov(s.legal)})` : '') : 'Yet to bat');
         const by = { [g.batFirst]: sc(s1, st.cur === 0), [second]: sc(s2, st.cur === 1) };
-        const clock = st.phase === 'break' ? 'Innings break' : st.phase === 'super' ? 'Super Over'
+        const clock = done ? `${team(st.result.winner).name} won ${st.result.margin}` : st.phase === 'break' ? 'Innings break' : st.phase === 'super' ? 'Super Over'
           : st.cur === 0 ? `1st innings · ${team(g.batFirst).short} batting`
           : `${team(second).short} need ${s1.runs + 1 - s2.runs} from ${OVERS * 6 - s2.legal}`;
-        live.push({ id: x.id, home: g.home, away: g.away, tileH: tile(g.home, 26), tileA: tile(g.away, 26), clock, sH: by[g.home], sA: by[g.away] });
+        live.push({ id: x.id, done, home: g.home, away: g.away, tileH: tile(g.home, 26), tileA: tile(g.away, 26), clock, sH: by[g.home], sA: by[g.away] });
       });
-      out.push({ comp: 'bbl', name: 'BBL', has: true, paused: !!U.pause, live, next: live.length ? '' : nextLineBBL(t) });
+      out.push({ comp: 'bbl', name: 'BBL', has: true, paused: !!U.pause, live, positions: () => spots(ladder(season, t), 'p'), next: live.some(g => !g.done) ? '' : nextLineBBL(t) });
     }
     if (!TS) out.push({ comp: 'tests', name: 'Tests', has: false, live: [] });
     else {
@@ -4295,18 +4302,22 @@ const api = {
       const live = [];
       allTests(c).forEach(x => {
         const i = testInfo(c, x);
-        if (!i.g || i.g.slim || i.st.phase === 'pre' || i.st.phase === 'done') return;
+        if (!i.g || i.g.slim || i.st.phase === 'pre') return;
+        const done = i.st.phase === 'done';
+        if (done && now() >= testEnd(i.g, i.ds) + STAY) return;
         const lead = i.st.cur > 0 ? testLead(i.g, i.st) : '';   // first innings: the score says it
-        const clock = (i.st.note || `Day ${i.st.day + 1}`) + (lead ? ' · ' + lead : '');
-        live.push({ id: x.id, home: i.home, away: i.away, tileH: flag(i.home, 24), tileA: flag(i.away, 24), clock,
+        const r = i.g.result;
+        const clock = done ? (r.winner ? `${nation(r.winner).name} won ${r.margin}` : r.margin) : (i.st.note || `Day ${i.st.day + 1}`) + (lead ? ' · ' + lead : '');
+        live.push({ id: x.id, done, home: i.home, away: i.away, tileH: flag(i.home, 24), tileA: flag(i.away, 24), clock,
           sH: testScores(i.g, i.st, i.home) || 'Yet to bat', sA: testScores(i.g, i.st, i.away) || 'Yet to bat' });
       });
-      out.push({ comp: 'tests', name: 'Tests', has: true, paused: !!TS.pause, live, next: live.length ? '' : nextLineTests(now()) });
+      out.push({ comp: 'tests', name: 'Tests', has: true, paused: !!TS.pause, live, positions: () => spots(c.table || wtcTable(c, now()), 'm'), next: live.some(g => !g.done) ? '' : nextLineTests(now()) });
     }
     return out;
   },
   // A tap on the Live tab: that competition, that game's scorecard.
-  openGame(comp, id) { V.comp = comp; V.open = id; V.oInn = null; V.back = null; V.times = false; V.follow = false; V.talent = false; lastHTML = ''; },
+  // onClose, if given, runs when the user closes it.
+  openGame(comp, id, onClose) { onClosed = onClose || null; V.comp = comp; V.open = id; V.oInn = null; V.back = null; V.times = false; V.follow = false; V.talent = false; lastHTML = ''; },
   _debug: { get u() { return U; }, get ts() { return TS; }, set offset(v) { offset = v; }, get offset() { return offset; }, engine, V },
 };
 window.CricketUniverse = api;
