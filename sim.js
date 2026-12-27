@@ -106,6 +106,12 @@ const SIM_CONFIG = {
     // or nine of each a season) and a game-total spread of ±31 — a touch
     // wilder than the real ±28, on purpose.
     TEMPO: 15, SWING: 13.5, IND: 8,
+    // One-sided games open up. For every point the raw margin goes past
+    // `from`, the winner scores `winner` more and the loser `loser` more, so
+    // a thrashing reads 140-55 instead of 115-40, and close games are left
+    // alone. It never changes who wins. Added December 2026: scores felt
+    // hemmed in, with big wins only ever coming from a very low losing score.
+    openUp: { from: 24, winner: 0.3, loser: 0.15 },
     // No golden point in the AFL, so a level game just draws. 0.04 makes that
     // about one game in 1,000, a draw every five seasons or so (0.35 had nearly
     // two a season).
@@ -135,6 +141,7 @@ const SIM_CONFIG = {
     // 5.5% (the floor at nil makes the low end come up more), roughly six and
     // eleven a season, and a game-total spread of ±14.
     TEMPO: 7, SWING: 6.5, IND: 3,
+    openUp: { from: 10, winner: 0.45, loser: 0.15 },   // see afl.openUp
     // Level at full time goes to golden point, and golden point is nearly always
     // settled by a field goal — which is why the NRL has far more 1-point
     // margins than draws. Wider than the AFL's, because most of what lands in it
@@ -2305,7 +2312,7 @@ function storyAngles(opts, st, game, s, th) {
   const won = st.ctx.races.find(rc => wb.race[rc.key] !== 'in' && wa.race[rc.key] === 'in');
   if (won) {
     const what = won.key === 'mp' ? ['wrap up ' + prize, 'clinch ' + prize]
-      : won.key === 'finals' ? (nba ? ['make sure of at least a play-in spot', 'lock in at least a play-in spot'] : ['book their spot in the finals', 'lock in a finals spot'])
+      : won.key === 'finals' ? (nba ? (wb.group ? ['make sure of at least a play-in spot', 'lock in at least a play-in spot'] : ['book their spot in the playoffs', 'lock in a playoff spot']) : ['book their spot in the finals', 'lock in a finals spot'])
         : ['lock in a top-' + numWord(won.n) + ' finish' + inG, 'make sure of a top-' + numWord(won.n) + ' finish' + inG];
     const w = { mp: 130, finals: 112 }[won.key] || 106;
     add('clinch', w, what.map(x => W + ' beat ' + L + ' to ' + x)
@@ -3167,8 +3174,17 @@ function simulateGame(opts) {
   const tempo = clippedGaussian(rng, cfg.TEMPO, common);
   const swing = clippedGaussian(rng, cfg.SWING * (vH + vA) / 2, common);
   const lo = cfg.SCORE_FLOOR || 0;
-  let hs = clamp(expHome + tempo + swing + clippedGaussian(rng, cfg.IND * vH, common), lo, cfg.SCORE_CEIL);
-  let as = clamp(expAway + tempo - swing + clippedGaussian(rng, cfg.IND * vA, common), lo, cfg.SCORE_CEIL);
+  let hs = expHome + tempo + swing + clippedGaussian(rng, cfg.IND * vH, common);
+  let as = expAway + tempo - swing + clippedGaussian(rng, cfg.IND * vA, common);
+  // A one-sided game opens up: see afl.openUp. The result never changes.
+  const over = cfg.openUp ? Math.abs(hs - as) - cfg.openUp.from : 0;
+  if (over > 0) {
+    const homeUp = hs > as;
+    hs += over * (homeUp ? cfg.openUp.winner : cfg.openUp.loser);
+    as += over * (homeUp ? cfg.openUp.loser : cfg.openUp.winner);
+  }
+  hs = clamp(hs, lo, cfg.SCORE_CEIL);
+  as = clamp(as, lo, cfg.SCORE_CEIL);
 
   const actualMargin = hs - as;
   const rawTotal = hs + as;

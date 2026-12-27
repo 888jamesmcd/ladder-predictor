@@ -59,8 +59,8 @@ function shades(hex) {
 //   note(S, g, s, ui)                  optional: the line under a scorecard
 //   roundName(S, r)                    optional: a name for the round
 //   races(S)                           optional: the ladder spots worth racing for, if not the league's usual
-//   cut, groups()                      places that make the finals; optional: conferences
-//   finalsTools(S), onTool(S, act, v)  optional: buttons above the bracket
+//   cut, groups(S)                     places that make the finals (or cut(S)); optional: conferences, or null
+//   finalsTools(S), onTool(S, act, v)  optional: buttons above the bracket (ladderTools: above the ladder instead)
 // ------------------------------------------------------------
 function create(def) {
   let S = null;
@@ -158,8 +158,8 @@ function create(def) {
     if (!S && store() && store().getItem(def.key)) load();
     const now = S && results().length ? recordSeason(S) : null;
     return {
-      title: def.short || def.title, tab: def.short || def.title, cut: def.cut, pastKey: PAST, finalName: def.finalName, draws: def.draws,
-      groups: def.groups ? def.groups() : null,
+      title: def.short || def.title, tab: def.short || def.title, cut: typeof def.cut === 'function' ? def.cut(S || {}) : def.cut, pastKey: PAST, finalName: def.finalName, draws: def.draws,
+      groups: def.groups ? def.groups(S || {}) : null,
       team: t => { const c = club(t); return { name: t, abbr: c.abbr, img: n => `<img src="${c.logo}" alt="" style="width:${n}px;height:${n}px;object-fit:contain">`, colour: c.colour }; },
       now, wrap: p => recordSeason(unpack(p)),
     };
@@ -330,6 +330,7 @@ function create(def) {
         <div class="lt-main">${mainHTML(rows, po)}</div>
       </div>
       <div class="panel">
+        ${def.ladderTools ? `<div class="lt-ltools">${def.finalsTools(S, ui)}</div>` : ''}
         <div class="ladder">${def.ladderHTML(rows, S, ui)}</div>
         ${previewHTML()}
       </div>
@@ -398,7 +399,7 @@ function create(def) {
       rows: def.rows(S, results(upTo).filter(x => x.g !== skip)).map(x => ({ team: x.team, pts: x.pts != null ? x.pts : x.w })),
       done: (k, j) => k <= upTo && S.rounds[k][j] !== skip && !!seasonResult(k, j),
     });
-    const cs = def.groups ? def.groups() : [];
+    const cs = (def.groups && def.groups(S)) || [];
     return {
       before: i != null ? at(r, S.rounds[r][i]) : r > 0 ? at(r - 1) : null, after: at(r),
       points: def.points ? def.points(S) : def.league().ladder, races: def.races ? def.races(S) : LU().RACES[def.sport],
@@ -439,7 +440,7 @@ function create(def) {
         <div class="finals-winner">${win ? 'W: ' + club(win).abbr : ''}</div>
       </div>`;
     };
-    return `${def.finalsTools ? def.finalsTools(S, ui) : ''}
+    return `${def.finalsTools && !def.ladderTools ? def.finalsTools(S, ui) : ''}
       ${seasonDone() ? '' : '<p class="lt-info">The season isn\'t finished, so this is the bracket as the ladder sits now.</p>'}
       ${def.bracket(S).map(sec => `${sec.title ? `<div class="finals-title">${sec.title}</div>` : ''}
         <div class="lt-scroll"><div class="lt-bracket${sec.cols.length === 1 ? ' lt-one' : ''}" style="--cols:${sec.cols.length}">${sec.cols.map(c => `<div class="lt-col">
@@ -800,6 +801,7 @@ function styles() {
 .lt .finals-team-score { padding: 3px 0 0; box-sizing: border-box; }
 .lt .finals-team-logo { padding: 3px; box-sizing: border-box; }
 .lt .finals-team-abbr { min-width: 0; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+.lt-ltools { padding: 14px 12px 0; }
 .lt-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; color: #8888aa; font-size: 12px; }
 .lt .gf-card { margin: 0 16px; }
 

@@ -1730,7 +1730,7 @@ input[type=number] {
 }
 .uni-byes-label { color: #8888aa; font-size: 11px; letter-spacing: 0.6px; text-transform: uppercase; }
 .uni-bye { display: inline-flex; align-items: center; gap: 6px; }
-.uni-crest.uni-crest-xs { width: 38px; height: 18px; }
+.uni-crest.uni-crest-xs { width: 38px; height: 18px; --crest-h: 18px; }
 
 /* Day heading, as the AFL fixture sets it: plain and bold, not a label. */
 .uni-day {
@@ -1805,14 +1805,16 @@ input[type=number] {
   justify-content: center;
   flex-shrink: 0;
   width: 76px;
-  height: 40px;
+  height: 40px; --crest-h: 40px;
 }
 /* The club logos exactly as manual mode shows them: the file's own shape
    (AFL banners, NRL near-4:3), uncropped, nothing behind them. The box only
-   sets the most room a logo can take. */
+   sets the most room a logo can take. The height is given in pixels because
+   Safari ignores a percentage here inside a grid row, and square logos (the
+   NBA's, some Super Rugby ones) then spill out of it. */
 .uni-crest img {
   max-width: 100%;
-  max-height: 100%;
+  max-height: var(--crest-h, 100%);
   width: auto;
   height: auto;
   display: block;
@@ -2002,7 +2004,7 @@ img:where([src*="Crusaders%20Logo"], [src*="Crusaders Logo"], [src*="Force%20Log
 .uni-llogo { display: flex; align-items: center; justify-content: center; }
 /* The same round crest as the match cards, small enough to sit inside the
    row, so the cut-off lines run clean underneath. */
-.uni-crest.uni-crest-sm { width: 48px; height: 24px; }
+.uni-crest.uni-crest-sm { width: 48px; height: 24px; --crest-h: 24px; }
 /* Records: one season. */
 .uni-rec-season-head { margin-bottom: 10px; }
 .uni-rec-season { max-width: 180px; }
@@ -2068,7 +2070,7 @@ img:where([src*="Crusaders%20Logo"], [src*="Crusaders Logo"], [src*="Force%20Log
 }
 .uni-trow.uni-lhead { height: 30px; }
 .uni-trow-view { grid-template-columns: 18px 36px minmax(50px, 1fr) 28px 28px 30px 30px 54px; gap: 3px; height: 46px; }
-.uni-trow-view .uni-crest.uni-crest-sm { width: 36px; height: 18px; }
+.uni-trow-view .uni-crest.uni-crest-sm { width: 36px; height: 18px; --crest-h: 18px; }
 .uni-charts { margin: 4px 0 6px; }
 .uni-chart { display: block; width: 100%; height: auto; margin-top: 2px; }
 .uni-chart text { fill: #8888aa; font-size: 10px; font-family: 'DIN Next LT Pro', sans-serif; }
@@ -2111,7 +2113,7 @@ img:where([src*="Crusaders%20Logo"], [src*="Crusaders Logo"], [src*="Force%20Log
 .uni-stage-emerging { color: #b8e8c0; }
 .uni-stage-ageing { color: #f0b8b8; }
 .uni-stage-rebuilding { color: #8888aa; }
-.uni-tedit .uni-crest.uni-crest-sm { width: 36px; height: 18px; }
+.uni-tedit .uni-crest.uni-crest-sm { width: 36px; height: 18px; --crest-h: 18px; }
 .uni-tselect { padding: 5px 4px; font-size: 12px; text-align: left; }
 .uni-tstack { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
 .uni-tdelta { font-size: 10px; }
@@ -2161,7 +2163,7 @@ img:where([src*="Crusaders%20Logo"], [src*="Crusaders Logo"], [src*="Force%20Log
 .uni-off-why { color: #8888aa; font-size: 12px; line-height: 1.35; margin-top: 3px; }
 .uni-off-date { display: inline-flex; align-items: center; gap: 6px; color: #8888aa; font-size: 13px; }
 .uni-trow-off { grid-template-columns: 18px 36px minmax(50px, 1fr) 28px 28px 44px 34px 30px; gap: 3px; height: 46px; }
-.uni-trow-off .uni-crest.uni-crest-sm { width: 36px; height: 18px; }
+.uni-trow-off .uni-crest.uni-crest-sm { width: 36px; height: 18px; --crest-h: 18px; }
 .uni-off-arrow { font-size: 13px; font-weight: 700; }
 .uni-off-same { color: #8888aa; }
 .uni-off-coaches { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; }
@@ -2640,7 +2642,7 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
 .mc-logo-tap { cursor: pointer; }
 .ut-panel { width: 460px; }
 .ut-head { display: flex; align-items: center; gap: 12px; margin: 2px 30px 12px 0; }
-.ut-crest.uni-crest { width: 64px; height: 44px; flex-shrink: 0; }
+.ut-crest.uni-crest { width: 64px; height: 44px; --crest-h: 44px; flex-shrink: 0; }
 .ut-name { font-family: 'AFL Modern', 'DIN Next LT Pro', sans-serif; font-size: 24px; line-height: 1.05; }
 .ut-season { margin-top: 4px; max-width: 150px; padding: 4px 6px; font-size: 12px; }
 .ut-season-one { color: #8888aa; font-size: 12px; }
@@ -2669,7 +2671,7 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
 .uni-rec.rr { margin-top: 16px; }
 .rr .rr-sect { color: #8888aa; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; margin: 12px 0 4px; }
 .rr-lead { display: flex; align-items: center; gap: 10px; padding: 8px 0 2px; }
-.rr-lead .uni-crest-xs { width: 46px; height: 22px; }
+.rr-lead .uni-crest-xs { width: 46px; height: 22px; --crest-h: 22px; }
 .rr-lead b { font-family: 'AFL Modern', 'DIN Next LT Pro', sans-serif; font-weight: normal; font-size: 20px; display: block; line-height: 1.1; }
 .rr-lead span { color: #c8c8dc; font-size: 12px; }
 .rr-line { display: grid; grid-template-columns: 40px 1fr auto auto; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid #22223a; font-size: 13px; }
@@ -2722,7 +2724,7 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
 .ub-tight .ub-short { display: inline; }
 .ub-tight .ub-team { min-height: 27px; padding: 1px 0; font-size: 14.5px; }
 .ub-tight .ub-team .ub-name small { display: none; }
-.ub-tight .ub-team .uni-crest { width: 32px; height: 20px; }
+.ub-tight .ub-team .uni-crest { width: 32px; height: 20px; --crest-h: 20px; }
 .ub-tight .ub-team .ub-pts { min-width: 0; }
 .ub-tight .ub-team .ub-pts:empty { display: none; }
 .ub-tight .ub-tbd .ub-name { padding-left: 0; font-size: 13px; }
@@ -13526,14 +13528,17 @@ const UNI_WORDS = {
 };
 function uniWord(sport, k) { return (UNI_WORDS[sport] || UNI_WORDS.footy)[k]; }
 // The NBA: which conference a club plays in, and its place in it.
-function uniConf(team) {
+// null when that season is run as one league.
+function uniOneLeague(season) { return !!season && season.finalsFormat === 'league'; }
+function uniConf(team, season) {
+  if (uniOneLeague(season)) return null;
   const cs = window.LadderUniverse.UNIVERSE_CONFIG.nba.conferences;
   return cs.East.includes(team) ? 'East' : cs.West.includes(team) ? 'West' : null;
 }
 // A ladder (rows with .team, or names) split into its conferences for the
 // NBA: [{ name, rows }]; any other league is one group with no name.
-function uniConfGroups(rows, sport) {
-  if ((sport || (uniState && uniState.sport)) !== 'nba') return [{ name: null, rows }];
+function uniConfGroups(rows, sport, season) {
+  if ((sport || (uniState && uniState.sport)) !== 'nba' || uniOneLeague(season)) return [{ name: null, rows }];
   const t = r => (typeof r === 'string' ? r : r.team);
   return ['East', 'West'].map(name => ({ name, rows: rows.filter(r => uniConf(t(r)) === name) }));
 }
@@ -13588,7 +13593,7 @@ const UNI_SPORTS = {
     venue: t => (NBA_CLUBS[t] || [])[1] || '',
     schedule: ['9:00 · 9:30 · 10:00 · 10:30 · 11:00 · 11:30 · 12:00 · 12:30', '9:00 · 9:30 · 10:00 · 10:30 · 11:00 · 12:00 · 12:30'],
     roundDays: 'two mornings, every club playing once',
-    blurb: '41 rounds, then the play-in and single-game playoffs',
+    blurb: '41 rounds, then single-game playoffs',
     showGB: false,
     noRealWorld: true,
   },
@@ -13629,6 +13634,7 @@ const NORSK_FINAL_LABELS = {
 // The NBA's: E or W, then the game.
 function nbaFinalLabel(id) {
   if (id === 'GF') return 'NBA Finals';
+  if (id[0] === 'L') return id[1] === 'R' ? `First round, ${id[2]} v ${17 - id[2]}` : id[1] === 'Q' ? 'Quarter-final' : 'Semi-final';
   const conf = id[0] === 'E' ? 'East' : 'West', k = id.slice(1);
   return conf + ' ' + ({ PI1: 'play-in, 7 v 8', PI2: 'play-in, 9 v 10', PI3: 'play-in for 8th',
     R1: 'first round', R2: 'first round', R3: 'first round', R4: 'first round',
@@ -13728,13 +13734,13 @@ function nbaFinalStory(season, id, home, away, hs, as, rng, u) {
   const m = ws - ls;
   const size = m >= 25 ? 'huge' : m >= 15 ? 'big' : m <= 3 ? 'nail' : m <= 7 ? 'close' : 'normal';
   const lad = season.finalLadder || [];
-  const seed = t => uniConfGroups(lad, 'nba').find(g => g.name === uniConf(t)).rows.indexOf(t) + 1;
+  const seed = t => uniConfGroups(lad, 'nba', season).find(g => g.name === uniConf(t, season)).rows.indexOf(t) + 1;
   const sw = seed(w), sl = seed(l);
   const upset = id !== 'GF' && sw && sl && sw - sl >= 3;
   const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   const thrash = pick(['thrash', 'crush', 'blow out', 'hammer', 'rout']);
   const edge = pick(['edge', 'hold off', 'survive', 'see off']);
-  const conf = uniConf(w);
+  const conf = uniConf(w, season);
   if (id === 'GF') {
     const n = season.n;
     if (size === 'huge') return pick([`${w} ${thrash} ${l} to win the Season ${n} NBA title`, `No contest: ${w} are NBA champions`]);
@@ -13743,6 +13749,11 @@ function nbaFinalStory(season, id, home, away, hs, as, rng, u) {
     return pick([`${w} are Season ${n} NBA champions, beating ${l} by ${m}`, `${w} win the NBA title`, `${w} too good for ${l} in the NBA Finals`]);
   }
   const k = id.slice(1);
+  if (id === 'LS1' || id === 'LS2') {
+    if (upset) return `${ord(sw)}-placed ${w} stun ${l} to reach the NBA Finals`;
+    if (size === 'nail' || size === 'close') return pick([`${w} ${edge} ${l} to reach the NBA Finals`, `One game from the Finals: heartbreak for ${l}`]);
+    return `${w} beat ${l} to reach the NBA Finals`;
+  }
   if (k === 'CF') {
     if (upset) return `${ord(sw)}-seeded ${w} stun ${l} to win the ${conf}`;
     if (size === 'nail' || size === 'close') return pick([`${w} ${edge} ${l} to reach the NBA Finals`, `One game from the Finals: heartbreak for ${l}`]);
@@ -14196,7 +14207,7 @@ function uniDefaultPage(season, now) {
   const lastRoundEnd = U.roundEnd(uniState, season, season.rounds.length - 1);
   if (now < lastRoundEnd) return U.currentRoundIdx(uniState, season, now);
   let stage = 0;
-  while (stage < uniStages().length - 1 && now >= U.finalsStageFrom(uniState, season, stage + 1)) stage++;
+  while (stage < uniStages(season).length - 1 && now >= U.finalsStageFrom(uniState, season, stage + 1)) stage++;
   return season.rounds.length + stage;
 }
 
@@ -14204,7 +14215,7 @@ function uniDefaultPage(season, now) {
 // tl, status... }. Finals not yet drawn come back with home/away null.
 function uniGames(season, page, now) {
   const U = window.LadderUniverse;
-  const scfg = uniScfg();
+  const scfg = uniScfg(season);
   if (page < season.rounds.length) {
     return U.roundView(uniState, season, page, now).map(g => Object.assign(g, {
       key: 'R' + page + 'G' + g.gameIdx,
@@ -14214,7 +14225,7 @@ function uniGames(season, page, now) {
     }));
   }
   const si = page - season.rounds.length;
-  const stage = uniStages()[si];
+  const stage = uniStages(season)[si];
   return stage.games.map(([id, time]) => {
     const f = season.finals[id];
     const kickoff = f ? f.kickoff : U.finalKickoff(uniState, season, si, time);
@@ -14889,7 +14900,7 @@ function uniPreGamePositions(season, now) {
   if (uniPage >= season.rounds.length && season.finalLadder) {
     if (uniState.sport === 'nba') {
       const labels = {};
-      uniConfGroups(season.finalLadder).forEach(gr => gr.rows.forEach((t, i) => { pos[t] = i + 1; labels[t] = gr.name + ' seed'; }));
+      uniConfGroups(season.finalLadder, 'nba', season).forEach(gr => gr.rows.forEach((t, i) => { pos[t] = i + 1; labels[t] = gr.name ? gr.name + ' seed' : 'Seed'; }));
       return { pos, label: 'Seed', labels };
     }
     season.finalLadder.forEach((t, i) => { pos[t] = i + 1; });
@@ -14900,7 +14911,7 @@ function uniPreGamePositions(season, now) {
     // The NBA: place in the conference.
     if (uniState.sport === 'nba') {
       const labels = {};
-      uniConfGroups(rows).forEach(gr => gr.rows.forEach((r, i) => { pos[r.team] = i + 1; labels[r.team] = gr.name; }));
+      uniConfGroups(rows, 'nba', season).forEach(gr => gr.rows.forEach((r, i) => { pos[r.team] = i + 1; labels[r.team] = gr.name || 'Ladder'; }));
       return { pos, label: 'Ladder', labels };
     }
     rows.forEach((r, i) => { pos[r.team] = i + 1; });
@@ -15105,12 +15116,18 @@ function uniGoToFinal(b) {
   uniView = 'games'; uniPage = Number(b.dataset.page); uniPageManual = true; uniSig = ''; uniRender();
 }
 
+// The finals format (or the NBA's season format), with a word on when a
+// change made after the finals began takes effect.
+function uniFormatPickHTML(season) {
+  if (!FINALS_FORMATS[uniState.sport] || season !== uniCurrent()) return '';
+  return uniFinalsPickHTML(uniState.finalsFormat, uniState.finalsFormat === season.finalsFormat ? '' : `These finals have started, so it begins in Season ${season.n + 1}.`);
+}
 function uniRenderBracket(root, season, now) {
   const box = root.querySelector('[data-bracket]');
   if (!box) return;
   const U = window.LadderUniverse;
-  const scfg = uniScfg();
-  const pages = uniStages().map((st, si) => ({ st, page: season.rounds.length + si, games: uniGames(season, season.rounds.length + si, now) }));
+  const scfg = uniScfg(season);
+  const pages = uniStages(season).map((st, si) => ({ st, page: season.rounds.length + si, games: uniGames(season, season.rounds.length + si, now) }));
   const sig = season.n + '|' + (uniState.finalsFormat || '') + '|' + pages.map(p => p.games.map(g => g.key + (g.home || '') + (g.away || '') + g.status + g.kickoff).join(',')).join('/');
   if (box.dataset.sig === sig && box.innerHTML) return;
   box.dataset.sig = sig;
@@ -15123,7 +15140,7 @@ function uniRenderBracket(root, season, now) {
     if (!team) return `<div class="ub-team ub-tbd"><span class="ub-name">${slot}</span></div>`;
     const cfg = uniTeamCfg(team);
     const pos = !season.finalLadder ? 0 : uniState.sport === 'nba'
-      ? uniConfGroups(season.finalLadder).find(gr => gr.name === uniConf(team)).rows.indexOf(team) + 1
+      ? uniConfGroups(season.finalLadder, 'nba', season).find(gr => gr.name === uniConf(team, season)).rows.indexOf(team) + 1
       : season.finalLadder.indexOf(team) + 1;
     return `<div class="ub-team${done ? (won ? ' ub-won' : ' ub-lost') : ''}">
       <span class="uni-crest uni-crest-xs"><img src="${cfg.logo}" alt=""></span>
@@ -15154,7 +15171,7 @@ function uniRenderBracket(root, season, now) {
     ${season.finalLadder ? '' : '<p class="uni-muted">The finals fill in once the home-and-away season is over. Until then, each spot shows where its sides will come from.</p>'}
     <button type="button" class="ub-open" data-act="bracket-print">Print bracket</button>
     <div class="ub-wrap">${cols}</div>
-    ${uniState.sport === 'super' ? uniFinalsPickHTML(uniState.finalsFormat, uniState.finalsFormat === season.finalsFormat ? '' : `These finals have started, so it begins in Season ${season.n + 1}.`) : ''}`;
+    ${uniFormatPickHTML(season)}`;
   box.querySelectorAll('[data-act="finals-format"]').forEach(b => b.addEventListener('click', () => uniSetFinalsFormat(b.dataset.format)));
   box.querySelectorAll('[data-act="bracket-go"]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
@@ -15262,10 +15279,10 @@ function nbaStandingsHTML(rows, opts) {
   if (o.streaks) cols.push({ h: 'Strk', w: 36, v: r => { const st = o.streaks[r.team]; return st ? `<span class="uni-streak uni-streak-${st[0]}">${st}</span>` : '—'; } });
   // 50px for the logo, as the other ladders: Extended's sticky columns expect it.
   const grid = `grid-template-columns: 20px 50px minmax(40px, 1fr) ${cols.map(c => c.w + 'px').join(' ')};`;
-  const cut = i => (i === 5 ? ' uni-cut-top6' : i === 9 ? ' uni-cut-wild' : '');
-  return uniConfGroups(rows, 'nba').map(gr => {
+  const cut = uniOneLeague(o.season) ? i => (i === 15 ? ' uni-cut-top6' : '') : i => (i === 5 ? ' uni-cut-top6' : i === 9 ? ' uni-cut-wild' : '');
+  return uniConfGroups(rows, 'nba', o.season).map(gr => {
     const top = gr.rows[0];
-    return `<div class="uni-conf-head">${gr.name}ern Conference</div>
+    return `<div class="uni-conf-head">${gr.name ? gr.name + 'ern Conference' : 'NBA ladder'}</div>
       <div class="uni-lrow uni-lhead" style="${grid}"><span>#</span><span></span><span class="uni-lteam">Team</span>
         ${cols.map(c => `<span class="${c.cls || ''}">${c.h}</span>`).join('')}</div>
       ${gr.rows.map((r, i) => {
@@ -15281,7 +15298,7 @@ function uniRenderNbaLadder(box, season, now) {
   const rows = window.LadderUniverse.ladderAt(uniState, season, now, { live: uniLadderLive });
   const streaks = {};
   rows.forEach(r => { streaks[r.team] = uniStreak(season, r.team, now); });
-  const sig = 'nba|' + uniLadderFull + '|' + uniLadderLive + '|' + rows.map(r => r.team + r.p + r.w + r.f + r.a + (r.live ? '*' : '') + streaks[r.team]).join(',');
+  const sig = 'nba|' + (season.finalsFormat || '') + '|' + (uniState.finalsFormat || '') + '|' + uniLadderFull + '|' + uniLadderLive + '|' + rows.map(r => r.team + r.p + r.w + r.f + r.a + (r.live ? '*' : '') + streaks[r.team]).join(',');
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   box.innerHTML = `
@@ -15289,9 +15306,10 @@ function uniRenderNbaLadder(box, season, now) {
       <button type="button" class="uni-ctl${uniLadderLive ? ' uni-ctl-live' : ''}" data-act="ladder-live" aria-pressed="${uniLadderLive}">${uniLadderLive ? '<span class="uni-r-dot"></span>Live' : 'Live'}</button>
       <button type="button" class="uni-ctl" data-act="ladder-full" aria-pressed="${uniLadderFull}">${uniLadderFull ? 'Standard' : 'Extended'}</button>
     </div>
+    ${uniFormatPickHTML(season)}
     <div class="uni-ladder${uniLadderFull ? ' uni-ladder-full' : ''}">
-      <div class="uni-ladder-scroll">${nbaStandingsHTML(rows, { full: uniLadderFull, streaks, tap: true })}</div>
-      <div class="uni-lkey"><span class="uni-key-top6"></span>Top 6 straight into the playoffs <span class="uni-key-wild"></span>7–10 play-in
+      <div class="uni-ladder-scroll">${nbaStandingsHTML(rows, { full: uniLadderFull, streaks, tap: true, season })}</div>
+      <div class="uni-lkey">${uniOneLeague(season) ? '<span class="uni-key-top6"></span>Top 16 make the playoffs' : '<span class="uni-key-top6"></span>Top 6 straight into the playoffs <span class="uni-key-wild"></span>7–10 play-in'}
         ${uniLadderLive ? '<span class="uni-ldot uni-ldot-key"></span>Playing now, counted as it stands' : ''}</div>
     </div>`;
   uniWire(box);
@@ -15478,7 +15496,7 @@ function uniStartTalentHTML() {
         ${pick.preset === 'random' ? '<button type="button" class="uni-ctl" data-act="talent-reroll">Re-roll</button>' : ''}
       </div>
       ${table}
-    </div>${uniSport === 'super' ? uniFinalsPickHTML(pick.finalsFormat) : ''}`;
+    </div>${FINALS_FORMATS[uniSport] ? uniFinalsPickHTML(pick.finalsFormat) : ''}`;
 }
 
 // The Teams tab: the off-season's news, then every club's strength for the
@@ -16133,7 +16151,7 @@ function uniRecPaperHTML(now) {
   // The full ladder as it stood after the round: place, club, points.
   // Rules under the finals cuts: the top 6 and, in the AFL, the wildcard
   // places down to 10th.
-  const cuts = afl ? [6, 10] : sport === 'nba' ? [] : sport === 'super' ? (season.finalsFormat === 'top2' ? [2, 6] : [6]) : [8];
+  const cuts = afl ? [6, 10] : sport === 'nba' ? (uniOneLeague(season) ? [16] : []) : sport === 'super' ? (season.finalsFormat === 'top2' ? [2, 6] : [6]) : [8];
   const ladder = U.ladderAt(uniState, season, U.roundEndMs(uniState, season, r)).map((x, i) => `<li class="${cuts.includes(i + 1) ? 'pp-cut' : ''}">
     <span class="pp-lpos">${i + 1}</span><span class="pp-lteam">${uniTeamCfg(x.team).abbr}</span><span class="pp-lpts">${sport === 'nba' ? x.w + '–' + x.l : x.pts}</span></li>`).join('');
   const cfg = uniTeamCfg(cover);
@@ -16213,7 +16231,7 @@ function uniRecSeasonLadderHTML(season, now) {
   if (uniState.sport === 'nba') {
     const rows = window.LadderUniverse.ladderAt(uniState, season, now);
     if (!rows.some(r => r.p)) return '<div class="uni-rec-empty">No games finished yet this season.</div>';
-    return `<div class="uni-ladder uni-ladder-full"><div class="uni-ladder-scroll">${nbaStandingsHTML(rows, { full: true })}</div></div>`;
+    return `<div class="uni-ladder uni-ladder-full"><div class="uni-ladder-scroll">${nbaStandingsHTML(rows, { full: true, season })}</div></div>`;
   }
   const nrl = uniState.sport === 'nrl';
   const rugby = uniIsUnion(uniState.sport);
@@ -16244,14 +16262,14 @@ function uniRecProgressionHTML(season, now, conf) {
   let ladders = uniRoundLadders(season, now);
   if (!ladders.length) return '<div class="uni-rec-empty">The chart starts once Round 1 is over.</div>';
   // The NBA: a chart for each conference, places within it.
-  if (uniState.sport === 'nba' && !conf) return ['East', 'West'].map(c => uniRecProgressionHTML(season, now, c)).join('');
+  if (uniState.sport === 'nba' && !conf && !uniOneLeague(season)) return ['East', 'West'].map(c => uniRecProgressionHTML(season, now, c)).join('');
   if (conf) ladders = ladders.map(l => ({ round: l.round, order: l.order.filter(t => uniConf(t) === conf) }));
   const teams = ladders[ladders.length - 1].order;
   const n = teams.length;
   const W = 620, H = 300, L = 24, R = 12, T = 10, B = 22;
   const x = i => L + (ladders.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (ladders.length - 1));
   const y = p => T + (p - 1) * (H - T - B) / (n - 1);
-  const cut = uniState.sport === 'nrl' || uniState.sport === 'rugby' ? 8 : 6;
+  const cut = uniOneLeague(season) ? 16 : uniState.sport === 'nrl' || uniState.sport === 'rugby' ? 8 : 6;
   const lines = teams.map(t => {
     const pts = ladders.map((l, i) => `${x(i)},${y(l.order.indexOf(t) + 1)}`).join(' ');
     return `<polyline points="${pts}" fill="none" stroke="${uniColour(t)}" stroke-width="2" stroke-linejoin="round" opacity="0.9"><title>${t}</title></polyline>`;
@@ -16314,7 +16332,8 @@ const UNI_BRACKET_ORDER = ['WC1', 'WC2', 'QF1', 'EF1', 'EF2', 'QF2', 'SF1', 'SF2
 const NORSK_BRACKET_ORDER = ['QF1', 'QF4', 'QF2', 'QF3', 'SF1', 'SF2', 'GF', '3RD'];
 const SUPER_BRACKET_ORDER = ['QF1', 'QF2', 'QF3', 'SF1', 'SF2', 'GF'];
 // The NBA: East above West, each conference's bracket in feeder order.
-const NBA_BRACKET_ORDER = ['E', 'W'].flatMap(c => ['PI1', 'PI2', 'PI3', 'R1', 'R4', 'R2', 'R3', 'SF1', 'SF2', 'CF'].map(k => c + k)).concat(['GF']);
+const NBA_BRACKET_ORDER = ['E', 'W'].flatMap(c => ['PI1', 'PI2', 'PI3', 'R1', 'R4', 'R2', 'R3', 'SF1', 'SF2', 'CF'].map(k => c + k))
+  .concat(['LR1', 'LR8', 'LR4', 'LR5', 'LR2', 'LR7', 'LR3', 'LR6', 'LQ1', 'LQ4', 'LQ2', 'LQ3', 'LS1', 'LS2', 'GF']);
 function uniBracketOrder(games, idOf) {
   const order = uniState.sport === 'rugby' ? NORSK_BRACKET_ORDER : uniState.sport === 'super' ? SUPER_BRACKET_ORDER : uniState.sport === 'nba' ? NBA_BRACKET_ORDER : UNI_BRACKET_ORDER;
   const id = idOf || (g => g[0]);
@@ -16481,21 +16500,30 @@ function uniRecH2HHTML(games) {
 }
 
 // ---------- actions ----------
-// Super Rugby's two finals formats, picked on the start screen and the Finals
-// tab. 'lucky' is the usual one, so it isn't stored.
-const SUPER_FINALS = [
+// The formats a league can be set to, picked on the start screen and the
+// Finals tab (the NBA's on the Ladder tab too). The first is the usual one, so
+// it isn't stored: Super Rugby's finals, and the NBA with or without its
+// conferences.
+const FINALS_FORMATS = {
+  nba: [
+    { id: 'conf', name: 'Conferences', blurb: 'East and West ladders. The top six in each go through, 7th to 10th play in, and the two winners meet in the NBA Finals.' },
+    { id: 'league', name: 'One league', blurb: 'All 30 teams on one ladder, no conferences. The top 16 make the playoffs: 1v16, 2v15 and so on.' },
+  ],
+  super: [
   { id: 'lucky', name: 'Lucky loser', blurb: '1v6, 2v5, 3v4. The three winners reach the semis, and so does the best-placed loser.' },
   { id: 'top2', name: '2027 format', blurb: 'The top two go straight to the semis. 3v6 and 4v5 are knockouts for the other two spots.' },
-];
+  ],
+};
 function uniFinalsPickHTML(current, note) {
-  const on = SUPER_FINALS.find(f => f.id === current) || SUPER_FINALS[0];
-  return `<div class="uni-fpick"><div class="uni-eyebrow">Finals format</div>
-    <div class="uni-subtabs">${SUPER_FINALS.map(f => `<button type="button" class="uni-subtab${f === on ? ' active' : ''}" aria-pressed="${f === on}" data-act="finals-format" data-format="${f.id}">${f.name}</button>`).join('')}</div>
+  const list = FINALS_FORMATS[uniSport];
+  const on = list.find(f => f.id === current) || list[0];
+  return `<div class="uni-fpick"><div class="uni-eyebrow">${uniSport === 'nba' ? 'Season format' : 'Finals format'}</div>
+    <div class="uni-subtabs">${list.map(f => `<button type="button" class="uni-subtab${f === on ? ' active' : ''}" aria-pressed="${f === on}" data-act="finals-format" data-format="${f.id}">${f.name}</button>`).join('')}</div>
     <p class="uni-muted">${on.blurb}${note ? ' ' + note : ''}</p></div>`;
 }
 function uniSetFinalsFormat(format) {
   if (!uniState) { uniStartPick().finalsFormat = format; uniStartVer++; uniRender(); return; }
-  if (format === (uniState.finalsFormat || 'lucky')) return;
+  if (format === (uniState.finalsFormat || FINALS_FORMATS[uniState.sport][0].id)) return;
   window.LadderUniverse.setFinalsFormat(uniState, format, uniNow());
   uniSave();
   uniSig = '';
@@ -16624,7 +16652,7 @@ function uniLivePositions(sp, u, now, finals) {
   const done = finals && season.finalLadder;
   const rows = done ? season.finalLadder.map(team => ({ team, p: 1 })) : window.LadderUniverse.ladderAt(u, season, now);
   const pos = {};
-  uniConfGroups(rows, sp).forEach(gr => gr.rows.forEach((r, i) => { pos[r.team] = r.p ? uniOrdinal(i + 1) : ''; }));
+  uniConfGroups(rows, sp, season).forEach(gr => gr.rows.forEach((r, i) => { pos[r.team] = r.p ? uniOrdinal(i + 1) : ''; }));
   return pos;
 }
 function uniLiveCfg(sp, team) {
@@ -16815,7 +16843,7 @@ function uniOpenTeam(team, n) {
   });
   const ladder = U.ladderAt(uniState, season, now);
   // The NBA: place in the conference.
-  const nbaConf = uniState.sport === 'nba' ? uniConf(team) : null;
+  const nbaConf = uniState.sport === 'nba' ? uniConf(team, season) : null;
   const pos = (nbaConf ? ladder.filter(r => uniConf(r.team) === nbaConf) : ladder).findIndex(r => r.team === team) + 1;
   const played = w + l + d;
   const pick = seasons.length > 1 ? `<select class="uni-select ut-season" aria-label="Season">

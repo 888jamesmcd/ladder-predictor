@@ -136,7 +136,11 @@ const UNIVERSE_CONFIG = {
     // 4th v 17th by 20): W 0.95 with SWING 8.5. Top four v bottom three now
     // averages about 52 (was 42), and one in six of those games is inside
     // four goals (was one in four). A side's average score doesn't move.
-    sim: { W: 0.95, SWING: 8.5, AVG: 76, TEMPO: 12 },
+    // Later in December 2026 (scores too hemmed in: big wins only came from a
+    // very low losing score): TEMPO 17 and IND 9 on top of SIM_CONFIG.afl
+    // .openUp. Over 40 seasons: winners past 120 11% -> about 21%, past 140
+    // 1.5% -> about 7%; losers under 40 stay at about 10%.
+    sim: { W: 0.95, SWING: 8.5, AVG: 75, TEMPO: 17, IND: 9 },
     maxGameMins: 4 * 35 + 18,  // the longest a game can run, breaks included
     // Four points a win, two a draw; level on points goes to percentage.
     ladder: { win: 4, draw: 2, bye: 0, sortBy: 'pct' },
@@ -207,7 +211,10 @@ const UNIVERSE_CONFIG = {
     // December 2026 retune, as the AFL's: W 0.36 with SWING 4.5. Top four v
     // bottom three averages about 21 (was 16), one in eight inside a
     // converted try (was one in five).
-    sim: { W: 0.36, SWING: 4.5, AVG: 19.5 },
+    // Later in December 2026: TEMPO 8 and IND 3.5 with SIM_CONFIG.nrl.openUp.
+    // Winners past 40: 9% -> about 20%; nils and other low scores stay as
+    // common as they were.
+    sim: { W: 0.36, SWING: 4.5, AVG: 19.5, TEMPO: 8, IND: 3.5 },
     maxGameMins: 40 + 5 + 40 + 10,
     // Two points a win, one a draw, two for the bye; then points differential.
     ladder: { win: 2, draw: 1, bye: 2, sortBy: 'diff' },
@@ -347,6 +354,23 @@ const UNIVERSE_CONFIG = {
       { stage: 'CF', games: [['ECF', '10:00'], ['WCF', '12:00']] },
       { stage: 'NF', games: [['GF', '11:00']] },
     ],
+    // The other way to run it (season.finalsFormat 'league'): all 30 clubs on
+    // one ladder with no conferences, and the top 16 into a straight knockout.
+    // See knockout16Matchup() and setFinalsFormat().
+    finalsFormats: {
+      league: {
+        conferences: null,
+        finalsSystem: 'knockout16',
+        finals: [
+          { stage: 'R1', games: [['LR8', '09:00'], ['LR7', '09:30'], ['LR6', '10:00'], ['LR5', '10:30'],
+            ['LR4', '11:00'], ['LR3', '11:30'], ['LR2', '12:00'], ['LR1', '12:30']] },
+          { stage: 'QF', games: [['LQ4', '09:30'], ['LQ3', '10:30'], ['LQ2', '11:30'], ['LQ1', '12:30']] },
+          { stage: 'SF', games: [['LS2', '10:00'], ['LS1', '12:00']] },
+          { stage: 'NF', games: [['GF', '11:00']] },
+        ],
+        races: [{ n: 1, key: 'mp' }, { n: 8, key: 'top8' }, { n: 16, key: 'finals' }],
+      },
+    },
     grandFinalVenue: null,   // the Finals are at the better record's home court
     offSeasonDays: 1,
     staples: [],
@@ -568,12 +592,26 @@ function leagueOf(universe, season) {
 function setFinalsFormat(universe, format, nowMs) {
   advance(universe, nowMs);
   const formats = universe.config[universe.sport].finalsFormats || {};
-  const set = o => { if (formats[format]) o.finalsFormat = format; else delete o.finalsFormat; };
   const season = universe.seasons[universe.seasons.length - 1];
-  set(universe);
+  if (formats[format]) universe.finalsFormat = format; else delete universe.finalsFormat;
   if (Object.keys(season.finals).length) return 'next';
-  set(season);
+  applyFinalsFormat(universe, season);
   return 'now';
+}
+// Lay the league's finals format over a season with no finals played. If that
+// changes how many finals weeks there are, they go back to their usual days
+// and the next season follows on from the new grand final.
+function applyFinalsFormat(universe, season) {
+  const scfg = universe.config[universe.sport];
+  const was = leagueOf(universe, season).finals.length;
+  const last = finalDayOf(season, was - 1);
+  if (universe.finalsFormat) season.finalsFormat = universe.finalsFormat; else delete season.finalsFormat;
+  const n = leagueOf(universe, season).finals.length;
+  if (n === was) return;
+  delete season.finalDays;
+  const moved = finalDayOf(season, n - 1) - last;
+  season.endDay += moved;
+  season.nextDay0 += season.test ? (n - was) * testGap(scfg) : moved * DAY_MS;
 }
 // The finals, stage by stage, with the league's own kick-off times laid over
 // the config's (universe.finalTimes = { id: 'HH:MM' }, set from the app),
@@ -2132,7 +2170,7 @@ function racesOf(universe, season) { return leagueOf(universe, season).races || 
 // still alive (null). Safe both ways: level on points counts as still able
 // to pass, since percentage or points difference could go either way.
 function raceStatus(universe, season, r) {
-  const scfg = universe.config[universe.sport];
+  const scfg = leagueOf(universe, season);
   const pts = ladderRuleOf(universe, season);
   // The most a side can take from a game: a win and one bonus point.
   const perGame = pts.win + (pts.bonus ? pts.bonus.halfTimeLead || 1 : 0);
@@ -2176,7 +2214,7 @@ function championOf(universe, n) {
 // With a game index, it's that game's headline as things stood at its final
 // siren, so games still to be played give nothing away.
 function headlineOpts(universe, season, r, i) {
-  const scfg = universe.config[universe.sport];
+  const scfg = leagueOf(universe, season);
   const eng = asEngineSeason(universe, season);
   const one = i != null;
   const endOf = (k, j) => season.rounds[k][j].kickoff + realDurationMs(timelineFor(universe, season, k, j), scfg);
@@ -2235,8 +2273,8 @@ function raceNews(universe, season, r) {
   const insOf = {}, outsOf = {};
   races.forEach(rc => { insOf[rc.key] = fresh(rc.key, 'in'); });
   races.slice().reverse().forEach(rc => { outsOf[rc.key] = fresh(rc.key, 'out'); });
-  const scfgR = universe.config[universe.sport];
-  const nba = scfgR.finalsSystem === 'nba';
+  const scfgR = leagueOf(universe, season);
+  const nba = universe.sport === 'nba', oneLeague = scfgR.finalsSystem === 'knockout16';
   races.forEach(rc => {
     // Conference races (the NBA) are told one conference at a time.
     const groups = rc.key !== 'mp' && scfgR.conferences ? Object.keys(scfgR.conferences) : [null];
@@ -2260,15 +2298,17 @@ function raceNews(universe, season, r) {
       return;
     }
     const inConf = conf ? ` in the ${conf}` : '';
-    const what = nba ? { top6: `a top-six spot${inConf}`, finals: 'at least a play-in spot' }[rc.key]
+    const what = oneLeague ? { top8: 'a top-eight finish', finals: 'a playoff spot' }[rc.key]
+      : nba ? { top6: `a top-six spot${inConf}`, finals: 'at least a play-in spot' }[rc.key]
       : { top2: 'a top-two finish', top3: 'a top-three finish', top4: 'a top-four finish', top6: 'a top-six spot', finals: 'a finals spot' }[rc.key];
-    const whats = nba ? { top6: `top-six spots${inConf}`, finals: 'at least a play-in spot' }[rc.key]
+    const whats = oneLeague ? { top8: 'top-eight finishes', finals: 'playoff spots' }[rc.key]
+      : nba ? { top6: `top-six spots${inConf}`, finals: 'at least a play-in spot' }[rc.key]
       : { top2: 'top-two finishes', top3: 'top-three finishes', top4: 'top-four finishes', top6: 'top-six spots', finals: 'finals spots' }[rc.key];
     // Norsk Rugby is straight knockout: the top four host a quarter-final.
     const knockout = scfgR.finalsSystem === 'knockout8';
-    const extra = rc.key === 'top2' ? ', straight into the semi-finals' : rc.key === 'top3' ? ' and a home qualifying final' : rc.key === 'top4' ? (knockout ? ' and a home quarter-final' : ' and the double chance')
+    const extra = rc.key === 'top8' ? ' and home court in the first round' : rc.key === 'top2' ? ', straight into the semi-finals' : rc.key === 'top3' ? ' and a home qualifying final' : rc.key === 'top4' ? (knockout ? ' and a home quarter-final' : ' and the double chance')
       : rc.key === 'top6' ? (nba ? ', skipping the play-in' : ', skipping the wildcard round') : '';
-    const base = { top2: 90, top3: 90, top4: 90, top6: 74, finals: 96 }[rc.key];
+    const base = { top2: 90, top3: 90, top4: 90, top6: 74, top8: 74, finals: 96 }[rc.key];
     if (ins.length) add(rc.key + 'In', base + Math.min(10, ins.length * 2) + (left <= 3 ? 8 : 0),
       ins.length === 1 ? `${ins[0]} lock in ${what}${extra}` : `${list(ins)} lock in ${whats}${extra}`, ins);
     // Dropping out of the finals altogether is news; out of the top four or
@@ -2279,12 +2319,13 @@ function raceNews(universe, season, r) {
         top2: `${list(outs)} can no longer finish top two`,
         top3: `${list(outs)} can no longer finish top three`,
         top4: `${list(outs)} can no longer finish top four`,
+        top8: `${list(outs)} can no longer finish top eight`,
         top6: `${list(outs)} now headed for the ${nba ? 'play-in' : 'wildcard round'} at best` };
       add(rc.key + 'Out', rc.key === 'finals' ? 72 : 58, lines[rc.key], outs);
     }
     // A crowded run home: more sides than spots, a few rounds out.
     if (left > 0 && left <= 4 && spots > 0 && alive.length > spots && alive.length <= spots + 4) {
-      const label = (rc.key === 'finals' ? `the top ${finalsN}` : rc.key === 'top2' ? 'the top two' : rc.key === 'top3' ? 'the top three' : rc.key === 'top4' ? 'the top four' : 'the top six') + inConf;
+      const label = (rc.key === 'finals' ? `the top ${finalsN}` : rc.key === 'top2' ? 'the top two' : rc.key === 'top3' ? 'the top three' : rc.key === 'top4' ? 'the top four' : rc.key === 'top8' ? 'the top eight' : 'the top six') + inConf;
       add(rc.key + 'Race', (rc.key === 'finals' ? 70 : 64) + (5 - left) * 4,
         `${alive.length} clubs, ${spots} spot${spots === 1 ? '' : 's'}: the race for ${label} with ${left === 1 ? 'one round' : left + ' rounds'} to go`,
         alive.map(t => t.team));
@@ -2308,6 +2349,13 @@ function finalSlots(scfg, id) {
       R3: [at(3), at(6)], R4: [at(4), at(5)],
       SF1: ['Winner of 1 v 8', 'Winner of 4 v 5'], SF2: ['Winner of 2 v 7', 'Winner of 3 v 6'],
       CF: [c + ' semi winner', c + ' semi winner'] }[k] || ['TBD', 'TBD'];
+  }
+  if (scfg.finalsSystem === 'knockout16') {
+    if (id[0] === 'L' && id[1] === 'R') return [ord(+id[2]), ord(17 - id[2])];
+    return { LQ1: ['Winner of 1 v 16', 'Winner of 8 v 9'], LQ2: ['Winner of 2 v 15', 'Winner of 7 v 10'],
+      LQ3: ['Winner of 3 v 14', 'Winner of 6 v 11'], LQ4: ['Winner of 4 v 13', 'Winner of 5 v 12'],
+      LS1: ['Quarter-final winner', 'Quarter-final winner'], LS2: ['Quarter-final winner', 'Quarter-final winner'],
+      GF: ['Semi-final winner', 'Semi-final winner'] }[id] || ['TBD', 'TBD'];
   }
   if (scfg.finalsSystem === 'knockout8') {
     return { QF1: [ord(1), ord(8)], QF2: [ord(2), ord(7)], QF3: [ord(3), ord(6)], QF4: [ord(4), ord(5)],
@@ -2462,6 +2510,17 @@ function nbaMatchup(id, ladder, results, scfg) {
     default: return null;
   }
 }
+// The NBA as one league (finalsSystem 'knockout16'): the top 16, one game a
+// round, the better record at home. LR1 is 1v16, LR2 2v15 ... LR8 8v9; the
+// bracket is fixed, so 1st and 2nd can only meet in the NBA Finals.
+function knockout16Matchup(id, ladder, results) {
+  const won = f => results[f] && results[f].winner;
+  const seeded = (a, b) => (a && b ? (ladder.indexOf(a) < ladder.indexOf(b) ? { home: a, away: b } : { home: b, away: a }) : null);
+  if (/^LR[1-8]$/.test(id)) return seeded(ladder[id[2] - 1], ladder[16 - id[2]]);
+  const from = { LQ1: ['LR1', 'LR8'], LQ2: ['LR2', 'LR7'], LQ3: ['LR3', 'LR6'], LQ4: ['LR4', 'LR5'],
+    LS1: ['LQ1', 'LQ4'], LS2: ['LQ2', 'LQ3'], GF: ['LS1', 'LS2'] }[id];
+  return from ? seeded(won(from[0]), won(from[1])) : null;
+}
 // The conference a club plays in, or null.
 function conferenceOf(scfg, team) {
   const cs = scfg.conferences;
@@ -2471,6 +2530,7 @@ function conferenceOf(scfg, team) {
 // Who plays in a final under this league's system.
 function finalMatchupFor(scfg, id, ladder, results) {
   return scfg.finalsSystem === 'nba' ? nbaMatchup(id, ladder, results, scfg)
+    : scfg.finalsSystem === 'knockout16' ? knockout16Matchup(id, ladder, results)
     : scfg.finalsSystem === 'luckyLoser6' ? luckyLoserMatchup(id, ladder, results)
     : scfg.finalsSystem === 'topTwo6' ? topTwoMatchup(id, ladder, results)
     : scfg.finalsSystem === 'knockout8' ? knockoutMatchup(id, ladder, results)
@@ -2624,7 +2684,7 @@ function planNextSeason(universe, season) {
     seeds: talent.seeds, clubs: talent.clubs, consistency: talent.consistency, offseason: talent.offseason,
     test: !!universe.test, schedule: universe.schedule,
   }));
-  if (universe.finalsFormat) universe.seasons[universe.seasons.length - 1].finalsFormat = universe.finalsFormat;
+  applyFinalsFormat(universe, universe.seasons[universe.seasons.length - 1]);
   return joined;
 }
 // "Season N ready": plan the next season now, in the off-season, so its draw

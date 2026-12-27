@@ -426,6 +426,9 @@ const toMins = hhmm => { const [h, m] = hhmm.split(':').map(Number); return h * 
 function slotsOf(u) { return (u && u.slots) || SLOTS; }
 function daysOf(u) { return ((u && u.days) || [slotsOf(u), slotsOf(u)]).map(d => d.slice().sort()); }
 function finalTimeOf(u, id) { return (u.finalTimes && u.finalTimes[id]) || u.finalsTime || slotsOf(u)[1]; }
+// 'YYYY-MM-DD' to that day's midnight in Brisbane, and back.
+const dayMs = ymd => Date.parse(ymd + 'T00:00:00Z') - BNE * MIN;
+const ymdOf = ms => new Date(bneMidnight(ms) + BNE * MIN).toISOString().slice(0, 10);
 const flatSlots = days => days.flatMap((d, i) => d.map(t => [i, t]));
 const seasonEnd = season => at(bneMidnight(season.finals.F.ko + GAME_MINS * MIN), BREAK_DAYS, '00:00');
 // What's wrong with a set of times, or null if they'll do.
@@ -450,7 +453,11 @@ function bblProblem(days, finals) {
   }
   return null;
 }
-// Change a Universe's times: { days, finals: { id: 'HH:MM' }, one: { gameId: 'HH:MM' } }.
+// Change a Universe's times: { days, finals: { id: 'HH:MM' }, one: { gameId: 'HH:MM' },
+// moves: { final id: 'YYYY-MM-DD' } }. A moved final takes the ones after it
+// along by as many days, unless they have a day of their own; days are for this
+// season only, while times carry on. usualDays: finals not picked go back to their
+// usual days after round 10.
 // New days move every round from the next one not under way (and, when each
 // day keeps as many games, what's left of this one). Returns
 // { err } or { from: the first round moved, or null, ko: its first ball }.
@@ -472,19 +479,29 @@ function setBBLTimes(u, o, now) {
       if (open(f) && ko > now + MIN) f.ko = ko;
     }));
     if (r0 >= 0) {
+      // How long after the last round each final is, so moved ones stay moved.
+      const lastOf = () => bneMidnight(Math.max(...season.fixtures.map(f => f.ko))), was0 = lastOf();
+      const after = Object.fromEntries(FINALS.map(fd => [fd.id, Math.round((bneMidnight(season.finals[fd.id].ko) - was0) / DAY)]));
       const before = Math.max(now + MIN, ...rounds.slice(0, r0).flat().map(f => f.ko + GAME_MINS * MIN));
       let day0 = bneMidnight(Math.min(...rounds[r0].map(f => f.ko)));
       while (at(day0, 0, days[0][0]) <= before) day0 += DAY;
       rounds.slice(r0).forEach((fs, k) => fs.forEach((f, g) => (f.ko = at(day0, k * days.length + flat[g][0], flat[g][1]))));
-      const last = bneMidnight(Math.max(...season.fixtures.map(f => f.ko)));
-      FINALS.forEach(fd => (season.finals[fd.id].ko = at(last, fd.day, o.finals[fd.id])));
+      const last = lastOf();
+      FINALS.forEach(fd => (season.finals[fd.id].ko = at(last, after[fd.id], o.finals[fd.id])));
       out.from = r0; out.ko = Math.min(...rounds[r0].map(f => f.ko));
     }
   }
+  const moves = o.moves || {}, lastRound = bneMidnight(Math.max(...season.fixtures.map(f => f.ko)));
+  let shift = 0;
   for (const fd of FINALS) {
-    const f = season.finals[fd.id], ko = at(bneMidnight(f.ko), 0, o.finals[fd.id]);
-    if (season.games[fd.id] || ko === f.ko) continue;
+    const f = season.finals[fd.id], day = o.usualDays ? lastRound + fd.day * DAY : bneMidnight(f.ko);
+    if (season.games[fd.id]) continue;
+    if (moves[fd.id]) shift = dayMs(moves[fd.id]) - day;
+    const ko = at(day + shift, 0, o.finals[fd.id]);
+    if (!Number.isFinite(ko)) return { err: `The ${fd.name} needs a day.` };
+    if (ko === f.ko) continue;
     if (ko <= now + MIN) return { err: `The ${fd.name} can't move to a time that has already gone.` };
+    if (ko > lastRound + 90 * DAY) return { err: 'That\'s too far away: keep the finals within 90 days of round 10.' };
     f.ko = ko;
   }
   for (const id of Object.keys(o.one || {})) { const e = setGameTime(u, id, o.one[id], now); if (e) return { err: e }; }
@@ -493,6 +510,7 @@ function setBBLTimes(u, o, now) {
   let prev = Math.max(...season.fixtures.map(f => f.ko)), name = 'last game of round 10';
   for (const fd of FINALS) {
     const f = season.finals[fd.id];
+    if (open(f) && f.ko < prev) return { err: `The ${fd.name} has to come after the ${name}.` };
     if (open(f) && prev + GAME_MINS * MIN > f.ko) return { err: `The ${name} would still be going when the ${fd.name} starts.` };
     prev = f.ko; name = fd.name;
   }
@@ -3523,8 +3541,9 @@ function openSched() {
     usual = Object.assign(roundTimesOf({}), { one: {}, moves: {} });
   } else {
     const season = seasonOf(U);
-    d = { days: daysOf(U), finals: Object.fromEntries(FINALS.map(f => [f.id, bneHHMM(season.finals[f.id].ko)])), one: {} };
-    usual = { days: daysOf(null), finals: Object.fromEntries(FINALS.map(f => [f.id, f.time])), one: {} };
+    d = { days: daysOf(U), finals: Object.fromEntries(FINALS.map(f => [f.id, bneHHMM(season.finals[f.id].ko)])), one: {}, moves: {} };
+    usual = { days: daysOf(null), finals: Object.fromEntries(FINALS.map(f => [f.id, f.time])), one: {}, moves: {} };
+    usual.usualDays = true;
     FINALS.forEach(f => { if (season.games[f.id]) usual.finals[f.id] = d.finals[f.id]; });
   }
   sched = { tests, d, was: JSON.stringify(d), usual };
@@ -3568,9 +3587,22 @@ function schedBBLHTML() {
     </div>`).join('')}
     ${d.days.length < ROUND_GAMES ? '<button type="button" class="uni-ctl" data-cact="sched" data-v="add-day">Add a day</button>' : ''}
     <div class="uni-sched-finals"><div class="uni-sched-ftitle">Finals</div>
-      <div class="cku-srows">${FINALS.map(f => `<label class="cku-srow"><span>${f.name}<small>${dy(season.finals[f.id].ko)}</small></span>${timeField(`data-sfinal="${f.id}"`, d.finals[f.id], f.name, season.games[f.id])}</label>`).join('')}</div></div>
+      <p class="uni-sched-help">Move a final and the ones after it go with it. New days are for this season only.</p>
+      <div class="cku-srows" data-sfinals>${schedFinalsHTML()}</div></div>
     ${soon.length ? `<div class="uni-sched-finals"><div class="uni-sched-ftitle">Move one game</div>
       <div class="cku-srows">${soon.map(f => `<label class="cku-srow"><span>${esc(team(f.home).short)} v ${esc(team(f.away).short)}<small>Round ${f.r + 1} · ${dy(f.ko)}</small></span>${timeField(`data-sone="${f.id}"`, d.one[f.id] || bneHHMM(f.ko), `${team(f.home).short} v ${team(f.away).short}`)}</label>`).join('')}</div></div>` : ''}`;
+}
+// Each final's day and time. A changed day shows as picked; the rest show where
+// saving would put them.
+function schedFinalsHTML() {
+  const { d } = sched, season = seasonOf(U);
+  const res = d.usualDays || Object.keys(d.moves).length ? trySched() : null;
+  const at = res && !res.err ? res.season.finals : season.finals;
+  return FINALS.map(f => {
+    const off = season.games[f.id], day = d.moves[f.id] || ymdOf(at[f.id].ko);
+    const date = U.mode === 'test' ? '' : `<input type="date" data-sfday="${f.id}" value="${day}" aria-label="${f.name} day" style="color-scheme:dark"${off ? ' disabled title="Already started"' : ''}>`;
+    return `<div class="cku-srow"><span>${f.name}<small>${dy(d.moves[f.id] ? dayMs(day) : at[f.id].ko)}</small></span><span class="cku-spair">${date}${timeField(`data-sfinal="${f.id}"`, d.finals[f.id], `${f.name} time`, off)}</span></div>`;
+  }).join('');
 }
 const bneMax = day => day.slice().sort()[day.length - 1];
 function schedTestsHTML() {
@@ -3618,6 +3650,12 @@ function schedField(el) {
     else d.moves[s.sday] = el.value;
     const box = document.querySelector('#cku-sched [data-sdays]');
     if (box) box.innerHTML = schedDaysHTML();
+  } else if (s.sfday) {
+    const ids = FINALS.map(f => f.id), before = ids.slice(0, ids.indexOf(s.sfday));
+    if (!el.value || (el.value === ymdOf(seasonOf(U).finals[s.sfday].ko) && !d.usualDays && !before.some(k => d.moves[k]))) delete d.moves[s.sfday];
+    else d.moves[s.sfday] = el.value;
+    const box = document.querySelector('#cku-sched [data-sfinals]');
+    if (box) box.innerHTML = schedFinalsHTML();
   } else if (s.sfinal) d.finals[s.sfinal] = v;
   else if (s.space != null) {
     d.pace = el.value;
@@ -3666,7 +3704,10 @@ function schedFoot() {
       say = `${part}${moves(s.finals.F.ko, res.season.finals.F.ko, 'The Final')} Games under way keep their times.`;
     }
   }
-  const usual = JSON.stringify(Object.assign({}, d, { one: {} })) === JSON.stringify(sched.usual);
+  // Finals on their usual days already count as put back.
+  const s0 = tests ? null : seasonOf(U), end = s0 && bneMidnight(Math.max(...s0.fixtures.map(f => f.ko)));
+  const onUsual = s0 && (U.mode === 'test' || FINALS.every(f => s0.games[f.id] || bneMidnight(s0.finals[f.id].ko) === end + f.day * DAY));
+  const usual = JSON.stringify(Object.assign({}, d, { one: {} }, onUsual ? { usualDays: true } : {})) === JSON.stringify(sched.usual);
   box.innerHTML = `${res.err ? `<div class="uni-sched-bad" role="alert">${esc(res.err)}</div>` : say ? `<div class="uni-sched-effect">${esc(say)}</div>` : ''}
     <div class="uni-sched-btns"><button type="button" class="uni-ctl uni-ctl-go" data-cact="sched" data-v="save"${changed && !res.err ? '' : ' disabled'}>Save</button>
       ${usual ? '' : '<button type="button" class="uni-ctl" data-cact="sched" data-v="usual">Back to the usual times</button>'}
