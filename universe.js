@@ -420,7 +420,11 @@ const UNIVERSE_CONFIG = {
     // W 0.40, SWING 7.5 and SIM_CONFIG.super's AVG 27 and TEMPO 9. Over 60
     // seasons: a game's total 59 -> 55, games of 80+ 13% -> 2%, a side rated
     // 9-13 points higher winning 70% -> about 75%.
-    sim: { W: 0.44, SWING: 6, AVG: 25, TEMPO: 6 },
+    // Late December 2026, as the AFL's and NRL's: AVG 24 and TEMPO 7 with
+    // SIM_CONFIG.super.openUp. Over 60 seasons: a winner past 40 26% -> 36%
+    // and past 50 5% -> 15%; a loser under 10 (about 15%), both sides past 30
+    // (10%) and how often the better side wins (74%) all stay put.
+    sim: { W: 0.44, SWING: 6, AVG: 24, TEMPO: 7 },
     // Calmer form than talent.form, so the ratings on show mean more late in
     // the season.
     form: { arc: 8, step: 2.5, keep: 0.85 },

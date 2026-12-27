@@ -912,6 +912,16 @@ function finalsTeams(season, id, now) {
   if (id === 'F') { const q = res('Q'), c = res('C'); return [q ? q.winner : null, c ? c.winner : null]; }
   return [null, null];
 }
+// The sides a final's card can name at `now`: a place is filled once the games
+// that decide it are over, so nothing is given away while one is being played.
+function finalSidesAt(season, id, now) {
+  const g = season.games[id];
+  if (g) return [g.home, g.away];
+  const over = (k, ko) => !!season.games[k] && scoreOf(season.games[k], ko, now).phase === 'done';
+  const need = { C: ['Q', 'K'], F: ['Q', 'C'] }[id];
+  if (!need) return season.fixtures.every(f => over(f.id, f.ko)) ? finalsTeams(season, id, now) : [null, null];
+  return finalsTeams(season, id, now).map((c, i) => (over(need[i], season.finals[need[i]].ko) ? c : null));
+}
 function advance(u, now) {
   let changed = false;
   for (;;) {
@@ -2362,8 +2372,7 @@ function gamesOn(season, page, t) {
   }
   return FINALS.map(fd => {
     const f = season.finals[fd.id];
-    const g = season.games[fd.id];
-    const [h, a] = g ? [g.home, g.away] : [null, null];
+    const [h, a] = finalSidesAt(season, fd.id, t);
     return { id: fd.id, ko: f.ko, home: h, away: a, venue: h ? VENUES[h] : '', tag: fd.name, note: fd.note, final: true };
   });
 }
@@ -3448,7 +3457,7 @@ function nextLineBBL(t) {
   const codes = (h, a) => `${h || 'TBC'} v ${a || 'TBC'}`;
   const all = allGames(season).map(x => {
     const g = season.games[x.id];
-    const [h, a] = g ? [g.home, g.away] : x.f.final ? finalsTeams(season, x.id, t) : [x.f.home, x.f.away];
+    const [h, a] = g ? [g.home, g.away] : x.f.final ? finalSidesAt(season, x.id, t) : [x.f.home, x.f.away];
     return { x, g, h, a };
   });
   const live = all.filter(o => o.g && gameAt(o.g, o.x.ko, t).phase !== 'done');
@@ -3637,6 +3646,18 @@ function schedDaysHTML() {
     <div class="cku-srows">${groups.map(g => `<label class="cku-srow"><span>${g.name}<small>${dy(g.start)}</small></span>
       <input type="date" data-sday="${g.day}" value="${d.moves[g.day] || ymd(g.start)}" aria-label="${g.name} day" style="color-scheme:dark"></label>`).join('')}</div></div>`;
 }
+// Brings a list of days up to date without touching the field in use: replacing
+// it would shut the phone's date wheel and cut typing off after one digit.
+function refreshRows(box, html, el) {
+  const next = document.createElement('div');
+  next.innerHTML = html;
+  const parts = b => [...b.querySelectorAll('small, input')], a = parts(box), b = parts(next);
+  if (a.length !== b.length) { if (!box.contains(document.activeElement)) box.innerHTML = html; return; }
+  a.forEach((x, i) => {
+    if (x === el) return;
+    if (x.tagName === 'INPUT') { if (x.value !== b[i].value) x.value = b[i].value; } else x.textContent = b[i].textContent;
+  });
+}
 // A field's new value into the draft. A Test's second day keeps its distance
 // from the first, and a slower pace pushes it back to fit.
 function schedField(el) {
@@ -3649,13 +3670,13 @@ function schedField(el) {
     if (!el.value || (el.value === cur && !Object.keys(d.moves).some(k => +k < +s.sday))) delete d.moves[s.sday];
     else d.moves[s.sday] = el.value;
     const box = document.querySelector('#cku-sched [data-sdays]');
-    if (box) box.innerHTML = schedDaysHTML();
+    if (box) refreshRows(box, schedDaysHTML(), el);
   } else if (s.sfday) {
     const ids = FINALS.map(f => f.id), before = ids.slice(0, ids.indexOf(s.sfday));
     if (!el.value || (el.value === ymdOf(seasonOf(U).finals[s.sfday].ko) && !d.usualDays && !before.some(k => d.moves[k]))) delete d.moves[s.sfday];
     else d.moves[s.sfday] = el.value;
     const box = document.querySelector('#cku-sched [data-sfinals]');
-    if (box) box.innerHTML = schedFinalsHTML();
+    if (box) refreshRows(box, schedFinalsHTML(), el);
   } else if (s.sfinal) d.finals[s.sfinal] = v;
   else if (s.space != null) {
     d.pace = el.value;
