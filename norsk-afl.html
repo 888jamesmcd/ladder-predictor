@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Norsk AFL draft</title>
+<style>
+  :root { --bg: #000; --card: #1c1c1e; --ink: #fff; --muted: #9a9aa0; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, system-ui, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 20px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border-radius: 18px; padding: 16px 10px 14px; text-align: center; }
+  .card svg { width: 112px; height: auto; display: block; margin: 0 auto 10px; }
+  .name { font-size: 15px; line-height: 1.25; }
+  h2 { font-size: 15px; color: var(--muted); font-weight: 500; margin: 30px 0 10px; }
+  .match { background: var(--card); border-radius: 18px; padding: 18px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; text-align: center; max-width: 460px; }
+  .match svg { width: 112px; }
+  .score { font-size: 44px; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 5px; }
+  .pairs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .pair { background: var(--card); border-radius: 14px; padding: 12px; display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .pair svg { width: 42px; flex: none; }
+  .pair small { display: block; color: var(--muted); font-size: 13px; }
+  .score small { display: block; font-size: 14px; color: var(--muted); }
+  .score b { color: #3a8dff; font-weight: 400; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Norsk AFL</h1>
+  <p class="sub">Draft: 16 new clubs, crests in the same jersey style as Norsk NRL.</p>
+  <div class="grid" id="cards"></div>
+  <h2>Derby Round</h2>
+  <div class="pairs" id="pairs"></div>
+  <h2>In a match card</h2>
+  <div class="match" id="match"></div>
+</main>
+<script>
+// Each club: name, main colour, second colour, pattern (and a third colour where it has one).
+const CLUBS = [
+  // name, main colour, second colour, pattern, third colour, short name, ground
+  ['Bergen Krakens', '#0a3440', '#ff6f4d', 'wave', null, 'BER', 'Bryggen Oval'],
+  ['Stavanger Gannets', '#f3efe2', '#d99a1c', 'yoke', '#17181c', 'STA', 'Gandsfjord Oval'],
+  ['Ålesund Puffins', '#17191f', '#ff7a1a', 'chevron', '#ffffff', 'ÅLE', 'Sunnmøre Park'],
+  ['Molde Moose', '#6b4423', '#f0dfbd', 'sash', null, 'MOL', 'Romsdal Oval'],
+  ['Hamar Lynx', '#b5452c', '#f7e6cc', 'twin', null, 'HAM', 'Mjøsa Oval'],
+  ['Lillehammer Wolverines', '#2f3136', '#d8a93a', 'v', null, 'LIL', 'Gudbrand Park'],
+  ['Oslo Foxes', '#dd4f1d', '#ffffff', 'sash', null, 'OSL', 'Ekeberg Oval'],
+  ['Lillestrøm Hornets', '#f4c20d', '#151515', 'hoops', null, 'LSH', 'Romerike Oval'],
+  ['Haugesund Orcas', '#0d1118', '#ffffff', 'split', null, 'HAU', 'Karmsund Oval'],
+  ['Egersund Sharks', '#5f8299', '#c9302c', 'band', null, 'EGE', 'Dalane Oval'],
+  ['Skien Falcons', '#123a7a', '#f0b323', 'upchevron', null, 'SKI', 'Telemark Oval'],
+  ['Porsgrunn Pirates', '#8a1230', '#111111', 'quarters', null, 'POR', 'Grenland Oval'],
+  ['Alta Auroras', '#1b1446', '#3fe0a0', 'aurora', '#b06cff', 'ALT', 'Finnmark Oval'],
+  ['Hammerfest Huskies', '#a5c8df', '#1e2f46', 'stripe', null, 'HFT', 'Polar Oval'],
+  ['Kongsberg Miners', '#aab2b9', '#1c4a39', 'diamond', null, 'KON', 'Sølvverk Oval'],
+  ['Gjøvik Giants', '#1f7a3d', '#ffffff', 'yoke', null, 'GJØ', 'Toten Oval'],
+];
+const DERBIES = [['Bergen Krakens', 'Stavanger Gannets', 'West coast'], ['Oslo Foxes', 'Lillestrøm Hornets', 'The capital'],
+  ['Hamar Lynx', 'Lillehammer Wolverines', 'Lake Mjøsa'], ['Ålesund Puffins', 'Molde Moose', 'Møre og Romsdal'],
+  ['Skien Falcons', 'Porsgrunn Pirates', 'Grenland'], ['Alta Auroras', 'Hammerfest Huskies', 'The far north'],
+  ['Haugesund Orcas', 'Egersund Sharks', 'The south-west'], ['Kongsberg Miners', 'Gjøvik Giants', 'Inland']];
+const W = 112, H = 78;
+const pattern = (kind, a, b, c) => {
+  switch (kind) {
+    case 'v': return `<path d="M0 0 H24 L56 40 L88 0 H112 L56 66 Z" fill="${b}"/>`;
+    case 'thinv': return `<path d="M14 12 H27 L56 50 L85 12 H98 L56 66 Z" fill="${b}"/>`;
+    case 'chevron': return `<path d="M0 14 L56 44 L112 14 V34 L56 64 L0 34 Z" fill="${b}"/>` + (c ? `<path d="M0 6 L56 36 L112 6 V14 L56 44 L0 14 Z" fill="${c}"/>` : '');
+    case 'hoops': return [10, 33.5, 57].map(y => `<rect x="0" y="${y}" width="${W}" height="11" fill="${b}"/>`).join('');
+    case 'quarters': return `<rect x="56" y="0" width="56" height="39" fill="${b}"/><rect x="0" y="39" width="56" height="39" fill="${b}"/>`;
+    case 'twin': return `<rect x="34" y="0" width="14" height="${H}" fill="${b}"/><rect x="64" y="0" width="14" height="${H}" fill="${b}"/>`;
+    case 'upchevron': return `<path d="M0 64 L56 34 L112 64 V44 L56 14 L0 44 Z" fill="${b}"/>`;
+    case 'stripe': return `<rect x="44" y="0" width="24" height="${H}" fill="${b}"/>`;
+    case 'pinstripes': return [36, 52, 68].map(x => `<rect x="${x - 4}" y="0" width="8" height="${H}" fill="${b}"/>`).join('');
+    case 'diamond': return `<path d="M56 10 L88 39 L56 68 L24 39 Z" fill="${b}"/>`;
+    case 'band': return `<rect x="0" y="28" width="${W}" height="22" fill="${b}"/>`;
+    case 'band2': return `<rect x="0" y="24" width="${W}" height="10" fill="${b}"/><rect x="0" y="44" width="${W}" height="10" fill="${b}"/>`;
+    case 'yoke': return `<path d="M0 0 H112 V24 L56 48 L0 24 Z" fill="${b}"/>` + (c ? `<path d="M0 24 L56 48 L112 24 V32 L56 56 L0 32 Z" fill="${c}"/>` : '');
+    case 'aurora': return `<path d="M0 22 C22 6 40 6 58 20 S96 34 112 16 V30 C96 48 76 48 58 34 S22 20 0 36 Z" fill="${b}"/><path d="M0 48 C22 32 40 32 58 46 S96 60 112 42 V50 C96 68 76 68 58 54 S22 40 0 56 Z" fill="${c}"/>`;
+    case 'halves': return `<rect x="56" y="0" width="56" height="${H}" fill="${b}"/>`;
+    case 'split': return `<path d="M112 0 V78 H0 Z" fill="${b}"/>`;
+    case 'sash': return `<rect x="-30" y="30" width="172" height="18" fill="${b}" transform="rotate(-35 56 39)"/>`;
+    case 'cross': return `<rect x="30" y="0" width="16" height="${H}" fill="${b}"/><rect x="0" y="31" width="${W}" height="16" fill="${b}"/>` +
+      (c ? `<rect x="34" y="0" width="8" height="${H}" fill="${c}"/><rect x="0" y="35" width="${W}" height="8" fill="${c}"/>` : '');
+    case 'wave': return `<path d="M0 30 C18 20 38 20 56 30 C74 40 94 40 112 30 V48 C94 58 74 58 56 48 C38 38 18 38 0 48 Z" fill="${b}"/>`;
+    // A strike going up: the point at the top.
+    case 'bolt': return `<path d="M64 74 H40 L52 48 H38 L70 4 L60 38 H74 Z" fill="${b}"/>`;
+    default: return '';
+  }
+};
+const crest = ([name, a, b, kind, c]) => `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${name}">
+  <defs><linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient></defs>
+  <rect width="${W}" height="${H}" fill="${a}"/>${pattern(kind, a, b, c)}
+  <rect width="${W}" height="${H}" fill="url(#sh)"/>
+  <rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" fill="none" stroke="#fff" stroke-opacity=".12"/>
+</svg>`;
+document.getElementById('cards').innerHTML = CLUBS.map(k => `<div class="card">${crest(k)}<div class="name">${k[0].replace(' ', '<br>')}</div><div class="meta">${k[5]} · ${k[6]}</div></div>`).join('');
+const t = n => CLUBS.find(k => k[0] === n);
+document.getElementById('pairs').innerHTML = DERBIES.map(([a, b, where]) => `<div class="pair">${crest(t(a))}${crest(t(b))}<div>${a.split(' ')[1]} v ${b.split(' ')[1]}<small>${where}</small></div></div>`).join('');
+document.getElementById('match').innerHTML = `<div>${crest(t('Bergen Krakens'))}<div class="name">Bergen<br>Krakens</div></div>
+  <div class="score"><b>94</b> – 81<small>14.10 – 12.9</small></div>
+  <div>${crest(t('Stavanger Gannets'))}<div class="name">Stavanger<br>Gannets</div></div>`;
+</script>
+</body>
+</html>

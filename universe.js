@@ -89,7 +89,8 @@ const UNIVERSE_CONFIG = {
     from: Date.UTC(2026, 11, 13, 5, 0),
     afl:   { flowScale: 0.7, peak: 36, drop: 24, keep: 0.15 },
     nrl:   { flowScale: 0.7, peak: 18, drop: 12, keep: 0.15 },
-    rugby: { flowScale: 0.7, peak: 18, drop: 12, keep: 0.15 },
+    norsk: { flowScale: 0.7, peak: 18, drop: 12, keep: 0.15 },
+    norskafl: { flowScale: 0.7, peak: 36, drop: 24, keep: 0.15 },
     nba:   { flowScale: 0.7, peak: 22, drop: 16, keep: 0.15 },
     // comeback: how far behind the eventual winner can fall. From `soft`
     // points down it's dealt again, bar `keep` of them, and never past `max`
@@ -235,75 +236,127 @@ const UNIVERSE_CONFIG = {
       ['Roosters', 'Rabbitohs'], ['Panthers', 'Eels'],
     ],
   },
-  // Norsk Rugby: a made-up Norwegian rugby union league, played overnight
-  // Brisbane time so it's all done by breakfast. 20 sides, everyone plays
-  // everyone once over 19 rounds, then Round 20 is Derby Round: every side
-  // meets its rival a second time.
-  rugby: {
-    rounds: 20,
+  // Norsk NRL: a made-up Norwegian rugby league competition, played overnight
+  // Brisbane time so it's all done by breakfast. Scored, laddered and decided
+  // as the NRL is (code: see codeOf). 16 sides: everyone plays everyone once
+  // over 15 rounds, then Round 16 is Derby Round: every side meets its rival a
+  // second time. Until 28 December 2026 this was Norsk Rugby ('rugby'), a
+  // 20-club rugby union league; its saves are left alone and no longer shown.
+  norsk: {
+    code: 'nrl',
+    rounds: 16,
     daysPerRound: 3,
     slots: [
-      ['01:00', '03:00', '05:00', '07:00'],
+      ['03:00', '05:00', '07:00'],
       ['02:00', '04:00', '06:00'],
-      ['01:30', '03:30', '05:30'],
+      ['03:30', '05:30'],
     ],
     // The last game of each morning. A derby that wants prime time and finds
     // these taken gets the next-latest game of a morning (see assignSlots).
-    primeSlots: [[0, 3], [1, 2], [2, 2]],
+    primeSlots: [[0, 2], [1, 2], [2, 1]],
     maxMeetings: 2,
     rematchGap: 8,
-    byeRounds: [],        // 20 sides: everyone plays every round
-    // Ten minutes at half time; golden point follows straight on.
-    breaks: [10, 0],
+    byeRounds: [],        // 16 sides: everyone plays every round
+    breaks: [5, 0],
     breakLabels: ['HT', 'GP'],
-    maxGameMins: 40 + 10 + 40 + 10 + 5,
-    // Four points a win, two a draw, plus a bonus point for leading at half
-    // time (win or lose; nobody gets it when it's level at the break); then
-    // points difference.
-    ladder: { win: 4, draw: 2, bye: 0, sortBy: 'diff', bonus: { halfTimeLead: 1 } },
-    // As the AFL's and NRL's: the gap between top and bottom shows more
-    // (predictor: W 0.34, SWING 7.5).
-    sim: { W: 0.40, SWING: 6.5 },
+    maxGameMins: 40 + 5 + 40 + 10,
+    ladder: { win: 2, draw: 1, bye: 2, sortBy: 'diff' },
+    sim: { W: 0.36, SWING: 4.5, AVG: 19.5, TEMPO: 8, IND: 3.5 },   // the NRL's
     wildcard: false,
-    // Straight knockout for the top eight: quarter-finals 1v8, 2v7, 3v6, 4v5;
-    // semi-finals W-QF1 v W-QF4 and W-QF2 v W-QF3; then the third-place
-    // playoff and the grand final on the last morning. See knockoutMatchup().
-    finalsSystem: 'knockout8',
+    // The NRL's top eight, a morning a week: the top four get a second chance.
     finals: [
-      { stage: 'QF', games: [['QF4', '01:00'], ['QF3', '03:00'], ['QF2', '05:00'], ['QF1', '07:00']] },
-      { stage: 'SF', games: [['SF2', '04:00'], ['SF1', '07:00']] },
-      { stage: 'FD', games: [['3RD', '04:00'], ['GF', '07:00']] },
+      { stage: 'W1', games: [['EF2', '01:00'], ['EF1', '03:00'], ['QF2', '05:00'], ['QF1', '07:00']] },
+      { stage: 'SF', games: [['SF1', '04:00'], ['SF2', '07:00']] },
+      { stage: 'PF', games: [['PF2', '04:00'], ['PF1', '07:00']] },
+      { stage: 'GF', games: [['GF', '07:00']] },
     ],
     grandFinalVenue: 'Nasjonalarenaen',
     offSeasonDays: 1,
-    // Derby Round: the six headline rivalries take prime time, the four
+    // Derby Round: the six headline rivalries take the best times, the two
     // smaller ones the rest of the round.
     staples: [
-      { teams: ['Trondheim Raiders', 'Trondheim Trolls'], rounds: [20], slot: 'prime' },
-      { teams: ['Oslo Thunder', 'Drammen Bears'], rounds: [20], slot: 'prime' },
-      { teams: ['Fredrikstad Jotun', 'Moss Valkyries'], rounds: [20], slot: 'prime' },
-      { teams: ['Trøndelag Bulls', 'Levanger Bucks'], rounds: [20], slot: 'prime' },
-      { teams: ['Narvik Owls', 'Harstad Knights'], rounds: [20], slot: 'prime' },
-      { teams: ['Tromsø Reindeer', 'Senja Vikings'], rounds: [20], slot: 'prime' },
-      { teams: ['Bodø Wolves', 'Lofoten Fjords'], rounds: [20] },
-      { teams: ['Alta Ravens', 'Kirkenes Power'], rounds: [20] },
-      { teams: ['Sandefjord Sea Eagles', 'Kristiansand Frost'], rounds: [20] },
-      { teams: ['Steinkjer Dragons', 'Mosjøen Hawks'], rounds: [20] },
+      { teams: ['Trondheim Raiders', 'Trondheim Trolls'], rounds: [16], slot: 'prime' },
+      { teams: ['Oslo Thunder', 'Drammen Bears'], rounds: [16], slot: 'prime' },
+      { teams: ['Trøndelag Bulls', 'Levanger Bucks'], rounds: [16], slot: 'prime' },
+      { teams: ['Narvik Owls', 'Harstad Knights'], rounds: [16], slot: 'prime' },
+      { teams: ['Tromsø Reindeer', 'Senja Orcas'], rounds: [16], slot: 'prime' },
+      { teams: ['Skien Falcons', 'Porsgrunn Pirates'], rounds: [16], slot: 'prime' },
+      { teams: ['Haugesund Vikings', 'Egersund Sharks'], rounds: [16] },
+      { teams: ['Ålesund Puffins', 'Molde Moose'], rounds: [16] },
     ],
     // Rivals meet twice: once in the season, again in Derby Round.
     twice: [
       ['Trondheim Raiders', 'Trondheim Trolls'], ['Oslo Thunder', 'Drammen Bears'],
-      ['Fredrikstad Jotun', 'Moss Valkyries'], ['Trøndelag Bulls', 'Levanger Bucks'],
-      ['Narvik Owls', 'Harstad Knights'], ['Tromsø Reindeer', 'Senja Vikings'],
-      ['Bodø Wolves', 'Lofoten Fjords'], ['Alta Ravens', 'Kirkenes Power'],
-      ['Sandefjord Sea Eagles', 'Kristiansand Frost'], ['Steinkjer Dragons', 'Mosjøen Hawks'],
+      ['Trøndelag Bulls', 'Levanger Bucks'], ['Narvik Owls', 'Harstad Knights'],
+      ['Tromsø Reindeer', 'Senja Orcas'], ['Skien Falcons', 'Porsgrunn Pirates'],
+      ['Haugesund Vikings', 'Egersund Sharks'], ['Ålesund Puffins', 'Molde Moose'],
     ],
-    // The 20 clubs, for a new Norsk Rugby universe.
+    // The 16 clubs, for a new Norsk NRL universe.
     teams: [
-      'Alta Ravens', 'Bodø Wolves', 'Drammen Bears', 'Fredrikstad Jotun', 'Harstad Knights',
-      'Kirkenes Power', 'Kristiansand Frost', 'Levanger Bucks', 'Lofoten Fjords', 'Mosjøen Hawks',
-      'Moss Valkyries', 'Narvik Owls', 'Oslo Thunder', 'Sandefjord Sea Eagles', 'Senja Vikings',
-      'Steinkjer Dragons', 'Tromsø Reindeer', 'Trondheim Raiders', 'Trondheim Trolls', 'Trøndelag Bulls',
+      'Drammen Bears', 'Egersund Sharks', 'Harstad Knights', 'Haugesund Vikings',
+      'Levanger Bucks', 'Molde Moose', 'Narvik Owls', 'Oslo Thunder',
+      'Porsgrunn Pirates', 'Senja Orcas', 'Skien Falcons', 'Tromsø Reindeer',
+      'Trondheim Raiders', 'Trondheim Trolls', 'Trøndelag Bulls', 'Ålesund Puffins',
+    ],
+  },
+  // Norsk AFL: Norsk NRL's sister competition, 16 other Norwegian clubs on the
+  // same mornings, starting half an hour off the NRL's games. Scored, laddered
+  // and decided as the AFL is, wildcard round and all. 15 rounds of everyone
+  // once, then Derby Round.
+  norskafl: {
+    code: 'afl',
+    rounds: 16,
+    daysPerRound: 3,
+    slots: [
+      ['02:30', '04:30', '06:30'],
+      ['01:30', '03:30', '05:30'],
+      ['03:00', '05:00'],
+    ],
+    // The last game of each morning (see norsk).
+    primeSlots: [[0, 2], [1, 2], [2, 1]],
+    maxMeetings: 2,
+    rematchGap: 8,
+    byeRounds: [],        // 16 sides: everyone plays every round
+    breaks: [4, 10, 4],
+    breakLabels: ['QT', 'HT', '3QT'],
+    maxGameMins: 4 * 35 + 18,
+    ladder: { win: 4, draw: 2, bye: 0, sortBy: 'pct' },
+    sim: { W: 0.95, SWING: 8.5, AVG: 75, TEMPO: 17, IND: 9 },   // the AFL's
+    wildcard: true,
+    // The AFL's finals: the wildcard round (7v10, 8v9), then the top eight.
+    finals: [
+      { stage: 'WC', games: [['WC2', '03:30'], ['WC1', '06:00']] },
+      { stage: 'W1', games: [['EF2', '00:30'], ['EF1', '02:30'], ['QF2', '04:30'], ['QF1', '06:30']] },
+      { stage: 'SF', games: [['SF1', '03:30'], ['SF2', '06:00']] },
+      { stage: 'PF', games: [['PF2', '03:30'], ['PF1', '06:00']] },
+      { stage: 'GF', games: [['GF', '06:00']] },
+    ],
+    grandFinalVenue: 'Nasjonalarenaen',
+    offSeasonDays: 1,
+    // Derby Round.
+    staples: [
+      { teams: ['Bergen Krakens', 'Stavanger Gannets'], rounds: [16], slot: 'prime' },
+      { teams: ['Oslo Foxes', 'Lillestrøm Hornets'], rounds: [16], slot: 'prime' },
+      { teams: ['Hamar Lynx', 'Lillehammer Wolverines'], rounds: [16], slot: 'prime' },
+      { teams: ['Fredrikstad Jotun', 'Moss Valkyries'], rounds: [16], slot: 'prime' },
+      { teams: ['Bodø Wolves', 'Lofoten Fjords'], rounds: [16], slot: 'prime' },
+      { teams: ['Alta Auroras', 'Hammerfest Huskies'], rounds: [16], slot: 'prime' },
+      { teams: ['Sandefjord Sea Eagles', 'Kristiansand Frost'], rounds: [16] },
+      { teams: ['Kongsberg Miners', 'Gjøvik Giants'], rounds: [16] },
+    ],
+    // Rivals meet twice: once in the season, again in Derby Round.
+    twice: [
+      ['Bergen Krakens', 'Stavanger Gannets'], ['Oslo Foxes', 'Lillestrøm Hornets'],
+      ['Hamar Lynx', 'Lillehammer Wolverines'], ['Fredrikstad Jotun', 'Moss Valkyries'],
+      ['Bodø Wolves', 'Lofoten Fjords'], ['Alta Auroras', 'Hammerfest Huskies'],
+      ['Sandefjord Sea Eagles', 'Kristiansand Frost'], ['Kongsberg Miners', 'Gjøvik Giants'],
+    ],
+    // The 16 clubs, for a new Norsk AFL universe.
+    teams: [
+      'Alta Auroras', 'Bergen Krakens', 'Bodø Wolves', 'Fredrikstad Jotun',
+      'Gjøvik Giants', 'Hamar Lynx', 'Hammerfest Huskies', 'Kongsberg Miners',
+      'Kristiansand Frost', 'Lillehammer Wolverines', 'Lillestrøm Hornets', 'Lofoten Fjords',
+      'Moss Valkyries', 'Oslo Foxes', 'Sandefjord Sea Eagles', 'Stavanger Gannets',
     ],
   },
   // The NBA: the 30 real clubs in their two conferences, on Brisbane
@@ -411,8 +464,8 @@ const UNIVERSE_CONFIG = {
     breakLabels: ['HT', 'GP'],
     maxGameMins: 40 + 10 + 40 + 10 + 5,
     // Four points a win, two a draw, plus a bonus point for leading at half
-    // time (win or lose; nobody gets it when it's level at the break), as in
-    // Norsk Rugby. Level on points goes to wins, then points difference.
+    // time (win or lose; nobody gets it when it's level at the break).
+    // Level on points goes to wins, then points difference.
     // Until 2026-12-18 it was the real competition's bonus points (see
     // SUPER_TRIES_LADDER): seasons finished by then keep them.
     ladder: { win: 4, draw: 2, bye: 0, sortBy: 'diff', winsFirst: true, bonus: { halfTimeLead: 1 } },
@@ -1387,7 +1440,6 @@ function clubsFromSeeds(universe, season) {
 const POSITIONS = {
   afl: { att: ['key forward', 'small forward', 'midfielder', 'ruckman'], def: ['key defender', 'half-back', 'tagger', 'inside midfielder'] },
   nrl: { att: ['halfback', 'five-eighth', 'fullback', 'centre'], def: ['prop', 'lock', 'back-rower', 'hooker'] },
-  rugby: { att: ['fly-half', 'scrum-half', 'winger', 'fullback'], def: ['openside flanker', 'lock', 'prop', 'number eight'] },
   super: { att: ['fly-half', 'halfback', 'winger', 'fullback'], def: ['openside flanker', 'lock', 'prop', 'number eight'] },
   nba: { att: ['point guard', 'shooting guard', 'scoring wing', 'sixth man'], def: ['centre', 'power forward', 'defensive wing', 'rim protector'] },
 };
@@ -1402,7 +1454,7 @@ function nextTalent(universe, prev) {
   const ladder = prev.finalLadder || ladderAt(universe, prev, Infinity).map(x => x.team);
   const pos = t => ladder.indexOf(t);            // 0 = minor premier
   const was = prev.clubs || clubsFromSeeds(universe, prev);
-  const pp = POSITIONS[universe.sport] || POSITIONS.afl;
+  const pp = POSITIONS[codeOf(universe)] || POSITIONS.afl;
   const events = [];
   const clubs = {};
   const once = {};                               // this season only
@@ -1640,7 +1692,7 @@ function seasonEndRatings(universe, season, nowMs) {
   }
   return LS.computeRatings({
     teams: teamsIn(universe, season), rounds, scores, seeds: season.seeds || {},
-    config: formConfig(universe), sport: universe.sport,
+    config: formConfig(universe), sport: codeOf(universe),
   }).current;
 }
 
@@ -1651,7 +1703,7 @@ function seasonEndRatings(universe, season, nowMs) {
 function consistencyStats(universe, season, nowMs) {
   const config = simConfig(universe);
   const common = config.common;
-  const cfg = config[universe.sport];
+  const cfg = config[codeOf(universe)];
   const eng = asEngineSeason(universe, season);
   const maxMs = universe.config[universe.sport].maxGameMins * MIN_MS;
   const rate = t => LS.normRating(season.seeds && season.seeds[t], common);
@@ -1759,6 +1811,10 @@ function gameStatusAt(tl, kickoff, nowMs, scfg) {
 // ============================================================
 // RESULTS — decided at kick-off, revealed by the clock
 // ============================================================
+// The code a league is played under, as sim.js knows it: its own key, bar the
+// made-up leagues, which borrow a real one's: Norsk NRL is scored as the NRL,
+// Norsk AFL as the AFL.
+function codeOf(universe) { return universe.config[universe.sport].code || universe.sport; }
 function seasonKeyOf(universe, n) { return universe.id + ':s' + n; }
 
 // The engine config Universe games are simulated with: SIM_CONFIG with the
@@ -1774,7 +1830,7 @@ function formConfig(universe) {
   const over = universe.config[universe.sport].sim;
   if (!over) return LS.SIM_CONFIG;
   return Object.assign({}, LS.SIM_CONFIG, {
-    [universe.sport]: Object.assign({}, LS.SIM_CONFIG[universe.sport], over),
+    [codeOf(universe)]: Object.assign({}, LS.SIM_CONFIG[codeOf(universe)], over),
   });
 }
 
@@ -1794,10 +1850,10 @@ function flowConfig(universe) {
   const fc = universe.config.flow && universe.config.flow[universe.sport];
   if (!fc) return LS.SIM_CONFIG;
   if (!flowConfigs[universe.sport]) {
-    const base = LS.SIM_CONFIG.progression[universe.sport];
+    const code = codeOf(universe), base = LS.SIM_CONFIG.progression[code];
     flowConfigs[universe.sport] = Object.assign({}, LS.SIM_CONFIG, {
       progression: Object.assign({}, LS.SIM_CONFIG.progression, {
-        [universe.sport]: Object.assign({}, base, { flowSD: base.flowSD * fc.flowScale, phaseSD: base.phaseSD * fc.flowScale }),
+        [code]: Object.assign({}, base, { flowSD: base.flowSD * fc.flowScale, phaseSD: base.phaseSD * fc.flowScale }),
       }),
     });
   }
@@ -1868,7 +1924,7 @@ function timelineFor(universe, season, roundIdx, gameIdx) {
   const s = season.scores[LS.scoreKey(roundIdx, gameIdx)];
   if (!s) return null;
   return steadyTimeline(universe, {
-    sport: universe.sport, seasonKey: seasonKeyOf(universe, season.n),
+    sport: codeOf(universe), seasonKey: seasonKeyOf(universe, season.n),
     roundIdx, gameIdx, game: g, score: s,
   }, g.kickoff);
 }
@@ -1879,7 +1935,7 @@ function finalTimeline(universe, season, id) {
   // never collide with a home-and-away game's.
   const idx = leagueOf(universe, season).finals.flatMap(s => s.games.map(g => g[0])).indexOf(id);
   return steadyTimeline(universe, {
-    sport: universe.sport, seasonKey: seasonKeyOf(universe, season.n) + ':F',
+    sport: codeOf(universe), seasonKey: seasonKeyOf(universe, season.n) + ':F',
     roundIdx: 900, gameIdx: idx, game: f, score: f.score,
   }, f.kickoff);
 }
@@ -1930,7 +1986,7 @@ function formSeeds(universe, season, r) {
 function roundResults(universe, season, r) {
   const eng = asEngineSeason(universe, season);
   return LS.simulateRound({
-    sport: universe.sport, teams: eng.teams, rounds: eng.rounds, scores: eng.scores,
+    sport: codeOf(universe), teams: eng.teams, rounds: eng.rounds, scores: eng.scores,
     seeds: formSeeds(universe, season, r), config: simConfig(universe), roundIdx: r, volatility: volatilityOf(season),
     rng: LS.makeRng(LS.hashKey(seasonKeyOf(universe, season.n) + '|round' + r)),
   });
@@ -2161,14 +2217,13 @@ function gameHalfTime(universe, season, r, i) {
 const RACES = {
   afl:   [{ n: 1, key: 'mp' }, { n: 4, key: 'top4' }, { n: 6, key: 'top6' }, { n: 10, key: 'finals' }],
   nrl:   [{ n: 1, key: 'mp' }, { n: 4, key: 'top4' }, { n: 8, key: 'finals' }],
-  rugby: [{ n: 1, key: 'mp' }, { n: 4, key: 'top4' }, { n: 8, key: 'finals' }],
   // Super Rugby: the top three host a qualifying final, the top six make it.
   super: [{ n: 1, key: 'mp' }, { n: 3, key: 'top3' }, { n: 6, key: 'finals' }],
   // The NBA's races are run inside each conference (bar the best record):
   // top six skip the play-in, top ten reach it.
   nba:   [{ n: 1, key: 'mp' }, { n: 6, key: 'top6' }, { n: 10, key: 'finals' }],
 };
-function racesOf(universe, season) { return leagueOf(universe, season).races || RACES[universe.sport] || RACES.nrl; }
+function racesOf(universe, season) { return leagueOf(universe, season).races || RACES[codeOf(universe)] || RACES.nrl; }
 // After round r: each side's points, the most it can still finish on, and
 // for every race whether it's in for sure ('in'), can't make it ('out') or
 // still alive (null). Safe both ways: level on points counts as still able
@@ -2236,7 +2291,7 @@ function headlineOpts(universe, season, r, i) {
   if (one && season.scores[LS.scoreKey(r, i)]) { const end = endOf(r, i); after = at(end); before = at(end - 1); settled = at(roundEndMs(universe, season, r)); }
   else if (!one) { after = at(roundEndMs(universe, season, r)); if (r > 0) before = at(roundEndMs(universe, season, r - 1)); }
   return {
-    sport: universe.sport, seasonKey: seasonKeyOf(universe, season.n),
+    sport: codeOf(universe), seasonKey: seasonKeyOf(universe, season.n),
     teams: eng.teams, rounds: eng.rounds, scores: season.scores, seeds: season.seeds || {},
     config: simConfig(universe), roundIdx: r, onlyGame: one ? i : null,
     timeline: (k, j) => timelineFor(universe, season, k, j),
@@ -2308,9 +2363,7 @@ function raceNews(universe, season, r) {
     const whats = oneLeague ? { top8: 'top-eight finishes', finals: 'playoff spots' }[rc.key]
       : nba ? { top6: `top-six spots${inConf}`, finals: 'at least a play-in spot' }[rc.key]
       : { top2: 'top-two finishes', top3: 'top-three finishes', top4: 'top-four finishes', top6: 'top-six spots', finals: 'finals spots' }[rc.key];
-    // Norsk Rugby is straight knockout: the top four host a quarter-final.
-    const knockout = scfgR.finalsSystem === 'knockout8';
-    const extra = rc.key === 'top8' ? ' and home court in the first round' : rc.key === 'top2' ? ', straight into the semi-finals' : rc.key === 'top3' ? ' and a home qualifying final' : rc.key === 'top4' ? (knockout ? ' and a home quarter-final' : ' and the double chance')
+    const extra = rc.key === 'top8' ? ' and home court in the first round' : rc.key === 'top2' ? ', straight into the semi-finals' : rc.key === 'top3' ? ' and a home qualifying final' : rc.key === 'top4' ? ' and the double chance'
       : rc.key === 'top6' ? (nba ? ', skipping the play-in' : ', skipping the wildcard round') : '';
     const base = { top2: 90, top3: 90, top4: 90, top6: 74, top8: 74, finals: 96 }[rc.key];
     if (ins.length) add(rc.key + 'In', base + Math.min(10, ins.length * 2) + (left <= 3 ? 8 : 0),
@@ -2360,10 +2413,6 @@ function finalSlots(scfg, id) {
       LQ3: ['Winner of 3 v 14', 'Winner of 6 v 11'], LQ4: ['Winner of 4 v 13', 'Winner of 5 v 12'],
       LS1: ['Quarter-final winner', 'Quarter-final winner'], LS2: ['Quarter-final winner', 'Quarter-final winner'],
       GF: ['Semi-final winner', 'Semi-final winner'] }[id] || ['TBD', 'TBD'];
-  }
-  if (scfg.finalsSystem === 'knockout8') {
-    return { QF1: [ord(1), ord(8)], QF2: [ord(2), ord(7)], QF3: [ord(3), ord(6)], QF4: [ord(4), ord(5)],
-      SF1: [W('QF1'), W('QF4')], SF2: [W('QF2'), W('QF3')], GF: [W('SF1'), W('SF2')], '3RD': [L('SF1'), L('SF2')] }[id] || ['TBD', 'TBD'];
   }
   if (scfg.finalsSystem === 'luckyLoser6') {
     return { QF1: [ord(1), ord(6)], QF2: [ord(2), ord(5)], QF3: [ord(3), ord(4)],
@@ -2424,27 +2473,6 @@ function finalsMatchup(id, ladder, results, wildcard) {
   }
 }
 
-// Norsk Rugby's straight knockout (finalsSystem 'knockout8'): quarter-finals
-// 1v8, 2v7, 3v6, 4v5; semi-finals W-QF1 v W-QF4 and W-QF2 v W-QF3; the grand
-// final between the semi winners and the third-place playoff ('3RD') between
-// the semi losers. The higher-ranked side is always at home.
-function knockoutMatchup(id, ladder, results) {
-  const pos = i => ladder[i - 1];
-  const winner = f => results[f] && results[f].winner;
-  const loser = f => results[f] && results[f].loser;
-  const seeded = (a, b) => (a && b ? (ladder.indexOf(a) < ladder.indexOf(b) ? { home: a, away: b } : { home: b, away: a }) : null);
-  switch (id) {
-    case 'QF1': return seeded(pos(1), pos(8));
-    case 'QF2': return seeded(pos(2), pos(7));
-    case 'QF3': return seeded(pos(3), pos(6));
-    case 'QF4': return seeded(pos(4), pos(5));
-    case 'SF1': return seeded(winner('QF1'), winner('QF4'));
-    case 'SF2': return seeded(winner('QF2'), winner('QF3'));
-    case 'GF': return seeded(winner('SF1'), winner('SF2'));
-    case '3RD': return seeded(loser('SF1'), loser('SF2'));
-    default: return null;
-  }
-}
 // Super Rugby's top six (finalsSystem 'luckyLoser6'), as the real 2026 finals:
 // 1v6, 2v5, 3v4, then semis between the three winners and the lucky loser, the
 // best-placed of the three beaten sides. The winners are seeded 1 to 3 by
@@ -2537,7 +2565,6 @@ function finalMatchupFor(scfg, id, ladder, results) {
     : scfg.finalsSystem === 'knockout16' ? knockout16Matchup(id, ladder, results)
     : scfg.finalsSystem === 'luckyLoser6' ? luckyLoserMatchup(id, ladder, results)
     : scfg.finalsSystem === 'topTwo6' ? topTwoMatchup(id, ladder, results)
-    : scfg.finalsSystem === 'knockout8' ? knockoutMatchup(id, ladder, results)
     : finalsMatchup(id, ladder, results, scfg.wildcard);
 }
 
@@ -2554,7 +2581,7 @@ function decideFinals(universe, season, nowMs) {
   if (!season.finalLadder) { season.finalLadder = ladder; changed = true; }
   const ratings = LS.computeRatings({
     teams: teamsIn(universe, season), rounds: asEngineSeason(universe, season).rounds,
-    scores: season.scores, seeds: formSeeds(universe, season, season.rounds.length), config: simConfig(universe), sport: universe.sport,
+    scores: season.scores, seeds: formSeeds(universe, season, season.rounds.length), config: simConfig(universe), sport: codeOf(universe),
   }).current;
 
   finalsOf(universe, season).forEach((stage, si) => {
@@ -2574,7 +2601,7 @@ function decideFinals(universe, season, nowMs) {
       do {
         res = LS.simulateGame({
           home: m.home, away: m.away, ratings, volatility: volatilityOf(season), config: simConfig(universe),
-          sport: universe.sport,
+          sport: codeOf(universe),
           rng: LS.makeRng(LS.hashKey(seasonKeyOf(universe, season.n) + '|' + id + '|' + salt++)),
         });
       } while (res.home === res.away && salt < 50);
@@ -2582,7 +2609,7 @@ function decideFinals(universe, season, nowMs) {
       season.finals[id] = {
         home: m.home, away: m.away, stage: stage.stage, kickoff,
         venue: id === 'GF' ? scfg.grandFinalVenue : null,
-        score: res.goldenPoint && (universe.sport === 'rugby' || universe.sport === 'super')
+        score: res.goldenPoint && universe.sport === 'super'
           ? { home: res.home, away: res.away, gp: true }
           : res.ot ? { home: res.home, away: res.away, ot: res.ot } : { home: res.home, away: res.away },
       };
@@ -2826,7 +2853,7 @@ function seasonTrack(universe, season, nowMs) {
   const eng = asEngineSeason(universe, season);
   const hist = LS.computeRatings({
     teams: teamsIn(universe, season), rounds: eng.rounds, scores: eng.scores, seeds: season.seeds || {},
-    config: formConfig(universe), sport: universe.sport, upToRound: done,
+    config: formConfig(universe), sport: codeOf(universe), upToRound: done,
   }).history;
   const out = {};
   teamsIn(universe, season).forEach(t => { out[t] = []; });
@@ -3048,7 +3075,7 @@ return {
   brisbaneMidnight, slotMs, firstDay0,
   generatePairings, assignHomeAway, assignSlots, planSeason,
   realDurationMs, gameStatusAt,
-  finalsOf, leagueOf, setFinalsFormat, setFinalTimes, raceStatus, raceNews, RACES, headlineOpts, finalSlots, seasonKeyOf, timelineFor, finalTimeline, decideRounds, decideFinals, finalsMatchup, knockoutMatchup, luckyLoserMatchup, nbaMatchup, bonusPoints, gameTries, conferenceOf, finalMatchupFor, gameHalfTime,
+  finalsOf, leagueOf, setFinalsFormat, setFinalTimes, raceStatus, raceNews, RACES, headlineOpts, finalSlots, seasonKeyOf, timelineFor, finalTimeline, decideRounds, decideFinals, finalsMatchup, codeOf, luckyLoserMatchup, nbaMatchup, bonusPoints, gameTries, conferenceOf, finalMatchupFor, gameHalfTime,
   predictedSeason, predictedFinals, roundEndMs, roundRecap,
   withSchedule, scheduleOf, scheduleProblem, reschedule, gamesPerRound,
   ladderAt, createUniverse, attach, advance, seasonOver, startNextSeason, currentRoundIdx, roundView,

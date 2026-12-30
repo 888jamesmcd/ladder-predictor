@@ -10,7 +10,7 @@
 //
 // Squads come from cricket.js (window.Cricket.data). Screens go into the
 // Universe screen (#universe-content) as a Cricket tab next to AFL, NRL and
-// Norsk Rugby. Stored in lp_universe_cricket.
+// Norsk NRL. Stored in lp_universe_cricket.
 (function () {
 'use strict';
 
@@ -4175,7 +4175,7 @@ function onClick(e) {
   const inside = e.target.closest('.cku, #cku-modal, #cku-sched');
   if (!inside) return;
   const sport = e.target.closest('[data-act="sport"]');
-  if (sport && inside.classList.contains('cku')) { if (typeof window.uniSwitchSport === 'function') window.uniSwitchSport(sport.dataset.sportKey); return; }
+  if (sport && inside.classList.contains('cku')) { if (typeof window.uniOpenTab === 'function') window.uniOpenTab(sport.dataset.sportKey); return; }
   const b = e.target.closest('[data-cact]');
   if (!b || b.disabled) return;
   const v = b.dataset.v;

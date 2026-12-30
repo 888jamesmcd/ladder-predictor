@@ -403,6 +403,7 @@ const SIM_CONFIG = {
 // 4.2 tries a side, so about 0.146 tries a point.
 SIM_CONFIG.super = Object.assign({}, SIM_CONFIG.rugby, {
   AVG: 27, TEMPO: 9,
+  openUp: { from: 10, winner: 0.45, loser: 0.1 },   // see afl.openUp
 });
 SIM_CONFIG.headlines.super = Object.assign({}, SIM_CONFIG.headlines.rugby, {
   lowScore: 7, lowTotal: 38, highTotal: 75, bigScore: 60, pileOn: 55,
