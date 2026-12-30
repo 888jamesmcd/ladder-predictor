@@ -2910,10 +2910,10 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
 
 /* ===================== BULLDOGS (12–25) ===================== */
 .col-bulldogs-home-12-25 {
-  background: linear-gradient(to right, rgb(12,85,164), rgb(103,162,226) 100%);
+  background: linear-gradient(to right, rgb(10,75,146), rgb(80,138,202) 100%);
 }
 .col-bulldogs-away-12-25 {
-  background: linear-gradient(to right, rgb(103,162,226), rgb(12,85,164) 100%);
+  background: linear-gradient(to right, rgb(80,138,202), rgb(10,75,146) 100%);
 }
 
 /* ===================== BULLDOGS (26) ===================== */
@@ -2950,10 +2950,10 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
 
 /* ===================== DRAGONS ===================== */
 .col-dragons-home {
-  background: linear-gradient(to right, rgb(194,42,50), rgb(214,80,87) 100%);
+  background: linear-gradient(to right, rgb(200,14,18), rgb(212,34,40) 100%);
 }
 .col-dragons-away {
-  background: linear-gradient(to right, rgb(214,80,87), rgb(194,42,50) 100%);
+  background: linear-gradient(to right, rgb(212,34,40), rgb(200,14,18) 100%);
 }
 
 /* ===================== EELS ===================== */
@@ -3125,6 +3125,9 @@ grid-template-columns: 32px 150px 40px 40px 40px 40px 40px 50px 50px 60px 65px 5
 .col-richmond-home { background: linear-gradient(135deg, rgb(255,210,0), rgb(255,217,41) 100%); }
 .col-st-kilda-home { background: linear-gradient(135deg, rgb(237,27,47), rgb(240,63,80) 100%); }
 .col-sydney-home { background: linear-gradient(135deg, rgb(228,30,49), rgb(232,66,82) 100%); }
+.col-tasmania-devils-home { background: linear-gradient(135deg, rgb(0,78,56), rgb(30,104,80) 100%); }
+/* The Devils' logo has its face on the right: crop square views to the face */
+img[src*="Tasmania Devils"] { object-position: 90% center !important; }
 .col-west-coast-eagles-home { background: linear-gradient(135deg, rgb(242,169,0), rgb(244,183,41) 100%); }
 .col-western-bulldogs-home { background: linear-gradient(135deg, rgb(1,72,150), rgb(42,101,167) 100%); }
 
@@ -9966,8 +9969,8 @@ const seasons = {
 // ============================================================
 // A save made with "New save from 2027" (startYear in the registry) drops every
 // earlier NRL and AFL season, and can add seasons after the last real fixture
-// for as long as you like. Each added season has the same clubs and a random
-// fixture from the Universe's fixture engine: everyone meets once or twice,
+// for as long as you like. Each added season has the same clubs (plus the
+// Tasmania Devils in the AFL from 2028) and a random fixture from the Universe's fixture engine: everyone meets once or twice,
 // eight rounds or more apart, with the real number of games and byes. A drawn
 // fixture is stored with the save, so its scores always line up with it.
 const slotStartYear = (saveRegistry.slots.find(s => s.id === activeSaveSlotId) || {}).startYear || 0;
@@ -9982,13 +9985,32 @@ function lastSeasonYear(sport) {
   return Math.max(...Object.keys(data).map(k => +k.slice(3)));
 }
 
+// The Tasmania Devils join the AFL in 2028, the first season past the last real
+// fixture. Only saves that start later have a 2028, so only they see them.
+const AFL_JOINERS = {
+  'Tasmania Devils': { from: 2028, config: { abbr: 'TAS', logo: 'logos/Tasmania Devils Logo.svg' } },
+};
+// The clubs in a drawn season: the season before's, plus anyone joining.
+function drawnSeasonClubs(sport, year) {
+  const data = sport === 'afl' ? aflSeasons : seasons;
+  const teams = data[sport + lastSeasonYear(sport)].teams.slice();
+  if (sport === 'afl') Object.keys(AFL_JOINERS).forEach(t => {
+    if (year >= AFL_JOINERS[t].from && !teams.includes(t)) teams.push(t);
+  });
+  return teams.sort((a, b) => a.localeCompare(b));
+}
+
 // One season's random fixture: [[{ home, away }, ...] per round].
 function drawFixture(sport, teams, year) {
   const U = window.LadderUniverse, base = U.UNIVERSE_CONFIG;
   // The AFL Universe has no byes; the real season gives everyone one, over
   // Rounds 11-15 as in the 2027 fixture.
   const config = Object.assign({}, base, {
-    afl: Object.assign({}, base.afl, { rounds: 24, byeSizes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 4, 2, 4, 4] }),
+    afl: Object.assign({}, base.afl, teams.length % 2 === 0
+      ? { rounds: 24, byeSizes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 4, 2, 4, 4] }
+      // 19 clubs: someone always sits out. 22 games (11 at home) and two byes
+      // each over 24 rounds, with three clubs off in each of Rounds 10-16.
+      : { rounds: 24, byeRounds: [9, 10, 11, 12, 13, 14, 15], bigByeCount: 3 }),
   });
   const seed = Date.now().toString(36) + Math.random().toString(36).slice(2);
   const rounds = U.planSeason({ sport, teams, n: year, day0: 0, seed, config })
@@ -10041,7 +10063,11 @@ function installDrawnSeason(sport, year, rounds) {
   ['qf1', 'qf2', 'ef1', 'ef2', 'sf1', 'sf2', 'pf1', 'pf2', 'gf'].forEach(id => {
     finalsData[id] = { home: null, away: null, homeScore: 0, awayScore: 0 };
   });
-  data[sport + year] = { teams: last.teams.slice(), rounds, scores: {}, finalsData, teamConfig: last.teamConfig };
+  // The clubs are whoever is in the stored fixture.
+  const teams = [...new Set(rounds.flat().flatMap(g => [g.home, g.away]))].sort((a, b) => a.localeCompare(b));
+  const teamConfig = Object.assign({}, last.teamConfig);
+  teams.forEach(t => { if (!teamConfig[t] && AFL_JOINERS[t]) teamConfig[t] = AFL_JOINERS[t].config; });
+  data[sport + year] = { teams, rounds, scores: {}, finalsData, teamConfig };
 }
 
 // Called once each sport's seasons exist, before its scores are loaded.
@@ -10050,9 +10076,22 @@ function applySlotStart(sport) {
   const data = sport === 'afl' ? aflSeasons : seasons;
   Object.keys(data).forEach(k => { if (+k.slice(3) < slotStartYear) delete data[k]; });
   const drawn = getDrawnSeasons(sport);
+  let scores = {}, redrawn = false;
+  try { scores = JSON.parse(cloudStorage.getItem('lp_' + sport + '_scores') || '{}') || {}; } catch (e) { /* none */ }
   Object.keys(drawn).map(Number).sort((a, b) => a - b).forEach(y => {
-    if (!data[sport + y]) installDrawnSeason(sport, y, drawn[y]);
+    if (data[sport + y]) return;
+    // A fixture drawn before a club joined is drawn again with it in, as long
+    // as the season has no scores. One that does keeps its fixture.
+    const played = Object.values(scores[sport + y] || {}).some(x => +x.home > 0 || +x.away > 0);
+    const has = new Set(drawn[y].flat().flatMap(g => [g.home, g.away]));
+    const clubs = drawnSeasonClubs(sport, y);
+    if (!played && clubs.some(t => !has.has(t))) {
+      try { drawn[y] = drawFixture(sport, clubs, y); redrawn = true; }
+      catch (e) { console.warn('fixture redraw failed', e); }
+    }
+    installDrawnSeason(sport, y, drawn[y]);
   });
+  if (redrawn) cloudStorage.setItem(drawnSeasonsKey(sport), JSON.stringify(drawn));
   renderSlotYearNav(sport);
   // The page is written with 2012 in its titles.
   const pre = sport === 'afl' ? 'afl-' : '', name = sport.toUpperCase() + ' ' + slotStartYear;
@@ -10088,7 +10127,7 @@ function addDrawnSeason(sport, year) {
   const data = sport === 'afl' ? aflSeasons : seasons;
   if (data[sport + year]) return;
   let rounds;
-  try { rounds = drawFixture(sport, data[sport + lastSeasonYear(sport)].teams, year); }
+  try { rounds = drawFixture(sport, drawnSeasonClubs(sport, year), year); }
   catch (e) {
     console.warn('fixture draw failed', e);
     alert('Could not make the ' + year + ' fixture. Reload the page and try again.');
@@ -12733,6 +12772,7 @@ function aflHomeGround(team, year) {
       return year <= 2013 ? 'Skoda Stadium' : year <= 2018 ? 'Spotless Stadium'
         : year <= 2022 ? 'GIANTS Stadium' : 'ENGIE Stadium';
     case 'Sydney': return 'SCG';
+    case 'Tasmania Devils': return 'Ninja Stadium';
     default: return '';
   }
 }
@@ -12780,7 +12820,7 @@ const AFL_WORM_ALT_COLOURS = {
   'Geelong Cats': '#6E8FC2', 'Gold Coast Suns': '#FFC20E', 'GWS Giants': '#4A4F55',
   'Hawthorn': '#FBBF15', 'Melbourne': '#DE0316', 'North Melbourne': '#7F9BD1',
   'Port Adelaide': '#000000', 'Richmond': '#000000', 'St Kilda': '#000000',
-  'Sydney': '#000000', 'West Coast Eagles': '#003087', 'Western Bulldogs': '#BD002B',
+  'Sydney': '#000000', 'Tasmania Devils': '#F5D130', 'West Coast Eagles': '#003087', 'Western Bulldogs': '#BD002B',
 };
 const NRL_WORM_COLOURS = {
   'Bears': ['#EC1D3A', '#000000'],
@@ -17858,6 +17898,7 @@ const AFL_TEAM_COLOURS = {
   'Richmond': '#FFD200',
   'St Kilda': '#ED1B2F',
   'Sydney': '#E41E31',
+  'Tasmania Devils': '#004E38',
   'West Coast Eagles': '#F2A900',
   'Western Bulldogs': '#014896'
 };

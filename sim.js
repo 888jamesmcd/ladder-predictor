@@ -128,6 +128,7 @@ const SIM_CONFIG = {
     expansionBase: {
       'Gold Coast Suns': { att: 18, def: 18 },
       'GWS Giants':      { att: 18, def: 18 },
+      'Tasmania Devils': { att: 18, def: 18 },
     },
   },
   nrl: {

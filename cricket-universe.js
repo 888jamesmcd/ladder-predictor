@@ -945,16 +945,49 @@ function advance(u, now) {
       changed = true;
     }
     if (season.champion && now >= season.next) {
-      driftPlayers(u.players, u.seed + '|drift' + season.n);
-      // A finished season keeps its scores, scorecard stats and ladder, not every delivery.
-      u.seasons.forEach(s => { if (!s.slim) { bankSeason(u, s); slimSeason(s); } });
-      u.seasons.push(planSeason(Object.assign({}, u, { startNow: false }), season.n + 1, season.next));
+      nextSeason(u);
       changed = true;
       continue;
     }
     break;
   }
   return changed;
+}
+function nextSeason(u) {
+  const season = seasonOf(u);
+  driftPlayers(u.players, u.seed + '|drift' + season.n);
+  // A finished season keeps its scores, scorecard stats and ladder, not every delivery.
+  u.seasons.forEach(s => { if (!s.slim) { bankSeason(u, s); slimSeason(s); } });
+  u.seasons.push(planSeason(Object.assign({}, u, { startNow: false }), season.n + 1, season.next));
+}
+// "Start tonight": which season could start today instead of on a later day,
+// or null (one's under way, starts today anyway, or is paused).
+function tonightSeason(u, now) {
+  if (u.pause || u.mode === 'test') return null;
+  const season = seasonOf(u);
+  if (season.champion) return bneMidnight(season.next) > bneMidnight(now) ? season.n + 1 : null;
+  if (Object.keys(season.games).length) return null;
+  return bneMidnight(Math.min(...season.fixtures.map(f => f.ko))) > bneMidnight(now) ? season.n : null;
+}
+// Bring that season forward to today. The whole calendar comes with it, a day
+// for a day. Round 1 games whose time has gone today start with the next one
+// still to come, or in a minute if there isn't one.
+function startTonight(u, now) {
+  if (tonightSeason(u, now) == null) return false;
+  const today = bneMidnight(now);
+  if (seasonOf(u).champion) { seasonOf(u).next = today; nextSeason(u); }
+  const season = seasonOf(u), finals = FINALS.map(fd => season.finals[fd.id]), all = season.fixtures.concat(finals);
+  const back = bneMidnight(Math.min(...season.fixtures.map(f => f.ko))) - today;
+  all.forEach(f => (f.ko -= back));
+  season.next -= back;
+  const gone = f => f.ko <= now + MIN;
+  const left = season.fixtures.filter(f => f.ko < today + DAY && !gone(f)).map(f => f.ko);
+  const ko = left.length ? Math.min(...left) : now + MIN;
+  season.fixtures.filter(gone).forEach(f => (f.ko = ko));
+  // A very late start could still be going when Round 2 begins: that waits a day.
+  const r1 = Math.max(...season.fixtures.filter(f => f.r === 0).map(f => f.ko)), rest = all.filter(f => f.r !== 0);
+  if (Math.min(...rest.map(f => f.ko)) < r1 + GAME_MINS * MIN) { rest.forEach(f => (f.ko += DAY)); season.next += DAY; }
+  return true;
 }
 // A finished season keeps its ladder, its champion and its leading players,
 // not every game.
@@ -2326,7 +2359,7 @@ function drawWTC(seed) {
   return roundRobin(rngOf(seed + '|wtc')).map(pairs => pairs.map(([home, away]) => Object.assign({ home, away }, testMeta(seed, home, away))));
 }
 const engine = { drawBBL, drawWTC, testMeta, isLegs, drawLegs, switchFormat, setGameTime, dayClose, dayMinsOf, roundOfNow, seriesSides, factsOf, addFacts, newRecords, cloneRec, bblFacts, testFacts, recordsBBL, recordsTests, matchStory, potmOf, sideOf, planCycle2, setTestTimes, timesOf, fillDecider, simFor, traitsOf, styleOf, STYLES, sideXI, sideKeeper, T2_PACE, T2_ROUNDS, testDone, _tune, testRatings, setBBLTimes, bblProblem, daysOf, finalTimeOf, setRoundTimes, roundTimesOf, roundProblem, testStart, pauseBBL, resumeBBL, setTestStart, pauseTests, resumeTests, slotsOf, createTests, advanceTests, testAt, testEnd, simTest, wtcTable, seriesScore, cycleOf, allTests, testStats, testDayStart, cycleDay, planCycle, seedTestPlayers,
-  createUniverse, advance, gameAt, gameClock, replay, ladder, seasonStats, simGame, seedPlayers, planSeason,
+  createUniverse, advance, startTonight, tonightSeason, gameAt, gameClock, replay, ladder, seasonStats, simGame, seedPlayers, planSeason,
   FINALS, OVERS, GAME_MINS, seasonOf, finalsTeams, scoreOf, allGames };
 if (typeof module === 'object' && module.exports) { module.exports = engine; return; }
 window.CricketUniverseEngine = engine;
@@ -2443,6 +2476,7 @@ function introHTML() {
       moves a little each season.</p>
     <div class="uni-intro-sched"><div><span>Each day</span>4:00 · 7:15pm</div><div><span>Season</span>10 rounds over 20 days, then finals</div></div>
     <button type="button" class="uni-start" data-cact="start">Start season</button>
+    ${bneMidnight(firstStart(now())) > bneMidnight(now()) ? '<button type="button" class="uni-start uni-start-now" data-cact="tonight">Start tonight</button>' : ''}
     <button type="button" class="uni-start uni-start-now" data-cact="start-now">Start now: first ball in a minute</button>
     <button type="button" class="uni-start uni-start-now" data-cact="start-test">Test mode: a round's games all at once</button>
     <p class="uni-muted">Round 1 starts ${dy(at(firstStart(now()), 0, SLOTS[0]))}, ${tm(at(firstStart(now()), 0, SLOTS[0]))} (Brisbane).
@@ -3487,9 +3521,11 @@ function controlsHTML(tests) {
   const al = alertsApi();
   const on = al && al.on;
   const what = tests ? 'cycle' : 'season';
+  const tonight = tests ? null : tonightSeason(U, t);
   const timesBtn = X.mode === 'test' ? '' : `<button type="button" class="uni-ctl${V.times ? ' uni-ctl-on' : ''}" data-cact="times">Kick-off times</button>`;
   return `<p class="cku-next">${esc(tests ? nextLineTests(t) : nextLineBBL(t))}</p>
     <div class="uni-controls cku-controls">
+      ${tonight ? `<button type="button" class="uni-ctl uni-ctl-go" data-cact="tonight">Start ${label(tonight)} tonight</button>` : ''}
       ${al ? `<button type="button" class="uni-ctl${on ? ' uni-ctl-on' : ''}" data-cact="alerts" aria-pressed="${!!on}">Kick-off alerts: ${on ? 'On' : 'Off'}</button>` : ''}
       <button type="button" class="uni-ctl${X.pause ? ' uni-ctl-go' : ''}" data-cact="${X.pause ? 'resume' : 'pause'}">${X.pause ? `Resume ${what}` : `Pause ${what}`}</button>
       ${timesBtn}
@@ -4239,6 +4275,11 @@ function onClick(e) {
       break;
     case 'start': start('normal'); break;
     case 'start-now': start('now'); break;
+    case 'tonight':
+      if (!U) start('normal');
+      startTonight(U, now()); save();
+      V.page = null; V.manual = false; V.tab = 'games';
+      break;
     case 'start-test': start('test'); break;
     case 'tab': V.tab = v; break;
     case 'page': V.page = +v; V.manual = true; break;
